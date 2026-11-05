@@ -5,6 +5,24 @@ import { MongooseModule } from '@nestjs/mongoose';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { AdminModule } from './admin/admin.module';
+import { AirlinesModule } from './airlines/airlines.module';
+import { FlightsModule } from './flights/flights.module';
+import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
+import { HotelsModule } from './hotels/hotels.module';
+import { RoomsModule } from './rooms/rooms.module';
+import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
+import { PaymentsModule } from './payments/payments.module';
+import { RefundsModule } from './refunds/refunds.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { ItinerariesModule } from './itineraries/itineraries.module';
+import { ActivitiesModule } from './activities/activities.module';
+import { BudgetsModule } from './budgets/budgets.module';
+import { BlogModule } from './blog/blog.module';
+import { CommentsModule } from './comments/comments.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -20,6 +38,42 @@ import { AppService } from './app.service';
         serverSelectionTimeoutMS: 5000,
       }),
     }),
+
+    AuthModule,
+
+    UsersModule,
+
+    AdminModule,
+
+    AirlinesModule,
+
+    FlightsModule,
+
+    FlightBookingsModule,
+
+    HotelsModule,
+
+    RoomsModule,
+
+    HotelBookingsModule,
+
+    PaymentsModule,
+
+    RefundsModule,
+
+    NotificationsModule,
+
+    ItinerariesModule,
+
+    ActivitiesModule,
+
+    BudgetsModule,
+
+    BlogModule,
+
+    CommentsModule,
+
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
