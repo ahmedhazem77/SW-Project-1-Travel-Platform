@@ -1,0 +1,24 @@
+
+# Dependencies
+node_modules/
+
+# Compiled files
+dist/
+coverage/
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.tsbuildinfo
+
+# Editor and operating system files
+.vscode/
+.DS_Store
+Thumbs.db
