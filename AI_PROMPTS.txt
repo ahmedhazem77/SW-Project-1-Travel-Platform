@@ -1,0 +1,30 @@
+================================================
+Date: 2026-11-13
+Student: Member 3 (name not supplied)
+Tool: OpenAI Codex
+Related Requirements: HTL-01 through HTL-24 (mandatory hotel requirements), PAY-01, PAY-02, PAY-03, GEN-08, GEN-11
+
+Significant prompts and decisions:
+- Read DB design.pdf and the university project-description PDF thoroughly;
+  brainstorm Member 3's Hotels and Hotel Bookings work for Milestone 1.
+- Limit responsibility to Member 3 only; no shared interfaces are agreed yet.
+- Select transactional room-night records for concurrency-safe reservations.
+- Write coordination proposals for Members 2 + 4, Members 2 + 5, and Member 6
+  only after the Superpowers specification and implementation plan are written.
+
+How the output was used:
+Read the two supplied PDFs, the linked official requirements workbook, and
+the existing backend setup. Produced a draft design covering Member 3's
+scope, requirement mapping, data ownership, transactional inventory,
+booking lifecycle, cancellation, dependencies, and verification strategy.
+A separate AI reviewer checked the draft for important unanswered planning
+questions and reported none. Assistant-proposed choices and unagreed
+integration boundaries are labeled in the design for user/team review.
+
+Artifact:
+docs/superpowers/specs/2026-11-13-member3-hotels-milestone1-design.md
+
+Status:
+Specification awaiting user approval. No product code implemented;
+implementation plan and coordination proposals not yet written.
+================================================
