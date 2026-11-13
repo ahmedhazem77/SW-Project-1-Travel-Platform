@@ -1,6 +1,6 @@
 # Member 3: Hotels and Hotel Bookings - Milestone 1
 
-Status: draft for user approval. No product implementation is authorized by this document yet.
+Status: approved by the user on November 13, 2026; implementation planning authorized. Product implementation has not started.
 
 ## Intent and scope
 
