@@ -1,0 +1,33 @@
+import { Test } from '@nestjs/testing';
+import { MongooseModule } from '@nestjs/mongoose';
+import { UnauthorizedException } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { HotelsModule } from '../../src/hotels/hotels.module';
+import { RoomsModule } from '../../src/rooms/rooms.module';
+import { HotelBookingsModule } from '../../src/hotel-bookings/hotel-bookings.module';
+import { CLOCK } from '../../src/hotels/hotel.types';
+import { HOTEL_IDENTITY, HOTEL_REFERENCE, HOTEL_MEDIA, HOTEL_REVIEWS, HOTEL_PAYMENTS, HOTEL_NOTIFICATIONS } from '../../src/hotels/hotel-dependencies';
+import type { Actor } from '../../src/hotels/hotel-dependencies';
+import { createMongoFixture } from './mongo-fixture';
+
+export async function createMember3Fixture() {
+  let now = new Date('2026-11-13T10:00:00Z');
+  let actor: Actor | null = { userId: new Types.ObjectId(), role: 'admin' };
+  const clock = { now: () => new Date(now) };
+  const db = await createMongoFixture(clock);
+  const assignments = new Map<string, string>();
+  const summaries = new Map<string, { average: number | null; count: number }>();
+  const received = new Map<string, unknown>();
+  const builder = Test.createTestingModule({ imports: [MongooseModule.forRoot(db.uri), HotelsModule, RoomsModule, HotelBookingsModule] });
+  builder.overrideProvider(CLOCK).useValue(clock);
+  builder.overrideProvider(HOTEL_IDENTITY).useValue({ authenticate: async () => { if (!actor) throw new UnauthorizedException(); return actor; }, assertHotelAssignment: async (a: Actor, h: Types.ObjectId) => { if (assignments.get(a.userId.toString()) !== h.toString()) throw new UnauthorizedException('Not assigned'); } });
+  builder.overrideProvider(HOTEL_REFERENCE).useValue({ validateDestination: async () => {}, currency: async (code: string) => ({ code, minorUnitDigits: code === 'JPY' ? 0 : code === 'KWD' ? 3 : 2 }) });
+  builder.overrideProvider(HOTEL_MEDIA).useValue({ resolvePhotos: async (ids: string[]) => ids.map(id => ({ id, url: '/media/' + id, mime: 'image/jpeg', bytes: 100 })) });
+  builder.overrideProvider(HOTEL_REVIEWS).useValue({ summaries: async (ids: Types.ObjectId[]) => new Map(ids.map(id => [id.toString(), summaries.get(id.toString()) ?? { average: null, count: 0 }])), list: async () => ({ items: [], total: 0 }) });
+  for (const token of [HOTEL_PAYMENTS, HOTEL_NOTIFICATIONS]) builder.overrideProvider(token).useValue({ deliver: async (action: { id: string }) => { received.set(action.id, action); } });
+  try {
+    const module = await builder.compile();
+    const app = module.createNestApplication(); app.setGlobalPrefix('api'); await app.init();
+    return { ...db, app, module, assignments, summaries, received, clock, setActor: (a: Actor | null) => { actor = a; }, setNow: (d: string) => { now = new Date(d); }, close: async () => { await app.close(); await db.close(); } };
+  } catch (error) { await db.close(); throw error; }
+}
