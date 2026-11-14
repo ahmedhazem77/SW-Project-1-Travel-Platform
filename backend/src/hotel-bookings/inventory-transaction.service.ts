@@ -1,4 +1,5 @@
 import { Inject, Injectable, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { setTimeout as delay } from 'node:timers/promises';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
@@ -48,7 +49,7 @@ export class InventoryTransactionService {
         } catch (error) {
           if (session.inTransaction()) await session.abortTransaction();
           if (hasLabel(error, 'TransientTransactionError')) {
-            if (attempt < 2) continue;
+            if (attempt < 2) { await delay(25 * (attempt + 1)); continue; }
             throw new ServiceUnavailableException('Inventory busy; retry safely');
           }
           if ((error as { code?: number }).code === 11000) throw new ConflictException('Inventory or unique identifier conflict');

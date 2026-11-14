@@ -31,3 +31,14 @@ export async function createMember3Fixture() {
     return { ...db, app, module, assignments, summaries, received, clock, setActor: (a: Actor | null) => { actor = a; }, setNow: (d: string) => { now = new Date(d); }, close: async () => { await app.close(); await db.close(); } };
   } catch (error) { await db.close(); throw error; }
 }
+
+export async function seedInventory(f: Awaited<ReturnType<typeof createMember3Fixture>>, capacities = [2, 2]) {
+  const hotelId = new Types.ObjectId();
+  await f.tx.hotels.create({ _id: hotelId, name: 'Hotel', address: 'Cairo', cityId: new Types.ObjectId(), countryId: new Types.ObjectId(), timeZone: 'Africa/Cairo', currency: 'EGP', tiers: [{ daysBefore: 7, refundPercent: 100 }, { daysBefore: 2, refundPercent: 50 }] });
+  const rooms = [];
+  for (const [i, occupancy] of capacities.entries()) {
+    const room = await f.tx.rooms.create({ hotelId, roomNumber: String(101 + i), type: 'double', beds: 1, occupancy, nightlyPrice: 100 + i });
+    await f.tx.availability.create({ roomId: room._id, kind: 'bookable', start: '2026-11-13', end: '2027-02-01' }); rooms.push(room);
+  }
+  return { hotelId, rooms, actor: { userId: new Types.ObjectId(), role: 'traveler' as const }, moderator: { userId: new Types.ObjectId(), role: 'hotel_moderator' as const } };
+}

@@ -10,7 +10,7 @@ import type { Clock } from '../../src/hotels/hotel.types';
 const { MongoMemoryReplSet } = createRequire(import.meta.url)('mongodb-memory-server') as typeof import('mongodb-memory-server');
 
 export async function createMongoFixture(clock: Clock = systemClock) {
-  const server = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger', ip: '127.0.0.1' }, binary: { version: '8.0.17' } });
+  const server = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger', ip: '127.0.0.1' }, instanceOpts: [{ launchTimeout: 60000, args: ['--wiredTigerCacheSizeGB', '0.25'] }], binary: { version: '8.0.17' } });
   const dbName = 'member3_test_' + randomUUID().replaceAll('-', '');
   const uri = server.getUri(dbName);
   const connection = await createConnection(uri).asPromise();
