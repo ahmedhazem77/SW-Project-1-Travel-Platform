@@ -41,7 +41,8 @@ export class TicketsController {
   @ApiOperation({
     summary: 'FLT-23: Download the e-ticket of a confirmed flight booking (PDF, or ?format=json)',
     description:
-      'Booking owner or admin. Departure/arrival times are shown in each airport\'s local IANA time zone.',
+      'Booking owner or admin. Departure/arrival times are shown in each airport\'s local IANA time zone. ' +
+      'Passenger names are printed in passport (Latin) spelling; the PDF font supports Latin characters only.',
   })
   @ApiParam({ name: 'id', description: 'Flight booking id' })
   @ApiProduces('application/pdf', 'application/json')
