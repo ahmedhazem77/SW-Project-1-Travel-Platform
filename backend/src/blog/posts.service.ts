@@ -35,6 +35,7 @@ import {
   TagCountDto,
 } from './dto/post-response.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
+import { Comment } from '../comments/schemas/comment.schema';
 import { runInTransaction } from '../common/transaction';
 import { LikesService } from './likes.service';
 import { isPublic, PUBLIC_POST_FILTER } from './post-visibility';
@@ -86,6 +87,7 @@ function toImageDto(img: PostImage): PostImageDto {
 export class PostsService {
   constructor(
     @InjectModel(Post.name) private readonly posts: Model<Post>,
+    @InjectModel(Comment.name) private readonly comments: Model<Comment>,
     @InjectModel(Like.name) private readonly likeDocs: Model<Like>,
     @InjectConnection() private readonly connection: Connection,
     private readonly media: MediaService,
@@ -236,6 +238,7 @@ export class PostsService {
 
     await runInTransaction(this.connection, async (session) => {
       await this.posts.deleteOne({ _id: post._id }, { session });
+      await this.comments.deleteMany({ post: post._id }, { session });
       await this.likeDocs.deleteMany({ post: post._id }, { session });
       // TODO(Phase 4): automatically close pending reports on this post AND on its
       //                comments (also when the post was hidden), instead of leaving

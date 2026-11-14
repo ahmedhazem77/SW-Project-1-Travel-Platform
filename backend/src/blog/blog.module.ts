@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { Comment, CommentSchema } from '../comments/schemas/comment.schema';
 import { UserDirectoryService } from '../common/user-directory';
 import { MediaModule } from '../media/media.module';
 import { AuthorsController } from './authors.controller';
@@ -11,11 +12,18 @@ import { Like, LikeSchema } from './schemas/like.schema';
 import { Post, PostSchema } from './schemas/post.schema';
 import { TagsController } from './tags.controller';
 
+/**
+ * BlogModule registers the Post, Like AND Comment models. Comment's schema file
+ * lives in comments/, but registering it here lets post deletion remove comments
+ * in the same transaction, and keeps the dependency one-way:
+ * CommentsModule -> BlogModule (never the reverse).
+ */
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Post.name, schema: PostSchema },
       { name: Like.name, schema: LikeSchema },
+      { name: Comment.name, schema: CommentSchema },
     ]),
     MediaModule,
   ],
