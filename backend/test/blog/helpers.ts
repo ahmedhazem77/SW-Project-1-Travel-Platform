@@ -11,6 +11,15 @@ import request from 'supertest';
 import { BlogModule } from '../../src/blog/blog.module';
 import { CommentsModule } from '../../src/comments/comments.module';
 import { MediaModule } from '../../src/media/media.module';
+import { NotificationSender } from '../../src/reports/notifications/notification-sender';
+import { ReportsModule } from '../../src/reports/reports.module';
+
+/** Notifications captured instead of logged, so tests can assert on them. */
+export interface SentNotification {
+  userId: string;
+  type: string;
+  data: Record<string, unknown>;
+}
 
 /** Test-header users from the Swagger checklists. */
 export const A = '507f1f77bcf86cd799439011';
@@ -21,6 +30,7 @@ export interface TestContext {
   http: ReturnType<INestApplication['getHttpServer']>;
   db: Connection;
   uploadsDir: string;
+  notifications: SentNotification[];
   close: () => Promise<void>;
 }
 
@@ -36,6 +46,7 @@ export async function createTestApp(): Promise<TestContext> {
   const uploadsDir = mkdtempSync(join(tmpdir(), 'blog-e2e-uploads-'));
   process.env.UPLOADS_DIR = uploadsDir;
 
+  const notifications: SentNotification[] = [];
   const moduleRef = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
@@ -43,8 +54,16 @@ export async function createTestApp(): Promise<TestContext> {
       MediaModule,
       BlogModule,
       CommentsModule,
+      ReportsModule,
     ],
-  }).compile();
+  })
+    .overrideProvider(NotificationSender)
+    .useValue({
+      notify: async (userId: { toString(): string }, type: string, data: Record<string, unknown>) => {
+        notifications.push({ userId: userId.toString(), type, data });
+      },
+    })
+    .compile();
 
   const app = moduleRef.createNestApplication({ logger: false });
   app.setGlobalPrefix('api');
@@ -59,6 +78,7 @@ export async function createTestApp(): Promise<TestContext> {
     http: app.getHttpServer(),
     db,
     uploadsDir,
+    notifications,
     close: async () => {
       await app.close();
       await replSet.stop();
