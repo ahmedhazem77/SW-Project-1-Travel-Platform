@@ -1,5 +1,7 @@
 import { Controller, Get, Param, Query, UsePipes } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { CurrentUser, OptionalAuth } from '../common/auth-placeholders';
+import type { AuthUser } from '../common/auth-placeholders';
 import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
 import { SortedPostsQueryDto } from './dto/list-posts-query.dto';
@@ -25,14 +27,19 @@ export class TagsController {
   }
 
   @Get(':tag/posts')
-  @ApiOperation({ summary: 'BLG-08: List published posts with a tag' })
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'BLG-08: List published posts with a tag',
+    description: 'Public. When logged in, each item also has likedByMe.',
+  })
   @ApiParam({ name: 'tag', example: 'egypt' })
   @ApiPaginatedResponse(PostSummaryDto)
   @ApiBadRequestResponse({ description: 'Invalid tag or query' })
   listByTag(
     @Param('tag', TagParamPipe) tag: string,
     @Query() query: SortedPostsQueryDto,
+    @CurrentUser() user?: AuthUser,
   ): Promise<Paginated<PostSummaryDto>> {
-    return this.posts.listByTag(tag, query);
+    return this.posts.listByTag(tag, query, user);
   }
 }

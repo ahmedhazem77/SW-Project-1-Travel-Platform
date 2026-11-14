@@ -35,10 +35,11 @@ import {
   TagCountDto,
 } from './dto/post-response.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
+import { runInTransaction } from '../common/transaction';
+import { LikesService } from './likes.service';
+import { isPublic, PUBLIC_POST_FILTER } from './post-visibility';
+import { Like } from './schemas/like.schema';
 import { Post, PostDocument, PostImage, PostStatus } from './schemas/post.schema';
-
-/** The only filter that makes a post visible to the public. Used by every public query. */
-export const PUBLIC_POST_FILTER = { status: PostStatus.PUBLISHED, isHidden: false } as const;
 
 type LeanPost = Omit<Post, 'images'> & { images: PostImage[]; excerpt?: string };
 
@@ -71,10 +72,6 @@ const MY_SORTS: Record<MyPostsSort, Record<string, SortOrder>> = {
   [MyPostsSort.RECENTLY_UPDATED]: { updatedAt: -1, _id: -1 },
 };
 
-function isPublic(post: Pick<Post, 'status' | 'isHidden'>): boolean {
-  return post.status === PostStatus.PUBLISHED && !post.isHidden;
-}
-
 function toImageDto(img: PostImage): PostImageDto {
   return {
     id: img._id.toString(),
@@ -89,9 +86,11 @@ function toImageDto(img: PostImage): PostImageDto {
 export class PostsService {
   constructor(
     @InjectModel(Post.name) private readonly posts: Model<Post>,
+    @InjectModel(Like.name) private readonly likeDocs: Model<Like>,
     @InjectConnection() private readonly connection: Connection,
     private readonly media: MediaService,
     private readonly users: UserDirectoryService,
+    private readonly likes: LikesService,
   ) {}
 
   // ---------------------------------------------------------------- create / read
@@ -107,11 +106,14 @@ export class PostsService {
       author: user.id,
       publishedAt: status === PostStatus.PUBLISHED ? new Date() : null,
     });
-    return this.toDetail(post.toObject(), true);
+    return this.toDetail(post.toObject(), true, user);
   }
 
-  /** BLG-02, BLG-09: public list with search, tag/author filters and sorting. */
-  async listPublic(query: ListPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
+  /**
+   * BLG-02, BLG-09: public list with search, tag/author filters and sorting.
+   * `viewer` (optional) only adds likedByMe to each item.
+   */
+  async listPublic(query: ListPostsQueryDto, viewer?: AuthUser): Promise<Paginated<PostSummaryDto>> {
     const filter: QueryFilter<Post> = { ...PUBLIC_POST_FILTER };
     if (query.tag) filter.tags = query.tag;
     if (query.author) filter.author = new Types.ObjectId(query.author);
@@ -126,19 +128,23 @@ export class PostsService {
         ? { score: { $meta: 'textScore' }, publishedAt: -1, _id: -1 }
         : PUBLIC_SORTS[sortKey];
 
-    return this.findSummaries(filter, sort as Record<string, SortOrder>, query, false);
+    return this.findSummaries(filter, sort as Record<string, SortOrder>, query, false, viewer);
   }
 
   /** BLG-08: published posts with one tag (tag already normalized and validated). */
-  listByTag(tag: string, query: SortedPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
-    return this.listPublic({ ...query, tag, q: undefined, author: undefined });
+  listByTag(
+    tag: string,
+    query: SortedPostsQueryDto,
+    viewer?: AuthUser,
+  ): Promise<Paginated<PostSummaryDto>> {
+    return this.listPublic({ ...query, tag, q: undefined, author: undefined }, viewer);
   }
 
   /** BLG-03: the caller's own posts, drafts included. */
   listMine(user: AuthUser, query: MyPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
     const filter: QueryFilter<Post> = { author: user.id };
     if (query.status) filter.status = query.status;
-    return this.findSummaries(filter, MY_SORTS[query.sort ?? MyPostsSort.NEWEST], query, true);
+    return this.findSummaries(filter, MY_SORTS[query.sort ?? MyPostsSort.NEWEST], query, true, user);
   }
 
   /**
@@ -151,14 +157,18 @@ export class PostsService {
     if (!post || (!isPublic(post) && !isAuthor)) {
       throw new NotFoundException('Post not found');
     }
-    return this.toDetail(post, isAuthor);
+    return this.toDetail(post, isAuthor, viewer);
   }
 
   /** BLG-12: public author profile + their visible published posts. */
-  async authorProfile(authorId: Types.ObjectId, query: SortedPostsQueryDto): Promise<AuthorProfileDto> {
+  async authorProfile(
+    authorId: Types.ObjectId,
+    query: SortedPostsQueryDto,
+    viewer?: AuthUser,
+  ): Promise<AuthorProfileDto> {
     const [user, page] = await Promise.all([
       this.users.findOne(authorId),
-      this.listPublic({ ...query, author: authorId.toString(), q: undefined, tag: undefined }),
+      this.listPublic({ ...query, author: authorId.toString(), q: undefined, tag: undefined }, viewer),
     ]);
     // TODO: once Member 1's User model exists, throw NotFoundException when `user` is null.
     // Until then no user documents exist, so an unknown id returns an empty profile instead of 404.
@@ -212,7 +222,7 @@ export class PostsService {
       .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: set }, { new: true })
       .lean<LeanPost>();
     if (!updated) throw new NotFoundException('Post not found');
-    return this.toDetail(updated, true);
+    return this.toDetail(updated, true, user);
   }
 
   /**
@@ -224,17 +234,13 @@ export class PostsService {
     // Deleting is allowed even if an admin hid the post (only editing is blocked).
     const post = await this.loadForAuthor(id, user, { allowHidden: true });
 
-    const session = await this.connection.startSession();
-    try {
-      await session.withTransaction(async () => {
-        await this.posts.deleteOne({ _id: post._id }, { session });
-        // TODO(Phase 3): delete this post's comments and likes here, in the same transaction.
-        // TODO(Phase 4): automatically close pending reports on this post (and its comments)
-        //                instead of leaving them pointing at deleted content.
-      });
-    } finally {
-      await session.endSession();
-    }
+    await runInTransaction(this.connection, async (session) => {
+      await this.posts.deleteOne({ _id: post._id }, { session });
+      await this.likeDocs.deleteMany({ post: post._id }, { session });
+      // TODO(Phase 4): automatically close pending reports on this post AND on its
+      //                comments (also when the post was hidden), instead of leaving
+      //                them pointing at deleted content.
+    });
     await this.media.deleteImages(post.images.map((img) => img.filename));
   }
 
@@ -276,7 +282,7 @@ export class PostsService {
         `The post changed while uploading (image limit ${IMAGES_PER_POST_MAX} reached, or it was hidden/deleted). Nothing was added.`,
       );
     }
-    return this.toDetail(updated, true);
+    return this.toDetail(updated, true, user);
   }
 
   async removeImage(id: Types.ObjectId, imageId: Types.ObjectId, user: AuthUser): Promise<void> {
@@ -324,6 +330,7 @@ export class PostsService {
     sort: Record<string, SortOrder | { $meta: string }>,
     query: PaginationQueryDto,
     includeHiddenFlag: boolean,
+    viewer?: AuthUser,
   ): Promise<Paginated<PostSummaryDto>> {
     const [docs, total] = await Promise.all([
       this.posts
@@ -334,17 +341,33 @@ export class PostsService {
         .lean<LeanPost[]>(),
       this.posts.countDocuments(filter),
     ]);
-    const authors = await this.authorsFor(docs);
+    // Authors and likes are each fetched with ONE query for the whole page.
+    const [authors, liked] = await Promise.all([
+      this.authorsFor(docs),
+      this.likedFor(docs, viewer),
+    ]);
     const data = docs.map((doc) => ({
-      ...this.baseFields(doc, authors, includeHiddenFlag),
+      ...this.baseFields(doc, authors, includeHiddenFlag, liked),
       excerpt: doc.excerpt ?? '',
     }));
     return toPaginated(data, total, query);
   }
 
-  private async toDetail(post: LeanPost, isAuthor: boolean): Promise<PostDetailDto> {
-    const authors = await this.authorsFor([post]);
-    return { ...this.baseFields(post, authors, isAuthor), content: post.content };
+  private async toDetail(post: LeanPost, isAuthor: boolean, viewer?: AuthUser): Promise<PostDetailDto> {
+    const [authors, liked] = await Promise.all([
+      this.authorsFor([post]),
+      this.likedFor([post], viewer),
+    ]);
+    return { ...this.baseFields(post, authors, isAuthor, liked), content: post.content };
+  }
+
+  /** Guests: undefined (likedByMe omitted). Logged in: ids of the given posts they liked. */
+  private async likedFor(posts: LeanPost[], viewer?: AuthUser): Promise<Set<string> | undefined> {
+    if (!viewer) return undefined;
+    return this.likes.likedPostIds(
+      viewer.id,
+      posts.map((p) => p._id),
+    );
   }
 
   private async authorsFor(posts: LeanPost[]): Promise<Map<string, PublicAuthorDto>> {
@@ -352,7 +375,12 @@ export class PostsService {
     return new Map([...users].map(([id, u]) => [id, toPublicAuthor(u)]));
   }
 
-  private baseFields(post: LeanPost, authors: Map<string, PublicAuthorDto>, showHidden: boolean) {
+  private baseFields(
+    post: LeanPost,
+    authors: Map<string, PublicAuthorDto>,
+    showHidden: boolean,
+    liked?: Set<string>,
+  ) {
     return {
       id: post._id.toString(),
       title: post.title,
@@ -362,6 +390,7 @@ export class PostsService {
       images: (post.images ?? []).map(toImageDto),
       likeCount: post.likeCount,
       commentCount: post.commentCount,
+      ...(liked ? { likedByMe: liked.has(post._id.toString()) } : {}),
       ...(showHidden ? { isHidden: post.isHidden } : {}),
       publishedAt: post.publishedAt,
       createdAt: post.createdAt,

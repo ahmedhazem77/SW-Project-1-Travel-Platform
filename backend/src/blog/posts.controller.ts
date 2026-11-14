@@ -59,14 +59,20 @@ export class PostsController {
   }
 
   @Get()
+  @OptionalAuth()
   @ApiOperation({
     summary: 'BLG-02, BLG-09: List published posts (search, tag/author filter, sort, pagination)',
-    description: 'Public. Only published, non-hidden posts. Items contain an excerpt, not the full content.',
+    description:
+      'Public. Only published, non-hidden posts. Items contain an excerpt, not the full content. ' +
+      'When logged in, each item also has likedByMe.',
   })
   @ApiPaginatedResponse(PostSummaryDto)
   @ApiBadRequestResponse({ description: 'Invalid query (e.g. limit > 50, sort=relevance without q)' })
-  list(@Query() query: ListPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
-    return this.posts.listPublic(query);
+  list(
+    @Query() query: ListPostsQueryDto,
+    @CurrentUser() user?: AuthUser,
+  ): Promise<Paginated<PostSummaryDto>> {
+    return this.posts.listPublic(query, user);
   }
 
   // Must stay ABOVE @Get(':id'), otherwise "mine" would be treated as an id.

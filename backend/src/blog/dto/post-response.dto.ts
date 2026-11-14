@@ -42,8 +42,14 @@ class PostBaseDto {
   @ApiProperty({ example: 12 })
   likeCount: number;
 
-  @ApiProperty({ example: 3 })
+  @ApiProperty({ example: 3, description: 'Number of visible comments' })
   commentCount: number;
+
+  @ApiPropertyOptional({
+    description: 'Only when the caller is logged in: whether they liked this post',
+    example: false,
+  })
+  likedByMe?: boolean;
 
   @ApiPropertyOptional({
     description: 'Only shown to the author: true when an admin has hidden the post',
