@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import type { Connection, Model } from 'mongoose';
+import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
 import { isPublic, PUBLIC_POST_FILTER } from '../blog/post-visibility';
 import { Post } from '../blog/schemas/post.schema';
@@ -8,6 +8,9 @@ import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { runInTransaction } from '../common/transaction';
 import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
+import { closePendingReports } from '../reports/report-closure';
+import { ReportCloseReason, ReportStatus, ReportTargetType } from '../reports/reports.constants';
+import { Report } from '../reports/schemas/report.schema';
 import { CommentContentDto, CommentDto, CommentSort, ListCommentsQueryDto } from './dto/comment.dto';
 import { Comment } from './schemas/comment.schema';
 
@@ -18,6 +21,7 @@ export class CommentsService {
   constructor(
     @InjectModel(Comment.name) private readonly comments: Model<Comment>,
     @InjectModel(Post.name) private readonly posts: Model<Post>,
+    @InjectModel(Report.name) private readonly reports: Model<Report>,
     @InjectConnection() private readonly connection: Connection,
     private readonly users: UserDirectoryService,
   ) {}
@@ -96,15 +100,34 @@ export class CommentsService {
   async remove(commentId: Types.ObjectId, user: AuthUser): Promise<void> {
     await this.loadForAuthor(commentId, user);
     await runInTransaction(this.connection, async (session) => {
-      const deleted = await this.comments
-        .findOneAndDelete({ _id: commentId, author: user.id }, { session })
-        .lean<Comment>();
+      const deleted = await this.deleteInTransaction({ _id: commentId, author: user.id }, session);
       if (!deleted) throw new NotFoundException('Comment not found');
-      if (!deleted.isHidden) {
-        await this.posts.updateOne({ _id: deleted.post }, { $inc: { commentCount: -1 } }, { session });
-      }
-      // TODO(Phase 4): automatically close pending reports on this comment.
+      // Pending reports on the comment are closed automatically (GEN-09).
+      await closePendingReports(
+        this.reports,
+        ReportTargetType.COMMENT,
+        [commentId],
+        { status: ReportStatus.CLOSED, closeReason: ReportCloseReason.CONTENT_DELETED_BY_AUTHOR },
+        session,
+      );
     });
+  }
+
+  /**
+   * Deletes one comment inside `session` and keeps commentCount in sync
+   * (only visible comments are counted, so a hidden one doesn't decrement it).
+   * Used by author deletion (BLG-07) and ModerationService (GEN-10).
+   * Returns the deleted comment, or null if nothing matched `filter`.
+   */
+  async deleteInTransaction(
+    filter: { _id: Types.ObjectId; author?: Types.ObjectId },
+    session: ClientSession,
+  ): Promise<Comment | null> {
+    const deleted = await this.comments.findOneAndDelete(filter, { session }).lean<Comment>();
+    if (deleted && !deleted.isHidden) {
+      await this.posts.updateOne({ _id: deleted.post }, { $inc: { commentCount: -1 } }, { session });
+    }
+    return deleted;
   }
 
   /**

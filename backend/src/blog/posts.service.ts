@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import type { Connection, Model, QueryFilter, SortOrder } from 'mongoose';
+import type { ClientSession, Connection, Model, QueryFilter, SortOrder } from 'mongoose';
 import { Types } from 'mongoose';
 import type { AuthUser } from '../common/auth-placeholders';
 import type { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -37,6 +37,9 @@ import {
 import { UpdatePostDto } from './dto/update-post.dto';
 import { Comment } from '../comments/schemas/comment.schema';
 import { runInTransaction } from '../common/transaction';
+import { closePendingReports } from '../reports/report-closure';
+import { ReportCloseReason, ReportStatus, ReportTargetType } from '../reports/reports.constants';
+import { Report } from '../reports/schemas/report.schema';
 import { LikesService } from './likes.service';
 import { isPublic, PUBLIC_POST_FILTER } from './post-visibility';
 import { Like } from './schemas/like.schema';
@@ -89,6 +92,7 @@ export class PostsService {
     @InjectModel(Post.name) private readonly posts: Model<Post>,
     @InjectModel(Comment.name) private readonly comments: Model<Comment>,
     @InjectModel(Like.name) private readonly likeDocs: Model<Like>,
+    @InjectModel(Report.name) private readonly reports: Model<Report>,
     @InjectConnection() private readonly connection: Connection,
     private readonly media: MediaService,
     private readonly users: UserDirectoryService,
@@ -236,15 +240,49 @@ export class PostsService {
     // Deleting is allowed even if an admin hid the post (only editing is blocked).
     const post = await this.loadForAuthor(id, user, { allowHidden: true });
 
-    await runInTransaction(this.connection, async (session) => {
-      await this.posts.deleteOne({ _id: post._id }, { session });
-      await this.comments.deleteMany({ post: post._id }, { session });
-      await this.likeDocs.deleteMany({ post: post._id }, { session });
-      // TODO(Phase 4): automatically close pending reports on this post AND on its
-      //                comments (also when the post was hidden), instead of leaving
-      //                them pointing at deleted content.
+    const filenames = await runInTransaction(this.connection, async (session) => {
+      const files = await this.deletePostTree(post._id, session);
+      if (!files) throw new NotFoundException('Post not found');
+      // Pending reports on the post are closed automatically (GEN-09).
+      await closePendingReports(
+        this.reports,
+        ReportTargetType.POST,
+        [post._id],
+        { status: ReportStatus.CLOSED, closeReason: ReportCloseReason.CONTENT_DELETED_BY_AUTHOR },
+        session,
+      );
+      return files;
     });
-    await this.media.deleteImages(post.images.map((img) => img.filename));
+    await this.media.deleteImages(filenames);
+  }
+
+  /**
+   * Deletes a post and everything that belongs to it, inside `session`:
+   * its comments, its likes, and closes pending reports on its comments
+   * (closeReason parent_post_deleted). Reports on the POST itself are closed by
+   * the caller, because author deletion (closed) and admin deletion
+   * (action_taken) close them differently.
+   * Used by author deletion (BLG-04) and ModerationService (GEN-10).
+   *
+   * Returns the image filenames to delete AFTER the transaction commits
+   * (files can't be part of a DB transaction), or null if the post doesn't exist.
+   */
+  async deletePostTree(postId: Types.ObjectId, session: ClientSession): Promise<string[] | null> {
+    const post = await this.posts.findOneAndDelete({ _id: postId }, { session }).lean<LeanPost>();
+    if (!post) return null;
+    const commentIds = (
+      await this.comments.find({ post: postId }, { _id: 1 }).session(session).lean<{ _id: Types.ObjectId }[]>()
+    ).map((c) => c._id);
+    await this.comments.deleteMany({ post: postId }, { session });
+    await this.likeDocs.deleteMany({ post: postId }, { session });
+    await closePendingReports(
+      this.reports,
+      ReportTargetType.COMMENT,
+      commentIds,
+      { status: ReportStatus.CLOSED, closeReason: ReportCloseReason.PARENT_POST_DELETED },
+      session,
+    );
+    return (post.images ?? []).map((img) => img.filename);
   }
 
   // ---------------------------------------------------------------- images (BLG-10, GEN-08)
