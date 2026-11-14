@@ -221,7 +221,7 @@ export class PostsService {
 
     // Conditions repeated in the update itself so a post hidden/deleted in the meantime isn't changed.
     const updated = await this.posts
-      .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: set }, { new: true })
+      .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: set }, { returnDocument: 'after' })
       .lean<LeanPost>();
     if (!updated) throw new NotFoundException('Post not found');
     return this.toDetail(updated, true, user);
@@ -275,7 +275,7 @@ export class PostsService {
           [`images.${IMAGES_PER_POST_MAX - stored.length}`]: { $exists: false },
         },
         { $push: { images: { $each: stored } } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<LeanPost>();
 
@@ -295,7 +295,7 @@ export class PostsService {
       .findOneAndUpdate(
         { _id: id, author: user.id, isHidden: false, 'images._id': imageId },
         { $pull: { images: { _id: imageId } } },
-        { new: false, projection: { images: { $elemMatch: { _id: imageId } } } },
+        { returnDocument: 'before', projection: { images: { $elemMatch: { _id: imageId } } } },
       )
       .lean<LeanPost>();
     if (!before?.images?.length) throw new NotFoundException('Image not found on this post');

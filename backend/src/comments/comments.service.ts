@@ -80,7 +80,7 @@ export class CommentsService {
       .findOneAndUpdate(
         { _id: commentId, author: user.id, isHidden: false },
         { $set: { content: dto.content, editedAt: new Date() } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<Comment>();
     if (!updated) throw new NotFoundException('Comment not found');

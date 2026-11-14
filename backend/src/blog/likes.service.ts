@@ -66,7 +66,7 @@ export class LikesService {
   /** Atomic $inc (no read-modify-write); returns the new count. */
   private async bump(postId: Types.ObjectId, by: 1 | -1, session: ClientSession): Promise<number> {
     const post = await this.posts
-      .findByIdAndUpdate(postId, { $inc: { likeCount: by } }, { new: true, session, projection: { likeCount: 1 } })
+      .findByIdAndUpdate(postId, { $inc: { likeCount: by } }, { returnDocument: 'after', session, projection: { likeCount: 1 } })
       .lean();
     return post!.likeCount;
   }
