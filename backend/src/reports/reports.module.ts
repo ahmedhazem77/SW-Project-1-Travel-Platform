@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { BlogModule } from '../blog/blog.module';
 import { CommentsModule } from '../comments/comments.module';
 import { MediaModule } from '../media/media.module';
+import { ReviewsModule } from '../reviews/reviews.module';
 import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema, MongoAuditLogger } from './audit/audit-logger';
 import { ModerationService } from './moderation.service';
 import { LoggingNotificationSender, NotificationSender } from './notifications/notification-sender';
@@ -18,6 +19,7 @@ import { ReportsService } from './reports.service';
   imports: [
     BlogModule,
     CommentsModule,
+    ReviewsModule,
     MediaModule,
     MongooseModule.forFeature([{ name: ModerationAuditLog.name, schema: ModerationAuditLogSchema }]),
   ],

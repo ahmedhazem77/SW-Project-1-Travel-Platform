@@ -2,7 +2,7 @@
 export enum ReportTargetType {
   POST = 'post',
   COMMENT = 'comment',
-  /** Hotel reviews: accepted by the API, but supported only once reviews exist (Phase 5). */
+  /** Hotel reviews (HTL-23). */
   REVIEW = 'review',
 }
 

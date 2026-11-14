@@ -15,6 +15,7 @@ import { Comment } from '../comments/schemas/comment.schema';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { runInTransaction } from '../common/transaction';
 import { MediaService } from '../media/media.service';
+import { ReviewsService } from '../reviews/reviews.service';
 import { AuditLogger } from './audit/audit-logger';
 import {
   ListReportsQueryDto,
@@ -48,10 +49,6 @@ function toTargetType(value: string): ReportTargetType {
       `Invalid content type "${value}": must be one of ${Object.values(ReportTargetType).join(', ')}`,
     );
   }
-  if (value === ReportTargetType.REVIEW) {
-    // TODO(Phase 5): support hotel reviews.
-    throw new BadRequestException('Moderating hotel reviews is not supported yet');
-  }
   return value as ReportTargetType;
 }
 
@@ -72,6 +69,7 @@ export class ModerationService {
     private readonly reportsService: ReportsService,
     private readonly postsService: PostsService,
     private readonly commentsService: CommentsService,
+    private readonly reviewsService: ReviewsService,
     private readonly media: MediaService,
     private readonly audit: AuditLogger,
     private readonly notifier: NotificationSender,
@@ -296,6 +294,11 @@ export class ModerationService {
       return { changed: res.modifiedCount === 1, authorId: post.author };
     }
 
+    if (targetType === ReportTargetType.REVIEW) {
+      // Keeps the hotel's rating (hotel_review_stats) equal to its visible reviews.
+      return this.reviewsService.setHiddenInTransaction(targetId, hidden, session);
+    }
+
     const comment = await this.comments
       .findById(targetId, { author: 1, post: 1 })
       .session(session)
@@ -330,6 +333,11 @@ export class ModerationService {
       const files = await this.postsService.deletePostTree(targetId, session);
       onFiles(files ?? []);
       return { changed: true, authorId: post.author };
+    }
+    if (targetType === ReportTargetType.REVIEW) {
+      const review = await this.reviewsService.deleteInTransaction({ _id: targetId }, session);
+      if (!review) throw new NotFoundException('Review not found');
+      return { changed: true, authorId: review.author };
     }
     const deleted = await this.commentsService.deleteInTransaction({ _id: targetId }, session);
     if (!deleted) throw new NotFoundException('Comment not found');

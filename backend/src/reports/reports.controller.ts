@@ -29,11 +29,11 @@ export class ReportsController {
   @ApiOperation({
     summary: 'GEN-09: Report a post, comment or hotel review',
     description:
-      'One pending report per user per item. Reviews become reportable in Phase 5. ' +
+      'One pending report per user per item. ' +
       'Description is required when reason is "other".',
   })
   @ApiCreatedResponse({ type: ReportDto })
-  @ApiBadRequestResponse({ description: 'Invalid input, or reporting reviews (not supported yet)' })
+  @ApiBadRequestResponse({ description: 'Invalid input' })
   @ApiForbiddenResponse({ description: 'Reporting your own content, or role not allowed' })
   @ApiNotFoundResponse({ description: 'Content not found or not publicly visible' })
   @ApiConflictResponse({ description: 'You already have a pending report on this content' })

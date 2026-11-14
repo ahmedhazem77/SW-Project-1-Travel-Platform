@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, QueryFilter } from 'mongoose';
 import { Types } from 'mongoose';
@@ -15,6 +9,7 @@ import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError } from '../common/transaction';
 import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
+import { Review } from '../reviews/schemas/review.schema';
 import { CreateReportDto, MyReportsQueryDto, ReportDto } from './dto/report.dto';
 import { ReportTargetType, SNAPSHOT_EXCERPT_LENGTH } from './reports.constants';
 import { Report, ReportSnapshot } from './schemas/report.schema';
@@ -26,6 +21,7 @@ export class ReportsService {
     @InjectModel(Report.name) private readonly reports: Model<Report>,
     @InjectModel(Post.name) private readonly posts: Model<Post>,
     @InjectModel(Comment.name) private readonly comments: Model<Comment>,
+    @InjectModel(Review.name) private readonly reviews: Model<Review>,
     private readonly users: UserDirectoryService,
   ) {}
 
@@ -34,7 +30,6 @@ export class ReportsService {
    *  - 404 content missing or not publicly visible (no existence leak)
    *  - 403 reporting your own content
    *  - 409 you already have a PENDING report on it (partial unique index)
-   *  - 400 hotel reviews (until Phase 5)
    */
   async create(user: AuthUser, dto: CreateReportDto): Promise<ReportDto> {
     const targetId = new Types.ObjectId(dto.targetId);
@@ -136,9 +131,17 @@ export class ReportsService {
           excerpt: comment.content.slice(0, SNAPSHOT_EXCERPT_LENGTH),
         };
       }
-      default:
-        // TODO(Phase 5): support hotel reviews once the Review model exists.
-        throw new BadRequestException('Reporting hotel reviews is not supported yet');
+      case ReportTargetType.REVIEW: {
+        const review = await this.reviews
+          .findOne({ _id: id, isHidden: false }, { author: 1, comment: 1 })
+          .lean<Review>();
+        if (!review) throw new NotFoundException('Review not found');
+        return {
+          authorId: review.author,
+          title: null,
+          excerpt: review.comment.slice(0, SNAPSHOT_EXCERPT_LENGTH),
+        };
+      }
     }
   }
 }
