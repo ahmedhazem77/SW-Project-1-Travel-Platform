@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, createParamDecorator } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  createParamDecorator,
+} from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { HotelDependencies } from './hotel-dependencies';
 import type { Actor } from './hotel-dependencies';
@@ -15,7 +19,14 @@ export class HotelAccessGuard implements CanActivate {
     return true;
   }
 }
-export const CurrentHotelActor = createParamDecorator((_data: unknown, context: ExecutionContext) => context.switchToHttp().getRequest<HotelRequest>()[authenticatedActor]);
-export function requireOwnerOrAdmin(actor: Actor, ownerId: Types.ObjectId): void {
-  if (actor.role !== 'admin' && !actor.userId.equals(ownerId)) throw new NotFoundException('Reservation not found');
+export const CurrentHotelActor = createParamDecorator(
+  (_data: unknown, context: ExecutionContext) =>
+    context.switchToHttp().getRequest<HotelRequest>()[authenticatedActor],
+);
+export function requireOwnerOrAdmin(
+  actor: Actor,
+  ownerId: Types.ObjectId,
+): void {
+  if (actor.role !== 'admin' && !actor.userId.equals(ownerId))
+    throw new NotFoundException('Reservation not found');
 }

@@ -1,6 +1,6 @@
 ================================================
 Date: 2026-11-13
-Student: Member 3 (name not supplied)
+Student: Yassin Diab (Member 3)
 Tool: OpenAI Codex
 Related Requirements: HTL-01 through HTL-24 (mandatory hotel requirements), PAY-01, PAY-02, PAY-03, GEN-08, GEN-11
 
@@ -45,4 +45,27 @@ proposals written in the requested order. Proposals are not agreed or
 sent. No product code implemented, backend dependencies installed or
 runtime tests executed in this documentation session. Implementation
 and real peer integration remain future work.
+
+Implementation follow-up - Date: 2026-11-14
+Student: Yassin Diab (Member 3)
+Tool: OpenAI Codex
+Prompt: begin implementation
+
+How the output was used:
+Executed the approved Member 3 design/plan on a feature branch. Assistance
+covered hotel/room DTOs, schemas and services; transactional room-night
+allocation; immutable booking terms; expiry/completion reconciliation;
+cancellation quotes; durable handoffs; reusable search; controllers;
+Swagger schemas; isolated database/HTTP/concurrency tests and documentation.
+Scope remained Member 3. Authentication, Stripe/refund execution,
+notifications, review CRUD, reference seeding and shared uploads were not
+replaced with fake production implementations.
+
+Significant assistance included TypeScript 6/Nest 12 Jest ESM compatibility,
+isolated MongoDB fixture debugging, bounded transaction retries, canonical
+IDs, awaited safety indexes, independent expiry scheduling, durable action
+leases and editable HTTP availability-range identifiers. Final verification
+and review evidence is recorded in docs/member3-implementation-report.md.
+Real peer integration remains pending; test doubles do not verify it.
+No credentials or card information were included in prompts.
 ================================================

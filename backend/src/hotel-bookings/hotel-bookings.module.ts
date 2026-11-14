@@ -6,6 +6,18 @@ import { BookingLifecycleService } from './booking-lifecycle.service';
 import { BookingReconcilerService } from './booking-reconciler.service';
 import { BookingCancellationService } from './booking-cancellation.service';
 import { BookingActionsService } from './booking-actions.service';
+import { HotelBookingsController } from './hotel-bookings.controller';
 
-@Module({ imports: [Member3PersistenceModule, HotelDependenciesModule], providers: [HotelBookingsService, BookingLifecycleService, BookingReconcilerService, BookingCancellationService, BookingActionsService], exports: [HotelBookingsService, BookingLifecycleService] })
+@Module({
+  imports: [Member3PersistenceModule, HotelDependenciesModule],
+  controllers: [HotelBookingsController],
+  providers: [
+    HotelBookingsService,
+    BookingLifecycleService,
+    BookingReconcilerService,
+    BookingCancellationService,
+    BookingActionsService,
+  ],
+  exports: [HotelBookingsService, BookingLifecycleService],
+})
 export class HotelBookingsModule {}
