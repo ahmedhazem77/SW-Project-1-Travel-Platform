@@ -15,6 +15,7 @@ import { MediaModule } from '../../src/media/media.module';
 import { NotificationSender } from '../../src/reports/notifications/notification-sender';
 import { ReportsModule } from '../../src/reports/reports.module';
 import { ReviewsModule } from '../../src/reviews/reviews.module';
+import { TicketsModule } from '../../src/tickets/tickets.module';
 
 /** Notifications captured instead of logged, so tests can assert on them. */
 export interface SentNotification {
@@ -41,7 +42,9 @@ export interface TestContext {
  * replica set (transactions need a replica set) and a NEW temporary uploads folder.
  * Mirrors main.ts: global prefix /api. Call close() in afterAll.
  */
-export async function createTestApp(): Promise<TestContext> {
+export async function createTestApp(
+  options: { overrides?: { provide: unknown; useValue: unknown }[] } = {},
+): Promise<TestContext> {
   const replSet = await MongoMemoryReplSet.create({
     replSet: { count: 1, storageEngine: 'wiredTiger' },
   });
@@ -49,7 +52,7 @@ export async function createTestApp(): Promise<TestContext> {
   process.env.UPLOADS_DIR = uploadsDir;
 
   const notifications: SentNotification[] = [];
-  const moduleRef = await Test.createTestingModule({
+  let builder = Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
       MongooseModule.forRoot(replSet.getUri('blog-e2e')),
@@ -58,6 +61,7 @@ export async function createTestApp(): Promise<TestContext> {
       CommentsModule,
       ReviewsModule,
       ReportsModule,
+      TicketsModule,
     ],
   })
     .overrideProvider(NotificationSender)
@@ -65,8 +69,11 @@ export async function createTestApp(): Promise<TestContext> {
       notify: async (userId: { toString(): string }, type: string, data: Record<string, unknown>) => {
         notifications.push({ userId: userId.toString(), type, data });
       },
-    })
-    .compile();
+    });
+  for (const o of options.overrides ?? []) {
+    builder = builder.overrideProvider(o.provide).useValue(o.useValue);
+  }
+  const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication({ logger: false });
   app.setGlobalPrefix('api');
