@@ -129,6 +129,11 @@ export class PostsService {
     return this.findSummaries(filter, sort as Record<string, SortOrder>, query, false);
   }
 
+  /** BLG-08: published posts with one tag (tag already normalized and validated). */
+  listByTag(tag: string, query: SortedPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
+    return this.listPublic({ ...query, tag, q: undefined, author: undefined });
+  }
+
   /** BLG-03: the caller's own posts, drafts included. */
   listMine(user: AuthUser, query: MyPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
     const filter: QueryFilter<Post> = { author: user.id };
@@ -147,6 +152,42 @@ export class PostsService {
       throw new NotFoundException('Post not found');
     }
     return this.toDetail(post, isAuthor);
+  }
+
+  /** BLG-12: public author profile + their visible published posts. */
+  async authorProfile(authorId: Types.ObjectId, query: SortedPostsQueryDto): Promise<AuthorProfileDto> {
+    const [user, page] = await Promise.all([
+      this.users.findOne(authorId),
+      this.listPublic({ ...query, author: authorId.toString(), q: undefined, tag: undefined }),
+    ]);
+    // TODO: once Member 1's User model exists, throw NotFoundException when `user` is null.
+    // Until then no user documents exist, so an unknown id returns an empty profile instead of 404.
+    return {
+      author: user ? toPublicAuthor(user) : unknownAuthor(authorId),
+      publishedPostCount: page.total,
+      ...page,
+    };
+  }
+
+  /** Popular tags (most used first) across visible published posts. */
+  async listTags(query: PaginationQueryDto): Promise<Paginated<TagCountDto>> {
+    const [result] = await this.posts.aggregate<{ data: TagCountDto[]; total: { n: number }[] }>([
+      { $match: PUBLIC_POST_FILTER },
+      { $unwind: '$tags' },
+      { $group: { _id: '$tags', count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+      {
+        $facet: {
+          data: [
+            { $skip: skipFor(query) },
+            { $limit: query.limit },
+            { $project: { _id: 0, tag: '$_id', count: 1 } },
+          ],
+          total: [{ $count: 'n' }],
+        },
+      },
+    ]);
+    return toPaginated(result.data, result.total[0]?.n ?? 0, query);
   }
 
   // ---------------------------------------------------------------- update / delete

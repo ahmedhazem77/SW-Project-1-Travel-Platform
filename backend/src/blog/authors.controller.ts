@@ -1,0 +1,38 @@
+import { Controller, Get, Param, Query, UsePipes } from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import {
+  ApiBadRequestResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Types } from 'mongoose';
+import { AppValidationPipe } from '../common/validation.pipe';
+import { SortedPostsQueryDto } from './dto/list-posts-query.dto';
+import { AuthorProfileDto } from './dto/post-response.dto';
+import { PostsService } from './posts.service';
+
+@ApiTags('Blog - Authors')
+@Controller('authors')
+@UsePipes(AppValidationPipe)
+export class AuthorsController {
+  constructor(private readonly posts: PostsService) {}
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'BLG-12: Public author page with their published posts',
+    description:
+      'Public. Returns display name, avatar and member-since date only (never email). ' +
+      'Until Member 1\'s users exist, an unknown id returns an empty profile instead of 404.',
+  })
+  @ApiParam({ name: 'id', description: 'Author (User) id', example: '507f1f77bcf86cd799439011' })
+  @ApiOkResponse({ type: AuthorProfileDto })
+  @ApiBadRequestResponse({ description: 'Invalid ObjectId or query' })
+  profile(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Query() query: SortedPostsQueryDto,
+  ): Promise<AuthorProfileDto> {
+    return this.posts.authorProfile(id, query);
+  }
+}
