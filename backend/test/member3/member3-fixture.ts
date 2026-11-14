@@ -10,8 +10,9 @@ import { HOTEL_IDENTITY, HOTEL_REFERENCE, HOTEL_MEDIA, HOTEL_REVIEWS, HOTEL_PAYM
 import type { Actor } from '../../src/hotels/hotel-dependencies';
 import { createMongoFixture } from './mongo-fixture';
 import { BookingReconcilerService } from '../../src/hotel-bookings/booking-reconciler.service';
+import type { BookingAction } from '../../src/hotel-bookings/schemas/hotel-booking.schema';
 
-export async function createMember3Fixture() {
+export async function createMember3Fixture(options: { deliver?: (action: BookingAction) => Promise<void> } = {}) {
   let now = new Date('2026-11-13T10:00:00Z');
   let actor: Actor | null = { userId: new Types.ObjectId(), role: 'admin' };
   const clock = { now: () => new Date(now) };
@@ -26,7 +27,7 @@ export async function createMember3Fixture() {
   builder.overrideProvider(HOTEL_REFERENCE).useValue({ validateDestination: async () => {}, currency: async (code: string) => ({ code, minorUnitDigits: code === 'JPY' ? 0 : code === 'KWD' ? 3 : 2 }) });
   builder.overrideProvider(HOTEL_MEDIA).useValue({ resolvePhotos: async (ids: string[]) => ids.map(id => ({ id, url: '/media/' + id, mime: 'image/jpeg', bytes: 100 })) });
   builder.overrideProvider(HOTEL_REVIEWS).useValue({ summaries: async (ids: Types.ObjectId[]) => new Map(ids.map(id => [id.toString(), summaries.get(id.toString()) ?? { average: null, count: 0 }])), list: async () => ({ items: [], total: 0 }) });
-  for (const token of [HOTEL_PAYMENTS, HOTEL_NOTIFICATIONS]) builder.overrideProvider(token).useValue({ deliver: async (action: { id: string }) => { received.set(action.id, action); } });
+  for (const token of [HOTEL_PAYMENTS, HOTEL_NOTIFICATIONS]) builder.overrideProvider(token).useValue({ deliver: async (action: BookingAction) => { received.set(action.id, action); await options.deliver?.(action); } });
   try {
     const module = await builder.compile();
     const app = module.createNestApplication(); app.setGlobalPrefix('api'); await app.init();
