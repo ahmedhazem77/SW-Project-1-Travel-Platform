@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Comment, CommentSchema } from '../comments/schemas/comment.schema';
 import { UserDirectoryService } from '../common/user-directory';
 import { MediaModule } from '../media/media.module';
+import { Report, ReportSchema } from '../reports/schemas/report.schema';
 import { AuthorsController } from './authors.controller';
 import { LikesController } from './likes.controller';
 import { LikesService } from './likes.service';
@@ -24,6 +25,9 @@ import { TagsController } from './tags.controller';
       { name: Post.name, schema: PostSchema },
       { name: Like.name, schema: LikeSchema },
       { name: Comment.name, schema: CommentSchema },
+      // Registered here (schema file in reports/) so author deletion of posts and
+      // comments can close their pending reports in the same transaction.
+      { name: Report.name, schema: ReportSchema },
     ]),
     MediaModule,
   ],
