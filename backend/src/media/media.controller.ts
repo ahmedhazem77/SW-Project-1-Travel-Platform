@@ -1,16 +1,5 @@
+import { Controller, Get, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
 import {
-  Controller,
-  Get,
-  HttpCode,
-  NotFoundException,
-  Param,
-  Post,
-  Res,
-  StreamableFile,
-  UploadedFiles,
-} from '@nestjs/common';
-import {
-  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -19,9 +8,6 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Auth } from '../common/auth-placeholders';
-import { StoredImageDto } from './dto/stored-image.dto';
-import { ImageUpload } from './media.decorators';
 import { MediaService } from './media.service';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -34,25 +20,6 @@ const CONTENT_TYPES: Record<string, string> = {
 @Controller('media')
 export class MediaController {
   constructor(private readonly media: MediaService) {}
-
-  /**
-   * TEMP test endpoint so GEN-08 validation can be tried in Swagger before the
-   * blog upload endpoint (POST /posts/:id/images) exists. Files uploaded here are
-   * not linked to any post. Remove it (or keep it) as decided in Phase 3.
-   */
-  @Post('test-upload')
-  @HttpCode(201)
-  @Auth()
-  @ImageUpload('images')
-  @ApiOperation({
-    summary: 'GEN-08: TEMP test of shared image validation and storage',
-    description:
-      'Temporary endpoint for testing uploads before blog posts exist. Saves the images and returns their URLs.',
-  })
-  @ApiCreatedResponse({ type: [StoredImageDto] })
-  upload(@UploadedFiles() files: Express.Multer.File[]): Promise<StoredImageDto[]> {
-    return this.media.saveImages(files);
-  }
 
   @Get(':filename')
   @ApiOperation({ summary: 'GEN-08: Download an uploaded image (public)' })

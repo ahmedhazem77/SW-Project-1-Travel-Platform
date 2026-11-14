@@ -135,4 +135,42 @@ export class PostsController {
   ): Promise<void> {
     return this.posts.remove(id, user);
   }
+
+  @Post(':id/images')
+  @Auth(Role.USER)
+  @ImageUpload('images', IMAGES_PER_POST_MAX)
+  @ApiOperation({
+    summary: 'BLG-10, GEN-08: Upload images to own post',
+    description: `JPEG/PNG/WebP, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
+  })
+  @ApiParam(ID_PARAM)
+  @ApiCreatedResponse({ type: PostDetailDto })
+  @ApiForbiddenResponse(NOT_OWNER)
+  @ApiNotFoundResponse(NOT_FOUND)
+  @ApiConflictResponse({ description: 'Post changed during upload (limit reached concurrently)' })
+  addImages(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @UploadedFiles() files: Express.Multer.File[],
+  ): Promise<PostDetailDto> {
+    return this.posts.addImages(id, user, files);
+  }
+
+  @Delete(':id/images/:imageId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Auth(Role.USER)
+  @ApiOperation({ summary: 'BLG-10: Remove an image from own post (deletes the file too)' })
+  @ApiParam(ID_PARAM)
+  @ApiParam({ name: 'imageId', description: 'Image id from the post\'s images[].id' })
+  @ApiNoContentResponse({ description: 'Deleted' })
+  @ApiBadRequestResponse(INVALID_ID)
+  @ApiForbiddenResponse(NOT_OWNER)
+  @ApiNotFoundResponse({ description: 'Post or image not found' })
+  removeImage(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Param('imageId', ParseObjectIdPipe) imageId: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+  ): Promise<void> {
+    return this.posts.removeImage(id, imageId, user);
+  }
 }

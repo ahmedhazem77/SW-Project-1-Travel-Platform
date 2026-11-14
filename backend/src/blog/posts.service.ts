@@ -238,6 +238,61 @@ export class PostsService {
     await this.media.deleteImages(post.images.map((img) => img.filename));
   }
 
+  // ---------------------------------------------------------------- images (BLG-10, GEN-08)
+
+  async addImages(
+    id: Types.ObjectId,
+    user: AuthUser,
+    files: Express.Multer.File[] | undefined,
+  ): Promise<PostDetailDto> {
+    const post = await this.loadForAuthor(id, user);
+    const remaining = IMAGES_PER_POST_MAX - post.images.length;
+    if (files?.length && files.length > remaining) {
+      throw new BadRequestException(
+        `A post can have at most ${IMAGES_PER_POST_MAX} images. This post has ${post.images.length}, so you can add ${remaining} more.`,
+      );
+    }
+
+    const stored = await this.media.saveImages(files); // 400 / 413 / 415 on bad files
+
+    // Atomic cap: only push if element number (MAX - k) doesn't exist, i.e. the post
+    // still has room for all k images. Two parallel uploads can't exceed the limit.
+    const updated = await this.posts
+      .findOneAndUpdate(
+        {
+          _id: id,
+          author: user.id,
+          isHidden: false,
+          [`images.${IMAGES_PER_POST_MAX - stored.length}`]: { $exists: false },
+        },
+        { $push: { images: { $each: stored } } },
+        { new: true },
+      )
+      .lean<LeanPost>();
+
+    if (!updated) {
+      await this.media.deleteImages(stored.map((s) => s.filename));
+      throw new ConflictException(
+        `The post changed while uploading (image limit ${IMAGES_PER_POST_MAX} reached, or it was hidden/deleted). Nothing was added.`,
+      );
+    }
+    return this.toDetail(updated, true);
+  }
+
+  async removeImage(id: Types.ObjectId, imageId: Types.ObjectId, user: AuthUser): Promise<void> {
+    await this.loadForAuthor(id, user);
+    // Pull atomically and get back the removed image (old document, only that element).
+    const before = await this.posts
+      .findOneAndUpdate(
+        { _id: id, author: user.id, isHidden: false, 'images._id': imageId },
+        { $pull: { images: { _id: imageId } } },
+        { new: false, projection: { images: { $elemMatch: { _id: imageId } } } },
+      )
+      .lean<LeanPost>();
+    if (!before?.images?.length) throw new NotFoundException('Image not found on this post');
+    await this.media.deleteImage(before.images[0].filename);
+  }
+
   // ---------------------------------------------------------------- helpers
 
   /**
