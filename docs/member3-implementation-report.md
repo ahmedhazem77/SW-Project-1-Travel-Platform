@@ -4,7 +4,7 @@ Owner: Yassin Diab. Date: November 14, 2026.
 
 ## Status and scope
 
-Member 3's scoped backend is implemented on `feature/HTL-member3-hotels`. It is ready for peer integration, not a declaration that the entire milestone is complete. Whole-branch review is pending at this report's initial commit; its outcome will be recorded below.
+Member 3's scoped backend is implemented on `feature/HTL-member3-hotels`. It is ready for peer integration, not a declaration that the entire milestone is complete. Fresh whole-branch Astra review found no Critical or Important issues and two deferred minors, detailed below.
 
 Implemented hotel/room/profile/policy management, bookable/blocked intervals, assigned-moderator access, transactional room-night inventory, atomic idempotent 10-minute holds, immutable purchase snapshots, verified-payment lifecycle boundary, expiry/completion reconciliation, cancellation quotes and durable handoffs, feasible full-stay search, calendar/detail views, owner grouping and documented HTTP APIs. Booking/search/calendar spans are limited to 366 nights as approved by Yassin; stored moderator availability may be longer. Completed history never consumes current availability and active calendar allocations take priority after a live zone change.
 
@@ -58,5 +58,26 @@ Task 10: Ruling: Unbounded night expansion can exhaust the server — user appro
 
 ## Final review and deferred minors
 
-Fresh whole-branch review pending. Final fixes, decisions and any deferred minors will be appended here before handoff.
+Fresh reviewer: `gpt-6-astra`, high reasoning, fresh context, read-only review of `9b8006f..d3ebbf7`. The reviewer inspected product services, schemas, controllers, DTOs, tests, the spec/plan and every execution ruling. Small database-free probes were performed; the reviewer relied on the recorded replica-set results rather than rerunning them. Assessment: suitable for scoped peer integration, with no Critical/Important finding. Author inspected both Minor findings and retained their grades: neither establishes a current correctness or authorization defect. No fix pass or second review was needed.
+
+Deferred minors:
+
+1. `backend/src/hotels/dto/hotel-response.dto.ts:86`: `BookingResponseDto.terms` remains an arbitrary object in Swagger. The runtime immutable snapshot is present, but schema-driven clients cannot discover its room/guest/price/policy/zone fields. Explicit booking-terms/room-snapshot response schemas remain follow-up work.
+2. `backend/test/member3/booking-lifecycle.integration.spec.ts:117`: no direct simultaneous `confirmPayment` versus `expire` regression. Deadline equality, retry freshness, parallel reconcilers, revision serialization and replacement-lock cases pass, and the reviewer found the code safe. The exact Task 6 contention test remains a coverage omission; do not describe that specific race as directly exercised.
+
+The reviewer declined external behaviors below. The author accepts each scope boundary and records what remains unproved and its cost here; none is silently treated as passed.
+
+- Final: Ruling: Real cookie authentication, suspension and assignment implementation — Member 1 owns these unavailable adapters; Member 3 checks their trusted identity and assignment result — protected operations remain unavailable until joint evidence exists.
+- Final: Ruling: Stripe verification, payment-record ownership across bookings, duplicate-charge prevention and late-charge compensation — Member 4 must supply verified payment records and compensation; Member 3 checks booking terms and never revives expired inventory — incorrect peer verification can misallocate charges or leave compensation outstanding.
+- Final: Ruling: Actual refunds and refund progress — Member 4 owns execution; a delivered hotel action means receiver acceptance only — a refund may remain outstanding despite a delivered request.
+- Final: Ruling: Receiver deduplication after ambiguous delivery — require durable receiver handling of the stable action ID before acceptance — replay may duplicate money or notifications if the receiver ignores the contract.
+- Final: Ruling: Notification rendering and delayed confirmation/cancellation ordering — retain committed action facts; Member 4 must agree presentation/current-state handling — delayed messages may mislead users until integration is tested.
+- Final: Ruling: Official destination/currency data and media provenance/ownership — Member 6 supplies trusted reference/media adapters; do not seed substitutes in Member 3 — dependent operations remain unavailable or unsafe if peer validation is falsely trusted.
+- Final: Ruling: Review CRUD, one-review-per-booking uniqueness and rating freshness — Member 6 owns these; Member 3 exports completed-owner eligibility and validates consumed summaries — duplicate or stale reviews remain possible in the peer until its gates pass.
+- Final: Ruling: Actual itinerary search consumption — Member 5 must verify use of the exported search service/query semantics — service tests alone cannot establish itinerary integration.
+- Final: Ruling: Production-scale throughput/query performance — accept the plan's coursework-dataset scope without a load claim; requests have the user-approved date bound — large datasets may need query/algorithm optimization before production use.
+- Final: Ruling: Shared-database cleanup/migration execution — no shared database changes were authorized or necessary for isolated proof; startup refuses conflicting unique indexes — pre-existing conflicts can block application startup until owners resolve them safely.
+- Final: Ruling: Frontend, flights, deployment and team-leader acceptance — preserve Member 3-only scope and the required team review — this branch does not establish those deliverables or permission to merge.
+
+Disposition: keep the local feature branch and shared checkout. No push, PR, merge or deployment was performed. All pending real peer gates remain listed in the checklist.
 

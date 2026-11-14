@@ -23,7 +23,8 @@ export function HotelApiErrors() {
     ...[
       {
         status: 400,
-        description: 'Invalid fields, dates, identifiers, or policy; booking/search/calendar spans must not exceed 366 nights',
+        description:
+          'Invalid fields, dates, identifiers, or policy; booking/search/calendar spans must not exceed 366 nights',
       },
       { status: 401, description: 'Authentication required' },
       { status: 403, description: 'Role or assigned provider denied' },

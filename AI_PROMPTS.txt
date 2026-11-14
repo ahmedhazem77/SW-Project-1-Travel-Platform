@@ -67,5 +67,13 @@ IDs, awaited safety indexes, independent expiry scheduling, durable action
 leases and editable HTTP availability-range identifiers. Final verification
 and review evidence is recorded in docs/member3-implementation-report.md.
 Real peer integration remains pending; test doubles do not verify it.
+Final local verification: 12 unit tests and 42 isolated replica-set integration
+tests passed; build, lint and source/test typecheck passed. A fresh-context
+Astra (gpt-6-astra, high) reviewed the whole implementation branch read-only
+and found no Critical/Important issues. Two Minor findings were retained:
+explicit Swagger schemas for booking terms and a direct confirmation-versus-
+expiry race regression. The implementation report records the review scope,
+all rulings and the pending real peer gates. User approved a 366-night
+request limit while retaining longer stored availability ranges.
 No credentials or card information were included in prompts.
 ================================================
