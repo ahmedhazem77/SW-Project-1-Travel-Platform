@@ -24,6 +24,7 @@ import { BlogModule } from './blog/blog.module';
 import { CommentsModule } from './comments/comments.module';
 import { ReportsModule } from './reports/reports.module';
 import { MediaModule } from './media/media.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -77,6 +78,8 @@ import { MediaModule } from './media/media.module';
     ReportsModule,
 
     MediaModule,
+
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
