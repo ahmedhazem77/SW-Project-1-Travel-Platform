@@ -36,6 +36,12 @@ describe('atomic hotel reservations', () => {
     expect(await f.tx.locks.countDocuments({ roomId: seed.rooms[1]._id })).toBe(0);
     await expect(service.create(seed.actor, { ...input(), rooms: [{ roomId: seed.rooms[1].id, adults: 3, childrenAges: [] }] }, 'too-many')).rejects.toMatchObject({ status: 400 });
   });
+  it('normalizes valid uppercase ObjectIds before snapshot lookup and idempotency hashing', async () => {
+    const upper = { ...input(), hotelId: input().hotelId.toUpperCase(), rooms: input().rooms.map(r => ({ ...r, roomId: r.roomId.toUpperCase() })) };
+    const a = await service.create(seed.actor, upper, 'canonical');
+    const b = await service.create(seed.actor, input(), 'canonical');
+    expect(a.id).toBe(b.id);
+  });
   it.each(['block', 'shrink', 'deactivate', 'delete', 'provider'])('serializes a hold racing with %s', async kind => {
     const rooms = f.module.get(RoomsService);
     const range = await f.tx.availability.findOne({ roomId: seed.rooms[0]._id }).orFail();

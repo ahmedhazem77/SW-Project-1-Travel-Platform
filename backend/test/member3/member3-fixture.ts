@@ -9,6 +9,7 @@ import { CLOCK } from '../../src/hotels/hotel.types';
 import { HOTEL_IDENTITY, HOTEL_REFERENCE, HOTEL_MEDIA, HOTEL_REVIEWS, HOTEL_PAYMENTS, HOTEL_NOTIFICATIONS } from '../../src/hotels/hotel-dependencies';
 import type { Actor } from '../../src/hotels/hotel-dependencies';
 import { createMongoFixture } from './mongo-fixture';
+import { BookingReconcilerService } from '../../src/hotel-bookings/booking-reconciler.service';
 
 export async function createMember3Fixture() {
   let now = new Date('2026-11-13T10:00:00Z');
@@ -20,6 +21,7 @@ export async function createMember3Fixture() {
   const received = new Map<string, unknown>();
   const builder = Test.createTestingModule({ imports: [MongooseModule.forRoot(db.uri), HotelsModule, RoomsModule, HotelBookingsModule] });
   builder.overrideProvider(CLOCK).useValue(clock);
+  builder.overrideProvider(BookingReconcilerService).useValue({}); // Invoke lifecycle explicitly with a deterministic clock.
   builder.overrideProvider(HOTEL_IDENTITY).useValue({ authenticate: async () => { if (!actor) throw new UnauthorizedException(); return actor; }, assertHotelAssignment: async (a: Actor, h: Types.ObjectId) => { if (assignments.get(a.userId.toString()) !== h.toString()) throw new UnauthorizedException('Not assigned'); } });
   builder.overrideProvider(HOTEL_REFERENCE).useValue({ validateDestination: async () => {}, currency: async (code: string) => ({ code, minorUnitDigits: code === 'JPY' ? 0 : code === 'KWD' ? 3 : 2 }) });
   builder.overrideProvider(HOTEL_MEDIA).useValue({ resolvePhotos: async (ids: string[]) => ids.map(id => ({ id, url: '/media/' + id, mime: 'image/jpeg', bytes: 100 })) });

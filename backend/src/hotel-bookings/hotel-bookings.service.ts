@@ -8,23 +8,26 @@ import { requireOwnerOrAdmin } from '../hotels/hotel-access.guard';
 import { validateInput } from '../hotels/dto/hotel.dto';
 import { invalid, localDateAt, stayNights, stayTotal, validateGuests } from '../hotels/hotel-rules';
 import { CreateBookingDto } from './dto/booking.dto';
-import type { BookingRecord } from './schemas/hotel-booking.schema';
-export function bookingView(b: BookingRecord) {
-  return { id: b._id.toString(), ownerId: b.ownerId.toString(), hotelId: b.hotelId.toString(), roomIds: b.roomIds.map(String), checkIn: b.checkIn, checkOut: b.checkOut, guestCount: b.guestCount, total: b.total, currency: b.currency, status: b.status, terms: b.terms, createdAt: b.createdAt, holdExpiresAt: b.holdExpiresAt, reference: b.reference, acceptedAt: b.acceptedAt, paymentId: b.paymentId, cancellation: b.cancellation, actions: b.actions.map(a => ({ id: a.id, kind: a.kind, state: a.state, attempts: a.attempts, lastError: a.lastError })) };
-}
-export type BookingView = ReturnType<typeof bookingView>;
+import { bookingView } from './booking-view';
+import type { BookingView } from './booking-view';
+import { BookingLifecycleService } from './booking-lifecycle.service';
 @Injectable()
 export class HotelBookingsService {
-  constructor(private readonly tx: InventoryTransactionService, private readonly deps: HotelDependencies) {}
+  constructor(private readonly tx: InventoryTransactionService, private readonly deps: HotelDependencies, private readonly lifecycle: BookingLifecycleService) {}
   async get(actor: Actor, id: Types.ObjectId): Promise<BookingView> {
-    const b = await this.tx.bookings.findById(id).lean().orFail(new NotFoundException('Reservation not found'));
+    let b = await this.tx.bookings.findById(id).lean().orFail(new NotFoundException('Reservation not found'));
     if (actor.role === 'hotel_moderator') await this.deps.assertModerator(actor, b.hotelId); else requireOwnerOrAdmin(actor, b.ownerId);
+    await this.lifecycle.reconcileHotel(b.hotelId);
+    b = await this.tx.bookings.findById(id).lean().orFail();
     return bookingView(b);
   }
   async create(actor: Actor, value: CreateBookingDto, key: string): Promise<BookingView> {
     if (actor.role !== 'traveler') throw new ForbiddenException('Traveler account required');
     if (typeof key !== 'string' || !key.trim() || key.length > 128) invalid('Idempotency-Key is required (maximum 128 characters)');
     const input = validateInput(CreateBookingDto, value);
+    input.hotelId = new Types.ObjectId(input.hotelId).toHexString();
+    input.rooms = input.rooms.map(r => ({ ...r, roomId: new Types.ObjectId(r.roomId).toHexString() }));
+    if (new Set(input.rooms.map(r => r.roomId)).size !== input.rooms.length) invalid('Duplicate room IDs');
     const normalized = { ...input, rooms: input.rooms.map(r => ({ ...r, childrenAges: [...r.childrenAges].sort((a, b) => a - b) })).sort((a, b) => a.roomId.localeCompare(b.roomId)) };
     const hash = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
     const existing = async () => {
@@ -33,9 +36,11 @@ export class HotelBookingsService {
       if (b.requestHash !== hash) throw new ConflictException('Idempotency key already used for another request');
       return bookingView(b);
     };
-    const previous = await existing(); if (previous) return previous;
+    const previous = await existing(); if (previous) return this.get(actor, new Types.ObjectId(previous.id));
     const hotelId = new Types.ObjectId(input.hotelId), roomIds = input.rooms.map(r => new Types.ObjectId(r.roomId)), bookingId = new Types.ObjectId();
     const nights = stayNights(input.checkIn, input.checkOut);
+    await this.lifecycle.reconcileHotel(hotelId);
+    for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await this.tx.run(hotelId, roomIds, async (session, now) => {
         const h = await this.tx.hotels.findById(hotelId).session(session).orFail();
@@ -63,6 +68,12 @@ export class HotelBookingsService {
         await this.tx.rooms.updateMany({ _id: { $in: roomIds } }, { everReserved: true }, { session });
         return bookingView(booking);
       });
-    } catch (error) { const replay = await existing(); if (replay) return replay; throw error; }
+    } catch (error) {
+      const replay = await existing(); if (replay) return replay;
+      if (attempt < 2 && await this.tx.bookings.exists({ hotelId, roomIds: { $in: roomIds }, status: 'pending', holdExpiresAt: { $lte: this.tx.clock.now() } })) { await this.lifecycle.reconcileHotel(hotelId); continue; }
+      throw error;
+    }
+    }
+    throw new ConflictException('Inventory changed; retry');
   }
 }
