@@ -1,0 +1,62 @@
+import { Types } from 'mongoose';
+import { createMember3Fixture, seedInventory } from './member3-fixture';
+import { HotelSearchService } from '../../src/hotels/hotel-search.service';
+import { HotelBookingsService } from '../../src/hotel-bookings/hotel-bookings.service';
+import { RoomsService } from '../../src/rooms/rooms.service';
+import { HotelsService } from '../../src/hotels/hotels.service';
+import { HotelDependencies } from '../../src/hotels/hotel-dependencies';
+import { InventoryTransactionService } from '../../src/hotel-bookings/inventory-transaction.service';
+describe('reusable hotel search', () => {
+  let f: Awaited<ReturnType<typeof createMember3Fixture>>, search: HotelSearchService, seed: Awaited<ReturnType<typeof seedInventory>>, countryId: Types.ObjectId;
+  const query = () => ({ countryId, checkIn: '2026-12-01', checkOut: '2026-12-03', guests: 6, roomCount: 2, page: 1, limit: 20, sort: 'id' as const });
+  beforeAll(async () => { f = await createMember3Fixture(); search = f.module.get(HotelSearchService); });
+  afterAll(async () => { await f?.close(); });
+  beforeEach(async () => {
+    for (const m of [f.tx.hotels, f.tx.rooms, f.tx.bookings, f.tx.locks, f.tx.availability]) await m.deleteMany({});
+    f.setNow('2026-11-13T10:00:00Z'); seed = await seedInventory(f, [1, 2, 4]);
+    countryId = (await f.tx.hotels.findById(seed.hotelId).orFail()).countryId;
+    for (const [i, price] of [1, 20, 30].entries()) await f.tx.rooms.updateOne({ _id: seed.rooms[i]._id }, { nightlyPrice: price });
+  });
+  it('filters feasibility before price and pagination and preserves currency and rating semantics', async () => {
+    const result = await search.search({ ...query(), currency: 'EGP', minPrice: 20, maxPrice: 20, sort: 'priceAsc' });
+    expect(result.total).toBe(1); expect(result.items[0].matchingNightlyPrice).toBe(20); expect(result.items[0].rooms[1].stayTotal).toBe(40);
+    expect((await search.search({ ...query(), guests: 7 })).total).toBe(0);
+    expect((await search.search({ ...query(), minRating: 4 })).total).toBe(0);
+    f.summaries.set(seed.hotelId.toString(), { average: 4.5, count: 2 });
+    expect((await search.search({ ...query(), minRating: 4 })).total).toBe(1);
+    await expect(search.search({ ...query(), sort: 'priceAsc' })).rejects.toMatchObject({ status: 400 });
+    const another = await seedInventory(f, [6]); await f.tx.hotels.updateOne({ _id: another.hotelId }, { countryId, currency: 'JPY' });
+    expect((await search.search({ ...query(), guests: 1, roomCount: 1, currency: 'EGP', sort: 'priceAsc' })).total).toBe(1);
+    const all = await search.search({ ...query(), guests: 1, roomCount: 1, sort: 'ratingAsc', limit: 1 });
+    expect(all.total).toBe(2); expect(all.items[0].hotel.id).toBe(seed.hotelId.toString());
+    const second = await search.search({ ...query(), guests: 1, roomCount: 1, sort: 'ratingAsc', limit: 1, page: 2 });
+    expect(second.items[0].rating.average).toBeNull(); expect(second.items[0].currency).toBe('JPY');
+  });
+  it('requires whole-stay availability and reclaims overdue holds consistently', async () => {
+    const bookings = f.module.get(HotelBookingsService);
+    await bookings.create(seed.actor, { hotelId: seed.hotelId.toString(), checkIn: query().checkIn, checkOut: query().checkOut, rooms: [{ roomId: seed.rooms[2].id, adults: 1, childrenAges: [] }] }, 'hold');
+    expect((await search.search(query())).total).toBe(0);
+    f.setNow('2026-11-13T10:10:00Z');
+    expect((await search.search(query())).total).toBe(1);
+    await f.tx.availability.create({ roomId: seed.rooms[2]._id, kind: 'blocked', start: '2026-12-02', end: '2026-12-03' });
+    expect((await search.search(query())).total).toBe(0);
+    const free = await f.module.get(RoomsService).available(seed.hotelId, { start: query().checkIn, end: query().checkOut });
+    expect(free.map(r => r.id)).not.toContain(seed.rooms[2].id);
+    await f.module.get(HotelsService).setProviderState({ userId: new Types.ObjectId(), role: 'admin' }, seed.hotelId, false);
+    expect((await search.search(query())).total).toBe(0);
+  });
+  it('shows held and booked calendar cells without exposing them as available', async () => {
+    f.assignments.set(seed.moderator.userId.toString(), seed.hotelId.toString());
+    await f.module.get(HotelBookingsService).create(seed.actor, { hotelId: seed.hotelId.toString(), checkIn: query().checkIn, checkOut: query().checkOut, rooms: [{ roomId: seed.rooms[0].id, adults: 1, childrenAges: [] }] }, 'calendar');
+    const calendar = await f.module.get(RoomsService).calendar(seed.moderator, seed.hotelId, { start: query().checkIn, end: query().checkOut });
+    expect(calendar.filter(c => c.roomId === seed.rooms[0].id).map(c => c.state)).toEqual(['held', 'held']);
+    const detail = await f.module.get(HotelsService).detail(seed.hotelId, { start: query().checkIn, end: query().checkOut });
+    expect(detail.rooms?.map(r => r.id)).not.toContain(seed.rooms[0].id);
+    await expect(f.module.get(HotelsService).detail(seed.hotelId, { start: query().checkIn })).rejects.toMatchObject({ status: 400 });
+  });
+  it('treats a missing peer review result as unavailable rather than a missing hotel', async () => {
+    const absentReview = new HotelDependencies(null, null, null, { summaries: async () => new Map(), list: async () => ({ items: [], total: 0 }) }, null, null);
+    const h = new HotelsService(f.module.get(InventoryTransactionService), absentReview, f.module.get(RoomsService));
+    await expect(h.detail(seed.hotelId)).rejects.toMatchObject({ status: 503 });
+  });
+});

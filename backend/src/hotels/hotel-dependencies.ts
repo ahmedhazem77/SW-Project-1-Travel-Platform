@@ -34,7 +34,15 @@ export class HotelDependencies {
   async destination(cityId: Types.ObjectId, countryId: Types.ObjectId) { await required(this.reference, 'reference').validateDestination(cityId, countryId); }
   async currency(code: string) { return required(this.reference, 'reference').currency(code); }
   async photos(ids: readonly string[]) { return required(this.media, 'media').resolvePhotos(ids); }
-  async summaries(ids: readonly Types.ObjectId[]) { return required(this.reviews, 'reviews').summaries(ids); }
+  async summaries(ids: readonly Types.ObjectId[]) {
+    const raw = await required(this.reviews, 'reviews').summaries(ids), result = new Map<string, ReviewSummary>();
+    for (const id of ids) {
+      const value = raw.get(id.toString());
+      if (!value || !Number.isSafeInteger(value.count) || value.count < 0 || (value.count === 0 ? value.average !== null : typeof value.average !== 'number' || !Number.isFinite(value.average) || value.average < 1 || value.average > 5)) throw new ServiceUnavailableException('Hotel review summary is unavailable');
+      result.set(id.toString(), { average: value.average, count: value.count });
+    }
+    return result;
+  }
   async reviewList(id: Types.ObjectId, page: number, limit: number) { return required(this.reviews, 'reviews').list(id, page, limit); }
   async deliver(action: BookingAction) {
     const notification = action.kind.endsWith('notification');

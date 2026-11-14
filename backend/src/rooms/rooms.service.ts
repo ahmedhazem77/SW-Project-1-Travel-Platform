@@ -5,7 +5,9 @@ import { InventoryTransactionService } from '../hotel-bookings/inventory-transac
 import { HotelDependencies } from '../hotels/hotel-dependencies';
 import type { Actor } from '../hotels/hotel-dependencies';
 import { validateInput } from '../hotels/dto/hotel.dto';
-import { integer, invalid, stayNights } from '../hotels/hotel-rules';
+import { integer, invalid, stayNights, stayTotal, localDateAt } from '../hotels/hotel-rules';
+import type { DateRange } from '../hotels/hotel.types';
+import { isBookable } from './room-availability';
 import { CreateRoomDto, UpdateRoomDto, AvailabilityDto } from './dto/room.dto';
 import type { RoomRecord } from './schemas/room.schema';
 import { BookingLifecycleService } from '../hotel-bookings/booking-lifecycle.service';
@@ -63,5 +65,29 @@ export class RoomsService {
       const occupied = await this.occupied(roomId, session, now);
       if (occupied.some(l => !ranges.some(r => r.kind === 'bookable' && r.start <= l.localDate && r.end > l.localDate) || ranges.some(r => r.kind === 'blocked' && r.start <= l.localDate && r.end > l.localDate))) throw new ConflictException('Availability change affects a reservation');
     });
+  }
+  private async inventory(hotelId: Types.ObjectId, range: DateRange) {
+    const nights = stayNights(range.start, range.end);
+    await this.lifecycle.reconcileHotel(hotelId);
+    const hotel = await this.tx.hotels.findById(hotelId).lean().orFail(new NotFoundException('Hotel not found'));
+    const rooms = await this.tx.rooms.find({ hotelId }).sort({ _id: 1 }).lean();
+    const ranges = await this.tx.availability.find({ roomId: { $in: rooms.map(r => r._id) } }).lean();
+    const bookings = await this.tx.bookings.find({ hotelId, checkIn: { $lt: range.end }, checkOut: { $gt: range.start }, $or: [{ status: { $in: ['confirmed', 'completed'] } }, { status: 'pending', holdExpiresAt: { $gt: this.tx.clock.now() } }] }).lean();
+    return { nights, hotel, rooms, ranges, bookings };
+  }
+  async available(hotelId: Types.ObjectId, range: DateRange) {
+    const { nights, hotel, rooms, ranges, bookings } = await this.inventory(hotelId, range);
+    if (!hotel.active) return [];
+    if (range.start < localDateAt(this.tx.clock.now(), hotel.timeZone)) invalid('Check-in cannot be in the past');
+    return rooms.filter(r => r.active && nights.every(night => isBookable(ranges, r._id.toString(), night) && !bookings.some(b => b.roomIds.some(id => id.equals(r._id)) && b.checkIn <= night && b.checkOut > night))).map(r => ({ ...roomView(r), stayTotal: stayTotal([r.nightlyPrice], nights.length) }));
+  }
+  async calendar(actor: Actor, hotelId: Types.ObjectId, range: DateRange) {
+    await this.deps.assertModerator(actor, hotelId);
+    const { nights, hotel, rooms, ranges, bookings } = await this.inventory(hotelId, range);
+    return rooms.flatMap(r => nights.map(localDate => {
+      const booking = bookings.find(b => b.roomIds.some(id => id.equals(r._id)) && b.checkIn <= localDate && b.checkOut > localDate);
+      const state: 'held' | 'booked' | 'available' | 'blocked' = booking ? booking.status === 'pending' ? 'held' : 'booked' : hotel.active && r.active && isBookable(ranges, r._id.toString(), localDate) ? 'available' : 'blocked';
+      return { roomId: r._id.toString(), localDate, state, ...(booking ? { bookingId: booking._id.toString(), reference: booking.reference } : {}) };
+    }));
   }
 }

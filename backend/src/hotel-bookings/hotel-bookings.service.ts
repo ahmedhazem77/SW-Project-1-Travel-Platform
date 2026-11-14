@@ -11,6 +11,7 @@ import { CreateBookingDto } from './dto/booking.dto';
 import { bookingView } from './booking-view';
 import type { BookingView } from './booking-view';
 import { BookingLifecycleService } from './booking-lifecycle.service';
+import { isBookable } from '../rooms/room-availability';
 @Injectable()
 export class HotelBookingsService {
   constructor(private readonly tx: InventoryTransactionService, private readonly deps: HotelDependencies, private readonly lifecycle: BookingLifecycleService) {}
@@ -50,8 +51,7 @@ export class HotelBookingsService {
         if (records.length !== roomIds.length || records.some(r => !r.active)) throw new ConflictException('Selected room is unavailable');
         const ranges = await this.tx.availability.find({ roomId: { $in: roomIds } }).session(session).lean();
         for (const room of records) for (const night of nights) {
-          const rr = ranges.filter(r => r.roomId.equals(room._id));
-          if (!rr.some(r => r.kind === 'bookable' && r.start <= night && r.end > night) || rr.some(r => r.kind === 'blocked' && r.start <= night && r.end > night)) throw new ConflictException('Room is not available for the entire stay');
+          if (!isBookable(ranges, room._id.toString(), night)) throw new ConflictException('Room is not available for the entire stay');
         }
         const snapshots = normalized.rooms.map(r => {
           const actual = records.find(v => v._id.toString() === r.roomId)!;

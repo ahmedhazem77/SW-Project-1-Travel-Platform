@@ -6,12 +6,13 @@ import type { Actor } from './hotel-dependencies';
 import { CreateHotelDto, UpdateHotelDto, HotelPoliciesDto, validateInput } from './dto/hotel.dto';
 import { integer, invalid, localDateAt, refundTier } from './hotel-rules';
 import type { HotelRecord } from './schemas/hotel.schema';
+import { RoomsService } from '../rooms/rooms.service';
 export function hotelView(h: HotelRecord) {
   return { id: h._id.toString(), name: h.name, address: h.address, description: h.description, cityId: h.cityId.toString(), countryId: h.countryId.toString(), photos: h.photos, starClass: h.starClass, amenities: h.amenities, timeZone: h.timeZone, currency: h.currency, active: h.active, checkInTime: h.checkInTime, checkOutTime: h.checkOutTime, tiers: h.tiers, policyVersion: h.policyVersion };
 }
 @Injectable()
 export class HotelsService {
-  constructor(private readonly tx: InventoryTransactionService, private readonly deps: HotelDependencies) {}
+  constructor(private readonly tx: InventoryTransactionService, private readonly deps: HotelDependencies, private readonly rooms: RoomsService) {}
   private async profile(input: CreateHotelDto | UpdateHotelDto) {
     if (input.timeZone !== undefined) localDateAt(this.tx.clock.now(), input.timeZone);
     if (input.tiers) refundTier(input.tiers, 0);
@@ -54,5 +55,14 @@ export class HotelsService {
     if (actor.role !== 'admin') throw new ForbiddenException('Admin required');
     if (typeof active !== 'boolean') invalid('Invalid provider state');
     await this.tx.run(id, [], async session => { await this.tx.hotels.updateOne({ _id: id }, { active }, { session }); });
+  }
+  async detail(id: Types.ObjectId, dates: { start?: string; end?: string } = {}) {
+    if (!!dates.start !== !!dates.end) invalid('Both stay dates are required');
+    const h = await this.tx.hotels.findById(id).lean().orFail(new NotFoundException('Hotel not found'));
+    if (!h.active) throw new NotFoundException('Hotel not found');
+    const summary = (await this.deps.summaries([id])).get(id.toString())!;
+    const reviews = await this.deps.reviewList(id, 1, 20);
+    const rooms = dates.start && dates.end ? await this.rooms.available(id, { start: dates.start, end: dates.end }) : undefined;
+    return { ...hotelView(h), rating: summary, reviews, rooms };
   }
 }
