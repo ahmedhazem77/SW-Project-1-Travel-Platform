@@ -69,4 +69,30 @@ export class TicketsController {
     res.setHeader('Content-Disposition', `attachment; filename="e-ticket-${ticket.reference}.pdf"`);
     return new StreamableFile(pdf, { type: 'application/pdf', length: pdf.length });
   }
+
+  @Get('flights/:id/passengers/export')
+  @Auth(Role.ADMIN, Role.AIRLINE_MODERATOR)
+  @ApiOperation({
+    summary: 'FLT-29: Export the confirmed passengers of a flight as CSV',
+    description:
+      'Admins, or the moderator of the airline operating the flight. NOTE: until the airline ' +
+      'moderator assignment check is connected, only admins can export (moderators get 403).',
+  })
+  @ApiParam({ name: 'id', description: 'Flight id' })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({ description: 'CSV file', content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } } })
+  @ApiBadRequestResponse({ description: 'Invalid ObjectId' })
+  @ApiForbiddenResponse({ description: 'Not an admin or the moderator of this flight\'s airline' })
+  @ApiNotFoundResponse({ description: 'Flight not found' })
+  @ApiServiceUnavailableResponse(UNAVAILABLE)
+  async exportPassengers(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const { filename, csv } = await this.tickets.exportPassengers(id, user);
+    const body = Buffer.from(csv, 'utf8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return new StreamableFile(body, { type: 'text/csv; charset=utf-8', length: body.length });
+  }
 }

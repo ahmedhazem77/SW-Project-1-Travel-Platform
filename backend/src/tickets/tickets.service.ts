@@ -7,6 +7,7 @@ import {
 import { Types } from 'mongoose';
 import { Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
+import { toCsv } from './csv';
 import { ETicketDto } from './dto/e-ticket.dto';
 import { toLocalTime } from './local-time';
 import {
@@ -16,6 +17,15 @@ import {
   CONFIRMED_BOOKING_STATUS,
   FlightTicketSource,
 } from './member2.ports';
+
+export const PASSENGER_EXPORT_HEADER = [
+  'Booking reference',
+  'Passenger name',
+  'Passenger type',
+  'Cabin',
+  'Baggage',
+  'Booking status',
+];
 
 /** "Cabin 7 kg; checked 1 x 23 kg; +1 extra piece" */
 export function describeBaggage(b: BaggageAllowance): string {
@@ -76,6 +86,45 @@ export class TicketsService {
         cabinClass: s.cabinClass,
         baggage: describeBaggage(s.baggage),
       })),
+    };
+  }
+
+  /**
+   * FLT-29: CSV of the CONFIRMED passengers of a flight.
+   * Admins: any flight. Airline moderators: only flights of their own airline.
+   *  - 404 flight missing
+   *  - 403 moderator of another airline (or assignment check not connected yet)
+   */
+  async exportPassengers(
+    flightId: Types.ObjectId,
+    user: AuthUser,
+  ): Promise<{ filename: string; csv: string }> {
+    const data = await this.source.getFlightPassengers(flightId);
+    if (!data) throw new NotFoundException('Flight not found');
+    if (user.role !== Role.ADMIN) {
+      const assigned =
+        user.role === Role.AIRLINE_MODERATOR &&
+        (await this.moderators.isAirlineModerator(user.id, new Types.ObjectId(data.flight.airlineId)));
+      if (!assigned) {
+        throw new ForbiddenException('Only admins and the moderator of the operating airline can export passengers');
+      }
+    }
+
+    const rows = data.passengers
+      .filter((p) => p.bookingStatus === CONFIRMED_BOOKING_STATUS)
+      .map((p) => [
+        p.bookingReference,
+        `${p.firstName} ${p.lastName}`,
+        p.type,
+        p.cabinClass,
+        p.baggage,
+        p.bookingStatus,
+      ]);
+    const date = data.flight.departureTime.toISOString().slice(0, 10);
+    const safeNumber = data.flight.flightNumber.replace(/[^A-Za-z0-9-]/g, '');
+    return {
+      filename: `passengers-${safeNumber}-${date}.csv`,
+      csv: toCsv(PASSENGER_EXPORT_HEADER, rows),
     };
   }
 }
