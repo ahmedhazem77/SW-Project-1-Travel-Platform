@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'mongoose';
+import { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { BlogModule } from '../../src/blog/blog.module';
@@ -13,6 +14,7 @@ import { CommentsModule } from '../../src/comments/comments.module';
 import { MediaModule } from '../../src/media/media.module';
 import { NotificationSender } from '../../src/reports/notifications/notification-sender';
 import { ReportsModule } from '../../src/reports/reports.module';
+import { ReviewsModule } from '../../src/reviews/reviews.module';
 
 /** Notifications captured instead of logged, so tests can assert on them. */
 export interface SentNotification {
@@ -54,6 +56,7 @@ export async function createTestApp(): Promise<TestContext> {
       MediaModule,
       BlogModule,
       CommentsModule,
+      ReviewsModule,
       ReportsModule,
     ],
   })
@@ -101,6 +104,38 @@ export const PNG = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.alloc(60, 2),
 ]);
+
+/**
+ * Inserts a hotel into Member 3's `hotels` collection (only the fields reviews
+ * read). Member 3's models aren't merged yet, so tests seed raw documents with
+ * the field names from their branch.
+ */
+export async function seedHotel(db: Connection, name = 'Nile View Hotel'): Promise<string> {
+  const _id = new Types.ObjectId();
+  await db.collection('hotels').insertOne({ _id, name, timeZone: 'Africa/Cairo', active: true });
+  return _id.toString();
+}
+
+/** Inserts a booking into Member 3's `hotelBookings` collection. */
+export async function seedBooking(
+  db: Connection,
+  ownerId: string,
+  hotelId: string,
+  status: 'pending' | 'confirmed' | 'expired' | 'cancelled' | 'completed' = 'completed',
+  checkOut = '2026-10-12',
+): Promise<string> {
+  const _id = new Types.ObjectId();
+  await db.collection('hotelBookings').insertOne({
+    _id,
+    ownerId: new Types.ObjectId(ownerId),
+    hotelId: new Types.ObjectId(hotelId),
+    status,
+    checkIn: '2026-10-09',
+    checkOut,
+    terms: { timeZone: 'Africa/Cairo' },
+  });
+  return _id.toString();
+}
 
 /** Creates a post as `userId` and returns its body. */
 export async function createPost(

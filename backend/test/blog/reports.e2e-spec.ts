@@ -92,8 +92,8 @@ describe('Reports (e2e)', () => {
     report(B, { targetType: 'comment', targetId: '6735f0c2a1b2c3d4e5f60799', reason: 'spam' }).expect(404));
 
   // ---- R7
-  it('R7 reporting a hotel review -> 400 (not supported until Phase 5)', () =>
-    report(B, { targetType: 'review', targetId: P, reason: 'spam' }).expect(400));
+  it('R7 reporting a non-existent hotel review -> 404 (reviews are reportable since Phase 5)', () =>
+    report(B, { targetType: 'review', targetId: P, reason: 'spam' }).expect(404));
 
   // ---- R8
   it("R8 A reports B's comment -> 201 with comment snapshot (title null)", async () => {

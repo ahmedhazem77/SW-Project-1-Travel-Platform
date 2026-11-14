@@ -255,10 +255,11 @@ describe('ModerationService (e2e)', () => {
   });
 
   // ---------------------------------------------------------------- invalid input
-  it('M16 invalid type / review / invalid id / unknown id -> 400 / 400 / 400 / 404', async () => {
+  it('M16 invalid type / invalid id / unknown id (post, comment, review) -> 400 / 400 / 404', async () => {
     const P = await publish();
     await expect(mod.hideContent('user', P, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(mod.deleteContent('review', P, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(mod.deleteContent('review', P, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(mod.hideContent('review', P, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
     await expect(mod.hideContent('post', 'abc', ADMIN)).rejects.toBeInstanceOf(BadRequestException);
     await expect(mod.deleteContent('post', '6735f0c2a1b2c3d4e5f60799', ADMIN)).rejects.toBeInstanceOf(NotFoundException);
     await expect(mod.unhideContent('comment', '6735f0c2a1b2c3d4e5f60799', ADMIN)).rejects.toBeInstanceOf(NotFoundException);
