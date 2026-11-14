@@ -1,0 +1,145 @@
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5), used in VS Code
+Related Requirement: Member 6 scope (BLG-01..BLG-13, GEN-07..GEN-10, HTL-23, HTL-24, HTL-26, FLT-23, FLT-29, reference data)
+
+Prompt:
+Long role/context prompt: act as a senior NestJS engineer for my part of the
+team project; read the project PDF; never edit other members' modules; first
+explore the repository and report, propose a plan, then work phase by phase,
+stopping after each phase for my review. Later rule: never guess; when a rule
+is missing from the PDF, ask me with 2-3 options and a recommendation.
+
+How the output was used:
+The AI reported that the scaffold was empty (no auth, no schemas, no global
+validation) and listed what was missing. I answered every design question
+(limits, schema choices, temporary placeholders) myself; the AI implemented
+my answers. All code was reviewed by me before committing.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-08 (shared media upload), common helpers
+
+Prompt:
+Build the shared pagination helpers, a temporary test-header auth guard
+(until Member 1's auth exists) and a reusable MediaModule. My answers: 5 MB,
+JPEG/PNG/WebP, 10 images per post, magic-byte check, files served by a
+GET /api/media/:filename endpoint.
+
+How the output was used:
+Used as written after review. The AI tested uploads over HTTP (401/400/413/415
+cases). The test-header guard is clearly marked as insecure and must be
+replaced by Member 1's real guard before submission.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-01, BLG-02, BLG-03, BLG-04, BLG-08, BLG-09, BLG-10, BLG-12
+
+Prompt:
+Phase 2: blog posts, tags and author pages. I chose: title 3-150, content up
+to 20,000 chars, Markdown stored as plain text, max 10 tags, text-index
+search, excerpts in lists, hard delete in a transaction, draft/published
+both ways, only the author edits.
+
+How the output was used:
+Implemented posts, tag pages, popular tags, author profiles and post images.
+I asked for split commits per feature. I reviewed the ownership rules (404
+for other users' drafts, 403 for public posts) and can explain them.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-05, BLG-06, BLG-07
+
+Prompt:
+Phase 3: comments and likes. I chose flat comments (1-1000 chars), likes in
+a separate collection with a unique {post, user} index, counters kept in
+sync with $inc inside transactions, and likedByMe computed with one query
+per page.
+
+How the output was used:
+Implemented as specified. The concurrency design (unique index + transaction)
+was explained to me and is covered by a test that sends 5 likes at once.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: BLG-01..BLG-10, BLG-12, GEN-08 (testing)
+
+Prompt:
+Run every step of the Phase 2 and Phase 3 Swagger checklists as automated
+e2e tests with supertest, using mongodb-memory-server as an in-memory
+replica set (needed for transactions). Ask before changing business rules.
+
+How the output was used:
+88 tests added under backend/test/blog (npm run test:blog). They found one
+deprecated Mongoose option, which was fixed in a separate refactor commit.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: GEN-07, GEN-09, GEN-10
+
+Prompt:
+Phase 4: content reporting and a ModerationService for Member 1's admin
+endpoints. I chose the report reasons, one pending report per user per item,
+hide/delete closing all pending reports, a content snapshot on each report,
+an AuditLogger with a temporary collection, notification stubs for Member 4,
+and a one-page integration guide for Member 1.
+
+How the output was used:
+Implemented and tested (39 more tests). The tests found one inconsistency
+(two methods threw instead of returning a rejected promise) and one wrong
+test; both were fixed and explained to me. Guide:
+docs/integration/moderation-for-member1.md.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: HTL-23, HTL-24
+
+Prompt:
+Phase 5: hotel reviews. Check Member 3's branch first, list what I need from
+them as a message I can forward. I chose: rating 1-5, comment 10-1000 chars,
+hotel rating totals in a separate collection updated in the same
+transaction, a read-only module Member 3 can import, and a temporary
+read-only adapter until their branch is merged.
+
+How the output was used:
+The AI read Member 3's branch and proposal; I forwarded the coordination
+message myself. Reviews, rating totals and review moderation were
+implemented and covered by 40 tests.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: FLT-23, FLT-29
+
+Prompt:
+Phase 6: flight e-ticket and passenger export. Member 2 had no code yet, so I
+chose to define the exact data I need as two interfaces Member 2 implements.
+PDF (pdfkit) plus JSON, owner/admin access, 409 for unconfirmed bookings,
+local airport times with Node's Intl, CSV with Excel BOM and CSV-injection
+protection.
+
+How the output was used:
+Implemented behind interfaces with safe temporary defaults (503 until
+Member 2 connects; only admins can export until the moderator check exists).
+27 tests, including daylight-saving time cases.
+================================================
+Date: 2026-11-14
+Student: [YOUR FULL NAME] (Member 6)
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: (documentation)
+
+Prompt:
+Write the full message for Member 2, this prompt log, and a one-page status
+page of every endpoint I own and what it is waiting on.
+
+How the output was used:
+Reviewed and kept as written: AI_PROMPTS.txt and
+docs/integration/member6-status.md.
+================================================
