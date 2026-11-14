@@ -1,0 +1,275 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import type { Connection, Model, QueryFilter, SortOrder } from 'mongoose';
+import { Types } from 'mongoose';
+import type { AuthUser } from '../common/auth-placeholders';
+import type { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { Paginated, skipFor, toPaginated } from '../common/pagination';
+import {
+  PublicAuthorDto,
+  toPublicAuthor,
+  unknownAuthor,
+  UserDirectoryService,
+} from '../common/user-directory';
+import { MediaService } from '../media/media.service';
+import { EXCERPT_LENGTH, IMAGES_PER_POST_MAX } from './blog.constants';
+import { CreatePostDto } from './dto/create-post.dto';
+import {
+  ListPostsQueryDto,
+  MyPostsQueryDto,
+  MyPostsSort,
+  PostSort,
+  SortedPostsQueryDto,
+} from './dto/list-posts-query.dto';
+import {
+  AuthorProfileDto,
+  PostDetailDto,
+  PostImageDto,
+  PostSummaryDto,
+  TagCountDto,
+} from './dto/post-response.dto';
+import { UpdatePostDto } from './dto/update-post.dto';
+import { Post, PostDocument, PostImage, PostStatus } from './schemas/post.schema';
+
+/** The only filter that makes a post visible to the public. Used by every public query. */
+export const PUBLIC_POST_FILTER = { status: PostStatus.PUBLISHED, isHidden: false } as const;
+
+type LeanPost = Omit<Post, 'images'> & { images: PostImage[]; excerpt?: string };
+
+/** Summary projection: everything except the full content, plus a server-side excerpt. */
+const SUMMARY_PROJECTION = {
+  title: 1,
+  author: 1,
+  status: 1,
+  tags: 1,
+  images: 1,
+  likeCount: 1,
+  commentCount: 1,
+  isHidden: 1,
+  publishedAt: 1,
+  createdAt: 1,
+  updatedAt: 1,
+  excerpt: { $substrCP: ['$content', 0, EXCERPT_LENGTH] },
+};
+
+const PUBLIC_SORTS: Record<Exclude<PostSort, PostSort.RELEVANCE>, Record<string, SortOrder>> = {
+  [PostSort.NEWEST]: { publishedAt: -1, _id: -1 },
+  [PostSort.OLDEST]: { publishedAt: 1, _id: 1 },
+  [PostSort.MOST_LIKED]: { likeCount: -1, publishedAt: -1, _id: -1 },
+  [PostSort.MOST_COMMENTED]: { commentCount: -1, publishedAt: -1, _id: -1 },
+};
+
+const MY_SORTS: Record<MyPostsSort, Record<string, SortOrder>> = {
+  [MyPostsSort.NEWEST]: { createdAt: -1, _id: -1 },
+  [MyPostsSort.OLDEST]: { createdAt: 1, _id: 1 },
+  [MyPostsSort.RECENTLY_UPDATED]: { updatedAt: -1, _id: -1 },
+};
+
+function isPublic(post: Pick<Post, 'status' | 'isHidden'>): boolean {
+  return post.status === PostStatus.PUBLISHED && !post.isHidden;
+}
+
+function toImageDto(img: PostImage): PostImageDto {
+  return {
+    id: img._id.toString(),
+    url: img.url,
+    mimeType: img.mimeType,
+    size: img.size,
+    uploadedAt: img.uploadedAt,
+  };
+}
+
+@Injectable()
+export class PostsService {
+  constructor(
+    @InjectModel(Post.name) private readonly posts: Model<Post>,
+    @InjectConnection() private readonly connection: Connection,
+    private readonly media: MediaService,
+    private readonly users: UserDirectoryService,
+  ) {}
+
+  // ---------------------------------------------------------------- create / read
+
+  /** BLG-01 */
+  async create(user: AuthUser, dto: CreatePostDto): Promise<PostDetailDto> {
+    const status = dto.status ?? PostStatus.DRAFT;
+    const post = await this.posts.create({
+      title: dto.title,
+      content: dto.content,
+      tags: dto.tags ?? [],
+      status,
+      author: user.id,
+      publishedAt: status === PostStatus.PUBLISHED ? new Date() : null,
+    });
+    return this.toDetail(post.toObject(), true);
+  }
+
+  /** BLG-02, BLG-09: public list with search, tag/author filters and sorting. */
+  async listPublic(query: ListPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
+    const filter: QueryFilter<Post> = { ...PUBLIC_POST_FILTER };
+    if (query.tag) filter.tags = query.tag;
+    if (query.author) filter.author = new Types.ObjectId(query.author);
+    if (query.q) filter.$text = { $search: query.q };
+
+    const sortKey = query.sort ?? (query.q ? PostSort.RELEVANCE : PostSort.NEWEST);
+    if (sortKey === PostSort.RELEVANCE && !query.q) {
+      throw new BadRequestException('sort=relevance requires a search term (q)');
+    }
+    const sort =
+      sortKey === PostSort.RELEVANCE
+        ? { score: { $meta: 'textScore' }, publishedAt: -1, _id: -1 }
+        : PUBLIC_SORTS[sortKey];
+
+    return this.findSummaries(filter, sort as Record<string, SortOrder>, query, false);
+  }
+
+  /** BLG-03: the caller's own posts, drafts included. */
+  listMine(user: AuthUser, query: MyPostsQueryDto): Promise<Paginated<PostSummaryDto>> {
+    const filter: QueryFilter<Post> = { author: user.id };
+    if (query.status) filter.status = query.status;
+    return this.findSummaries(filter, MY_SORTS[query.sort ?? MyPostsSort.NEWEST], query, true);
+  }
+
+  /**
+   * BLG-02: one post. Visible to everyone if published and not hidden; otherwise
+   * only to its author. Everyone else gets 404, so a draft's existence never leaks.
+   */
+  async findOne(id: Types.ObjectId, viewer?: AuthUser): Promise<PostDetailDto> {
+    const post = await this.posts.findById(id).lean<LeanPost>();
+    const isAuthor = !!post && !!viewer && post.author.equals(viewer.id);
+    if (!post || (!isPublic(post) && !isAuthor)) {
+      throw new NotFoundException('Post not found');
+    }
+    return this.toDetail(post, isAuthor);
+  }
+
+  // ---------------------------------------------------------------- update / delete
+
+  /** BLG-04, BLG-08: author edits title, content, status or tags (tags are replaced). */
+  async update(id: Types.ObjectId, user: AuthUser, dto: UpdatePostDto): Promise<PostDetailDto> {
+    const set: Partial<Post> = {};
+    if (dto.title !== undefined) set.title = dto.title;
+    if (dto.content !== undefined) set.content = dto.content;
+    if (dto.tags !== undefined) set.tags = dto.tags;
+    if (dto.status !== undefined) set.status = dto.status;
+    if (!Object.keys(set).length) {
+      throw new BadRequestException('Send at least one of: title, content, status, tags');
+    }
+
+    const post = await this.loadForAuthor(id, user);
+    // publishedAt = first time published; never cleared when unpublishing.
+    if (dto.status === PostStatus.PUBLISHED && !post.publishedAt) set.publishedAt = new Date();
+
+    // Conditions repeated in the update itself so a post hidden/deleted in the meantime isn't changed.
+    const updated = await this.posts
+      .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: set }, { new: true })
+      .lean<LeanPost>();
+    if (!updated) throw new NotFoundException('Post not found');
+    return this.toDetail(updated, true);
+  }
+
+  /**
+   * BLG-04: author deletes the post. Database deletes run in one transaction so
+   * the post and its children disappear together; files are removed afterwards
+   * (a file system can't take part in a database transaction).
+   */
+  async remove(id: Types.ObjectId, user: AuthUser): Promise<void> {
+    // Deleting is allowed even if an admin hid the post (only editing is blocked).
+    const post = await this.loadForAuthor(id, user, { allowHidden: true });
+
+    const session = await this.connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await this.posts.deleteOne({ _id: post._id }, { session });
+        // TODO(Phase 3): delete this post's comments and likes here, in the same transaction.
+        // TODO(Phase 4): automatically close pending reports on this post (and its comments)
+        //                instead of leaving them pointing at deleted content.
+      });
+    } finally {
+      await session.endSession();
+    }
+    await this.media.deleteImages(post.images.map((img) => img.filename));
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  /**
+   * Loads a post for a write by its author.
+   *  - missing post                       -> 404
+   *  - someone else's PUBLIC post         -> 403 (it's visible anyway, so no leak)
+   *  - someone else's draft/hidden post   -> 404 (don't reveal it exists)
+   *  - own post hidden by an admin        -> 403 (can't be edited), unless allowHidden
+   */
+  private async loadForAuthor(
+    id: Types.ObjectId,
+    user: AuthUser,
+    { allowHidden = false } = {},
+  ): Promise<PostDocument> {
+    const post = await this.posts.findById(id);
+    if (!post) throw new NotFoundException('Post not found');
+    if (!post.author.equals(user.id)) {
+      if (isPublic(post)) throw new ForbiddenException('Only the author can modify this post');
+      throw new NotFoundException('Post not found');
+    }
+    if (post.isHidden && !allowHidden) {
+      throw new ForbiddenException('This post was hidden by a moderator and can no longer be edited');
+    }
+    return post;
+  }
+
+  private async findSummaries(
+    filter: QueryFilter<Post>,
+    sort: Record<string, SortOrder | { $meta: string }>,
+    query: PaginationQueryDto,
+    includeHiddenFlag: boolean,
+  ): Promise<Paginated<PostSummaryDto>> {
+    const [docs, total] = await Promise.all([
+      this.posts
+        .find(filter, SUMMARY_PROJECTION)
+        .sort(sort as Record<string, SortOrder>)
+        .skip(skipFor(query))
+        .limit(query.limit)
+        .lean<LeanPost[]>(),
+      this.posts.countDocuments(filter),
+    ]);
+    const authors = await this.authorsFor(docs);
+    const data = docs.map((doc) => ({
+      ...this.baseFields(doc, authors, includeHiddenFlag),
+      excerpt: doc.excerpt ?? '',
+    }));
+    return toPaginated(data, total, query);
+  }
+
+  private async toDetail(post: LeanPost, isAuthor: boolean): Promise<PostDetailDto> {
+    const authors = await this.authorsFor([post]);
+    return { ...this.baseFields(post, authors, isAuthor), content: post.content };
+  }
+
+  private async authorsFor(posts: LeanPost[]): Promise<Map<string, PublicAuthorDto>> {
+    const users = await this.users.findMany(posts.map((p) => p.author));
+    return new Map([...users].map(([id, u]) => [id, toPublicAuthor(u)]));
+  }
+
+  private baseFields(post: LeanPost, authors: Map<string, PublicAuthorDto>, showHidden: boolean) {
+    return {
+      id: post._id.toString(),
+      title: post.title,
+      author: authors.get(post.author.toString()) ?? unknownAuthor(post.author),
+      status: post.status,
+      tags: post.tags,
+      images: (post.images ?? []).map(toImageDto),
+      likeCount: post.likeCount,
+      commentCount: post.commentCount,
+      ...(showHidden ? { isHidden: post.isHidden } : {}),
+      publishedAt: post.publishedAt,
+      createdAt: post.createdAt,
+      updatedAt: post.updatedAt,
+    };
+  }
+}
