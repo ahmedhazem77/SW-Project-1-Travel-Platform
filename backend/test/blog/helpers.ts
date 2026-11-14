@@ -1,0 +1,95 @@
+import { INestApplication } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import request from 'supertest';
+import { BlogModule } from '../../src/blog/blog.module';
+import { CommentsModule } from '../../src/comments/comments.module';
+import { MediaModule } from '../../src/media/media.module';
+
+/** Test-header users from the Swagger checklists. */
+export const A = '507f1f77bcf86cd799439011';
+export const B = '507f1f77bcf86cd799439022';
+
+export interface TestContext {
+  app: INestApplication;
+  http: ReturnType<INestApplication['getHttpServer']>;
+  db: Connection;
+  uploadsDir: string;
+  close: () => Promise<void>;
+}
+
+/**
+ * Starts the blog/comments/media modules against a NEW, empty in-memory MongoDB
+ * replica set (transactions need a replica set) and a NEW temporary uploads folder.
+ * Mirrors main.ts: global prefix /api. Call close() in afterAll.
+ */
+export async function createTestApp(): Promise<TestContext> {
+  const replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1, storageEngine: 'wiredTiger' },
+  });
+  const uploadsDir = mkdtempSync(join(tmpdir(), 'blog-e2e-uploads-'));
+  process.env.UPLOADS_DIR = uploadsDir;
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+      MongooseModule.forRoot(replSet.getUri('blog-e2e')),
+      MediaModule,
+      BlogModule,
+      CommentsModule,
+    ],
+  }).compile();
+
+  const app = moduleRef.createNestApplication({ logger: false });
+  app.setGlobalPrefix('api');
+  await app.init();
+
+  const db = app.get<Connection>(getConnectionToken());
+  // Build all indexes now (unique like index, text index) instead of in the background.
+  await db.syncIndexes();
+
+  return {
+    app,
+    http: app.getHttpServer(),
+    db,
+    uploadsDir,
+    close: async () => {
+      await app.close();
+      await replSet.stop();
+      rmSync(uploadsDir, { recursive: true, force: true });
+      delete process.env.UPLOADS_DIR;
+    },
+  };
+}
+
+/** Adds the TEMP test-auth headers. */
+export function as<T extends request.Test>(req: T, userId: string, role?: string): T {
+  req.set('x-user-id', userId);
+  if (role) req.set('x-user-role', role);
+  return req;
+}
+
+/** Smallest byte sequences that pass the magic-byte checks. */
+export const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 1)]);
+export const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.alloc(60, 2),
+]);
+
+/** Creates a post as `userId` and returns its body. */
+export async function createPost(
+  http: TestContext['http'],
+  userId: string,
+  body: Record<string, unknown> = {},
+) {
+  const res = await as(request(http).post('/api/posts'), userId)
+    .send({ title: 'Cairo on a Budget', content: 'Day 1: the Pyramids of Giza.', ...body })
+    .expect(201);
+  return res.body as { id: string; [k: string]: any };
+}
