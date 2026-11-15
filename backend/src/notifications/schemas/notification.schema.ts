@@ -1,0 +1,51 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+// GEN-01: the events that create an in-app notification
+export enum NotificationType {
+  BOOKING_CONFIRMED = 'BOOKING_CONFIRMED',
+  BOOKING_CANCELLED = 'BOOKING_CANCELLED',
+  BOOKING_EXPIRED = 'BOOKING_EXPIRED',
+  PAYMENT_FAILED = 'PAYMENT_FAILED',
+  REFUND_UPDATE = 'REFUND_UPDATE',
+  FLIGHT_SCHEDULE_CHANGED = 'FLIGHT_SCHEDULE_CHANGED',
+  FLIGHT_CANCELLED = 'FLIGHT_CANCELLED',
+  ACCOUNT_SUSPENDED = 'ACCOUNT_SUSPENDED',
+  ACCOUNT_REACTIVATED = 'ACCOUNT_REACTIVATED',
+  PROVIDER_DEACTIVATED = 'PROVIDER_DEACTIVATED',
+  PROVIDER_REACTIVATED = 'PROVIDER_REACTIVATED',
+}
+
+export type NotificationDocument = HydratedDocument<Notification>;
+
+// timestamps: true -> MongoDB adds createdAt and updatedAt automatically
+@Schema({ timestamps: true })
+export class Notification {
+  // Who receives the notification
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  userId: Types.ObjectId;
+
+  @Prop({ type: String, enum: NotificationType, required: true })
+  type: NotificationType;
+
+  @Prop({ type: String, required: true, trim: true })
+  title: string;
+
+  @Prop({ type: String, required: true, trim: true })
+  message: string;
+
+  // Extra info, e.g. { bookingId: '...', bookingType: 'flight' }
+  @Prop({ type: Object, default: {} })
+  data: Record<string, unknown>;
+
+  @Prop({ type: Boolean, default: false })
+  isRead: boolean;
+
+  @Prop({ type: Date, default: null })
+  readAt: Date | null;
+}
+
+export const NotificationSchema = SchemaFactory.createForClass(Notification);
+
+// Makes "my notifications, newest first" queries fast
+NotificationSchema.index({ userId: 1, createdAt: -1 });
