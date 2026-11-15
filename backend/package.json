@@ -19,7 +19,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "test:blog": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-blog.json --runInBand"
+    "test:blog": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-blog.json --runInBand",
+    "seed:reference": "nest start --entryFile reference/seed/seed"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -30,6 +31,7 @@
     "@nestjs/swagger": "^12.1.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "csv-parse": "^7.0.3",
     "mongoose": "^9.12.0",
     "pdfkit": "^0.20.2",
     "reflect-metadata": "^0.2.2",
