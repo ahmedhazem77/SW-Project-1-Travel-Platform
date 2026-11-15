@@ -6,7 +6,7 @@ import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema, MongoAuditLogger } from './audit/audit-logger';
 import { ModerationService } from './moderation.service';
-import { LoggingNotificationSender, NotificationSender } from './notifications/notification-sender';
+import { NotificationSenderModule } from './notifications/notification-sender.module';
 import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 
@@ -21,16 +21,16 @@ import { ReportsService } from './reports.service';
     CommentsModule,
     ReviewsModule,
     MediaModule,
+    NotificationSenderModule,
     MongooseModule.forFeature([{ name: ModerationAuditLog.name, schema: ModerationAuditLogSchema }]),
   ],
   controllers: [ReportsController],
   providers: [
     ReportsService,
     ModerationService,
-    // TODO: integrate with Member 1 (audit log) and Member 4 (notifications):
-    // swap these two bindings for adapters around their services.
+    // TODO: integrate with Member 1 (audit log): swap for an adapter around their service.
+    // Notifications (Member 4) are bound in NotificationSenderModule.
     { provide: AuditLogger, useClass: MongoAuditLogger },
-    { provide: NotificationSender, useClass: LoggingNotificationSender },
   ],
   exports: [ModerationService, ReportsService],
 })

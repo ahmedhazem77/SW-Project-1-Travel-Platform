@@ -44,7 +44,12 @@ export class CommentsController {
 
   @Post('posts/:id/comments')
   @Auth(Role.USER)
-  @ApiOperation({ summary: 'BLG-05: Comment on a published post' })
+  @ApiOperation({
+    summary: 'BLG-05: Comment on a published post',
+    description:
+      "Logged-in users. The post's author gets an in-app notification (post_commented), " +
+      'except when commenting on their own post.',
+  })
   @ApiParam(POST_ID)
   @ApiCreatedResponse({ type: CommentDto })
   @ApiBadRequestResponse(INVALID)

@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
@@ -8,6 +8,7 @@ import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { runInTransaction } from '../common/transaction';
 import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
+import { BlogNotificationType, NotificationSender } from '../reports/notifications/notification-sender';
 import { closePendingReports } from '../reports/report-closure';
 import { ReportCloseReason, ReportStatus, ReportTargetType } from '../reports/reports.constants';
 import { Report } from '../reports/schemas/report.schema';
@@ -24,24 +25,48 @@ export class CommentsService {
     @InjectModel(Report.name) private readonly reports: Model<Report>,
     @InjectConnection() private readonly connection: Connection,
     private readonly users: UserDirectoryService,
+    private readonly notifier: NotificationSender,
   ) {}
+
+  private readonly logger = new Logger(CommentsService.name);
 
   /**
    * BLG-05: comment on a visible published post.
    * Insert + $inc commentCount in one transaction, so the counter can't drift.
    */
   async create(postId: Types.ObjectId, user: AuthUser, dto: CommentContentDto): Promise<CommentDto> {
-    const comment = await runInTransaction(this.connection, async (session) => {
-      const exists = await this.posts.exists({ _id: postId, ...PUBLIC_POST_FILTER }).session(session);
-      if (!exists) throw new NotFoundException('Post not found');
+    const { comment, postAuthor } = await runInTransaction(this.connection, async (session) => {
+      const post = await this.posts
+        .findOne({ _id: postId, ...PUBLIC_POST_FILTER }, { author: 1 })
+        .session(session)
+        .lean<{ author: Types.ObjectId }>();
+      if (!post) throw new NotFoundException('Post not found');
       const [created] = await this.comments.create(
         [{ post: postId, author: user.id, content: dto.content }],
         { session },
       );
       await this.posts.updateOne({ _id: postId }, { $inc: { commentCount: 1 } }, { session });
-      return created.toObject();
+      return { comment: created.toObject(), postAuthor: post.author };
     });
+
+    // After the commit; no notification for commenting on your own post.
+    if (!postAuthor.equals(user.id)) {
+      await this.notifyPostAuthor(postAuthor, {
+        postId: postId.toString(),
+        commentId: comment._id.toString(),
+        commenterId: user.id.toString(),
+      });
+    }
     return this.toDtos([comment]).then(([c]) => c);
+  }
+
+  /** A failed notification must not fail a comment that is already saved. */
+  private async notifyPostAuthor(postAuthor: Types.ObjectId, data: Record<string, unknown>): Promise<void> {
+    try {
+      await this.notifier.notify(postAuthor, BlogNotificationType.POST_COMMENTED, data);
+    } catch (err) {
+      this.logger.warn(`Notification post_commented to ${postAuthor.toString()} failed: ${(err as Error).message}`);
+    }
   }
 
   /**

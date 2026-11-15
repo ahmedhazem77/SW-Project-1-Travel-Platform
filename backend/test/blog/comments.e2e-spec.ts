@@ -4,6 +4,7 @@
  */
 import { Types } from 'mongoose';
 import request from 'supertest';
+import { NotificationSender } from '../../src/reports/notifications/notification-sender';
 import { A, as, B, createPost, createTestApp, TestContext } from './helpers';
 
 describe('Blog comments (e2e)', () => {
@@ -113,6 +114,51 @@ describe('Blog comments (e2e)', () => {
   it("P3-14d B deletes A's visible comment -> 403", async () => {
     const res = await request(ctx.http).get(`/api/posts/${P}/comments`).expect(200);
     await as(request(ctx.http).delete(`/api/comments/${res.body.data[0].id}`), B).expect(403);
+  });
+
+  // ---- New-comment notification (checklist default)
+  describe('post author notification', () => {
+    let N: string;
+    beforeAll(async () => {
+      N = (await createPost(ctx.http, A, { status: 'published' })).id;
+    });
+    beforeEach(() => (ctx.notifications.length = 0));
+
+    it("N1 B comments on A's post -> A gets one post_commented notification", async () => {
+      const res = await as(request(ctx.http).post(`/api/posts/${N}/comments`), B).send({ content: 'Nice!' }).expect(201);
+      expect(ctx.notifications).toEqual([
+        { userId: A, type: 'post_commented', data: { postId: N, commentId: res.body.id, commenterId: B } },
+      ]);
+    });
+
+    it('N2 A comments on their own post -> no notification', async () => {
+      await as(request(ctx.http).post(`/api/posts/${N}/comments`), A).send({ content: 'Thanks all' }).expect(201);
+      expect(ctx.notifications).toEqual([]);
+    });
+
+    it('N3 rejected comment (draft post) -> no notification', async () => {
+      const draft = await createPost(ctx.http, A, { status: 'draft' });
+      await as(request(ctx.http).post(`/api/posts/${draft.id}/comments`), B).send({ content: 'hi' }).expect(404);
+      expect(ctx.notifications).toEqual([]);
+    });
+
+    it('N4 notification service failing -> comment is still saved (201) and counted', async () => {
+      const sender = ctx.app.get(NotificationSender);
+      const original = sender.notify;
+      let calls = 0;
+      sender.notify = async () => {
+        calls++;
+        throw new Error('notifications down');
+      };
+      try {
+        const before = (await request(ctx.http).get(`/api/posts/${N}`).expect(200)).body.commentCount;
+        await as(request(ctx.http).post(`/api/posts/${N}/comments`), B).send({ content: 'Still here' }).expect(201);
+        expect(calls).toBe(1);
+        expect((await request(ctx.http).get(`/api/posts/${N}`).expect(200)).body.commentCount).toBe(before + 1);
+      } finally {
+        sender.notify = original;
+      }
+    });
   });
 
   // ---- Step 15

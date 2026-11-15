@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BlogModule } from '../blog/blog.module';
+import { NotificationSenderModule } from '../reports/notifications/notification-sender.module';
 import { CommentsController } from './comments.controller';
 import { CommentsService } from './comments.service';
 
@@ -8,7 +9,7 @@ import { CommentsService } from './comments.service';
  * which registers them so post deletion can remove comments in one transaction.
  */
 @Module({
-  imports: [BlogModule],
+  imports: [BlogModule, NotificationSenderModule],
   controllers: [CommentsController],
   providers: [CommentsService],
   exports: [CommentsService],
