@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { BOOKING_TYPES } from '../bookings/payable-booking.interface';
-import type { BookingType } from '../bookings/payable-booking.interface';
+import { BOOKING_TYPES } from '../gateways/booking-gateway';
+import type { BookingType } from '../gateways/booking-gateway';
 
 export enum PaymentStatus {
   PENDING = 'PENDING',
@@ -12,24 +12,25 @@ export enum PaymentStatus {
 
 export type PaymentDocument = HydratedDocument<Payment>;
 
-// PAY-01: we store ONLY Stripe's id, amount, currency and status.
-// No card numbers are ever stored.
+// PAY-01: we store ONLY Stripe's id, amount, currency and status
+// (plus which booking/user it belongs to). No card data, ever.
 @Schema({ timestamps: true })
 export class Payment {
   @Prop({ type: String, enum: BOOKING_TYPES, required: true })
   bookingType: BookingType;
 
-  @Prop({ type: Types.ObjectId, required: true, index: true })
+  @Prop({ type: Types.ObjectId, required: true })
   bookingId: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
   userId: Types.ObjectId;
 
-  // In platform currency, e.g. 250.5 (PAY-04)
-  @Prop({ type: Number, required: true, min: 0 })
-  amount: number;
+  // In cents (minor units), like Members 2 and 3: 25050 = 250.50
+  @Prop({ type: Number, required: true, min: 1 })
+  amountMinor: number;
 
-  @Prop({ type: String, required: true, lowercase: true })
+  // Platform currency in capitals, e.g. "USD" (PAY-04)
+  @Prop({ type: String, required: true, uppercase: true })
   currency: string;
 
   // Stripe's PaymentIntent id, e.g. "pi_3Q..."
@@ -40,7 +41,6 @@ export class Payment {
     type: String,
     enum: PaymentStatus,
     default: PaymentStatus.PENDING,
-    index: true,
   })
   status: PaymentStatus;
 
@@ -48,9 +48,32 @@ export class Payment {
   @Prop({ type: String, default: null })
   failureMessage: string | null;
 
-  // How many times the user tried to pay (first try + retries)
+  // First try + retries
   @Prop({ type: Number, default: 1 })
   attempts: number;
+
+  // True once the booking module (Member 2/3) has handled this successful
+  // payment (confirmed the booking, or asked us to refund a late payment)
+  @Prop({ type: Boolean, default: false })
+  bookingSettled: boolean;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
+
+// Only ONE active payment per booking (stops double charging,
+// even if two requests arrive at the same moment)
+PaymentSchema.index(
+  { bookingType: 1, bookingId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: {
+        $in: [
+          PaymentStatus.PENDING,
+          PaymentStatus.SUCCEEDED,
+          PaymentStatus.FAILED,
+        ],
+      },
+    },
+  },
+);

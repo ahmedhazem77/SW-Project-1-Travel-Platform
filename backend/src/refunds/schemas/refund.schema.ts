@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { BOOKING_TYPES } from '../../payments/bookings/payable-booking.interface';
-import type { BookingType } from '../../payments/bookings/payable-booking.interface';
+import { BOOKING_TYPES } from '../../payments/gateways/booking-gateway';
+import type { BookingType } from '../../payments/gateways/booking-gateway';
 
 // PAY-03: the three refund statuses
 export enum RefundStatus {
@@ -11,8 +11,11 @@ export enum RefundStatus {
 }
 
 export enum RefundReason {
-  USER_CANCELLATION = 'USER_CANCELLATION', // uses provider tiers
-  PROVIDER_CANCELLATION = 'PROVIDER_CANCELLATION', // always 100%
+  // A booking was cancelled (by the user or the provider).
+  // Members 2 and 3 calculate the amount from their tiers.
+  CANCELLATION = 'CANCELLATION',
+  // Money arrived after the hold expired -> give it all back
+  LATE_PAYMENT = 'LATE_PAYMENT',
 }
 
 export type RefundDocument = HydratedDocument<Refund>;
@@ -31,28 +34,26 @@ export class Refund {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   userId: Types.ObjectId;
 
-  @Prop({ type: Number, required: true, min: 0 })
-  amount: number;
+  // In cents
+  @Prop({ type: Number, required: true, min: 1 })
+  amountMinor: number;
 
-  @Prop({ type: String, required: true, lowercase: true })
+  @Prop({ type: String, required: true, uppercase: true })
   currency: string;
-
-  // Which percentage was applied, e.g. 50 (so the user can see why)
-  @Prop({ type: Number, required: true, min: 0, max: 100 })
-  refundPercent: number;
 
   @Prop({ type: String, enum: RefundReason, required: true })
   reason: RefundReason;
 
+  // The action id that asked for this refund, e.g.
+  // "flight:<bookingId>:refund-request". Unique = never refund twice.
+  @Prop({ type: String, unique: true, sparse: true })
+  sourceActionId?: string;
+
   // Stripe's refund id, e.g. "re_3Q..."
-  @Prop({ type: String, default: null })
+  @Prop({ type: String, default: null, index: true })
   stripeRefundId: string | null;
 
-  @Prop({
-    type: String,
-    enum: RefundStatus,
-    default: RefundStatus.PENDING,
-  })
+  @Prop({ type: String, enum: RefundStatus, default: RefundStatus.PENDING })
   status: RefundStatus;
 
   @Prop({ type: String, default: null })

@@ -43,6 +43,11 @@ export class Notification {
 
   @Prop({ type: Date, default: null })
   readAt: Date | null;
+
+  // Id of the action that created it, e.g. "flight:<id>:confirmation-notification".
+  // Unique = the same action can never create two notifications.
+  @Prop({ type: String, unique: true, sparse: true })
+  sourceKey?: string;
 }
 
 export const NotificationSchema = SchemaFactory.createForClass(Notification);

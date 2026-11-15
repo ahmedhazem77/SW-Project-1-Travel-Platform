@@ -20,6 +20,8 @@ export interface CreateNotificationInput {
   title: string;
   message: string;
   data?: Record<string, unknown>;
+  // Optional unique key: the same key never creates a second notification
+  sourceKey?: string;
 }
 
 @Injectable()
@@ -37,10 +39,21 @@ export class NotificationsService {
     if (!isValidObjectId(input.userId)) {
       throw new BadRequestException('Invalid user id');
     }
-    return this.notificationModel.create({
-      ...input,
-      userId: new Types.ObjectId(input.userId),
-    });
+    try {
+      return await this.notificationModel.create({
+        ...input,
+        userId: new Types.ObjectId(input.userId),
+      });
+    } catch (err) {
+      // 11000 = duplicate sourceKey -> this action was already handled
+      if ((err as { code?: number }).code === 11000 && input.sourceKey) {
+        const existing = await this.notificationModel.findOne({
+          sourceKey: input.sourceKey,
+        });
+        if (existing) return existing;
+      }
+      throw err;
+    }
   }
 
   /**

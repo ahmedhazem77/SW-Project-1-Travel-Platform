@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 
 /**
  * The ONLY place in the project that talks to Stripe.
- * Everything else calls these functions.
+ * All amounts here are already in cents (minor units).
  */
 @Injectable()
 export class StripeService {
@@ -12,40 +12,40 @@ export class StripeService {
   private readonly webhookSecret?: string;
 
   constructor(config: ConfigService) {
-    // Secret key comes from .env, never from the code
+    // The secret key comes from .env, never from the code
     this.stripe = new Stripe(config.getOrThrow<string>('STRIPE_SECRET_KEY'));
     this.webhookSecret = config.get<string>('STRIPE_WEBHOOK_SECRET');
   }
 
-  // Stripe counts money in the smallest unit: $25.50 -> 2550 cents
-  toMinorUnits(amount: number): number {
-    return Math.round(amount * 100);
-  }
-
   /**
    * Creates AND confirms a payment in one step.
-   * paymentMethodId is a Stripe token like "pm_card_visa" (test)
-   * or one created by Stripe Elements on the frontend,
-   * so card details never reach our backend (PAY-01).
+   * paymentMethodId is a Stripe token like "pm_card_visa" (test mode)
+   * or one made by Stripe Elements on the frontend,
+   * so card numbers never reach our backend (PAY-01).
    */
   createAndConfirmPaymentIntent(params: {
-    amount: number;
+    amountMinor: number;
     currency: string;
     paymentMethodId: string;
     metadata: Record<string, string>;
+    idempotencyKey: string;
   }): Promise<Stripe.PaymentIntent> {
-    return this.stripe.paymentIntents.create({
-      amount: this.toMinorUnits(params.amount),
-      currency: params.currency.toLowerCase(),
-      payment_method: params.paymentMethodId,
-      confirm: true,
-      // Card-only flow, no redirect pages (works from Swagger)
-      automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
-      metadata: params.metadata,
-    });
+    return this.stripe.paymentIntents.create(
+      {
+        amount: params.amountMinor,
+        currency: params.currency.toLowerCase(), // Stripe wants "usd"
+        payment_method: params.paymentMethodId,
+        confirm: true,
+        // Card only, no redirect pages (so it works from Swagger)
+        automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+        metadata: params.metadata,
+      },
+      // Same key twice = Stripe returns the same payment, never charges twice
+      { idempotencyKey: params.idempotencyKey },
+    );
   }
 
-  // Retry: try the same PaymentIntent again with a (new) card
+  // Retry: try the same PaymentIntent again with another card
   confirmPaymentIntent(
     paymentIntentId: string,
     paymentMethodId: string,
@@ -62,7 +62,7 @@ export class StripeService {
     return this.stripe.paymentIntents.retrieve(paymentIntentId);
   }
 
-  // PAY-01: when the 10-minute hold expires, cancel the payment
+  // PAY-01: when the hold expires, cancel the payment
   cancelPaymentIntent(paymentIntentId: string): Promise<Stripe.PaymentIntent> {
     return this.stripe.paymentIntents.cancel(paymentIntentId);
   }
@@ -70,19 +70,23 @@ export class StripeService {
   // PAY-03: give money back through the Stripe Refunds API
   createRefund(params: {
     paymentIntentId: string;
-    amount: number;
+    amountMinor: number;
     metadata: Record<string, string>;
+    idempotencyKey: string;
   }): Promise<Stripe.Refund> {
-    return this.stripe.refunds.create({
-      payment_intent: params.paymentIntentId,
-      amount: this.toMinorUnits(params.amount),
-      metadata: params.metadata,
-    });
+    return this.stripe.refunds.create(
+      {
+        payment_intent: params.paymentIntentId,
+        amount: params.amountMinor,
+        metadata: params.metadata,
+      },
+      { idempotencyKey: params.idempotencyKey },
+    );
   }
 
   /**
    * Checks that a webhook really came from Stripe (signature check).
-   * Throws an error if the signature is fake.
+   * Throws if the signature is fake.
    */
   constructWebhookEvent(rawBody: Buffer, signature: string): Stripe.Event {
     if (!this.webhookSecret) {
@@ -94,4 +98,18 @@ export class StripeService {
       this.webhookSecret,
     );
   }
+}
+
+// Helper: is this error a Stripe card problem (declined, expired card...)?
+export function isStripeCardError(
+  err: unknown,
+): err is Stripe.errors.StripeCardError {
+  return err instanceof Stripe.errors.StripeCardError;
+}
+
+// Helper: did Stripe reject our request (e.g. an unknown payment method id)?
+export function isStripeInvalidRequest(
+  err: unknown,
+): err is Stripe.errors.StripeInvalidRequestError {
+  return err instanceof Stripe.errors.StripeInvalidRequestError;
 }

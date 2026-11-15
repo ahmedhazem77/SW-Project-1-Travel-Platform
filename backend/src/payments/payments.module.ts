@@ -1,23 +1,32 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
-import { Payment, PaymentSchema } from './schemas/payment.schema';
-import {
-  PolicyAcceptance,
-  PolicyAcceptanceSchema,
-} from './schemas/policy-acceptance.schema';
-import { StripeService } from './stripe/stripe.service';
-import { BookingProviderRegistry } from './bookings/booking-provider.registry';
+import { PaymentsCoreModule } from './payments-core.module';
+import { PaymentReceiversModule } from './receivers/payment-receivers.module';
+import { RefundsModule } from '../refunds/refunds.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { PaymentsService } from './payments.service';
+import { PaymentsController } from './payments.controller';
+import { BookingPoliciesController } from './booking-policies.controller';
+import { BookingGatewayRegistry } from './gateways/booking-gateway';
+import { TestBookingGateway } from './testing/test-booking.gateway';
+import { TestBookingsController } from './testing/test-bookings.controller';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([
-      { name: Payment.name, schema: PaymentSchema },
-      { name: PolicyAcceptance.name, schema: PolicyAcceptanceSchema },
-    ]),
+    PaymentsCoreModule, // Payment collection + Stripe
+    RefundsModule, // refunds for late payments
+    NotificationsModule, // payment-failed notifications
+    PaymentReceiversModule, // receivers (used by the test booking)
   ],
-  providers: [StripeService, BookingProviderRegistry],
-  // Refunds uses StripeService and Payment;
-  // Flights/Hotels use BookingProviderRegistry to plug in.
-  exports: [StripeService, BookingProviderRegistry, MongooseModule],
+  controllers: [
+    PaymentsController,
+    BookingPoliciesController,
+    TestBookingsController, // TEMPORARY
+  ],
+  providers: [
+    PaymentsService,
+    BookingGatewayRegistry,
+    TestBookingGateway, // TEMPORARY
+  ],
+  exports: [PaymentsService],
 })
 export class PaymentsModule {}
