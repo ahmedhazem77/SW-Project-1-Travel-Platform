@@ -68,10 +68,10 @@ export class ReviewDto {
   @ApiProperty({ example: '2026-10', description: 'Month of the stay (checkout), YYYY-MM' })
   stayMonth: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   createdAt: Date;
 
-  @ApiProperty({ nullable: true, type: Date, description: 'Set if the reviewer edited the review' })
+  @ApiProperty({ nullable: true, type: Date, description: 'Set if the reviewer edited the review', example: null })
   editedAt: Date | null;
 }
 

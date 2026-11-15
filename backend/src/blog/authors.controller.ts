@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query, UsePipes } from '@nestjs/common';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import {
   ApiBadRequestResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -33,6 +34,10 @@ export class AuthorsController {
   @ApiParam({ name: 'id', description: 'Author (User) id', example: '507f1f77bcf86cd799439011' })
   @ApiOkResponse({ type: AuthorProfileDto })
   @ApiBadRequestResponse({ description: 'Invalid ObjectId or query' })
+  @ApiNotFoundResponse({
+    description:
+      "Unknown author. Not returned yet: until Member 1's User model exists, an unknown id returns an empty profile.",
+  })
   profile(
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Query() query: SortedPostsQueryDto,

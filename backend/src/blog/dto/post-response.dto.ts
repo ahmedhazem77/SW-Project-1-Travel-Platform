@@ -15,7 +15,7 @@ export class PostImageDto {
   @ApiProperty({ example: 204800 })
   size: number;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   uploadedAt: Date;
 }
 
@@ -57,13 +57,13 @@ class PostBaseDto {
   })
   isHidden?: boolean;
 
-  @ApiProperty({ nullable: true, type: Date })
+  @ApiProperty({ nullable: true, type: Date, example: '2026-11-14T10:30:00.000Z' })
   publishedAt: Date | null;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-13T18:05:00.000Z' })
   createdAt: Date;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   updatedAt: Date;
 }
 

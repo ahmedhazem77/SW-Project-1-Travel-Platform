@@ -127,7 +127,7 @@ export class ReportDto {
   @ApiProperty({ enum: ReportReason })
   reason: ReportReason;
 
-  @ApiProperty({ nullable: true, type: String })
+  @ApiProperty({ nullable: true, type: String, example: 'Same link posted on 20 travel posts' })
   description: string | null;
 
   @ApiProperty({ type: ReportSnapshotDto })
@@ -145,19 +145,19 @@ export class ReportDto {
   @ApiProperty({ enum: ReportCloseReason, nullable: true })
   closeReason: ReportCloseReason | null;
 
-  @ApiProperty({ nullable: true, type: Date })
+  @ApiProperty({ nullable: true, type: Date, example: null })
   resolvedAt: Date | null;
 
-  @ApiPropertyOptional({ nullable: true, type: String, description: 'Admin view only' })
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Admin view only', example: '507f1f77bcf86cd799439099' })
   resolvedBy?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, type: String, description: 'Admin view only' })
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Admin view only', example: 'Confirmed spam' })
   resolutionNote?: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   createdAt: Date;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   updatedAt: Date;
 }
 

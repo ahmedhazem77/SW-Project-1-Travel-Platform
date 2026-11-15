@@ -48,12 +48,12 @@ export class CommentDto {
   @ApiProperty({ example: 'Great tips! How much was the Nile cruise?' })
   content: string;
 
-  @ApiProperty({ nullable: true, type: Date, description: 'Set if the author edited the comment' })
+  @ApiProperty({ nullable: true, type: Date, description: 'Set if the author edited the comment', example: null })
   editedAt: Date | null;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   createdAt: Date;
 
-  @ApiProperty()
+  @ApiProperty({ example: '2026-11-14T10:30:00.000Z' })
   updatedAt: Date;
 }
