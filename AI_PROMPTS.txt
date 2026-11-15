@@ -1,0 +1,78 @@
+@================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Opus 5.5 (first read-through of the repo), Claude Sonnet 5.5 (requirements workbook)
+Related Requirement: FLT-01 to FLT-30, PAY-02, PAY-04
+
+Prompt:
+Read the project description, the task distribution, the DB design and the
+requirements workbook, and the Member 3 notes on the hotels branch. Tell me
+what Member 2 has to build for Milestone 1 and what depends on the other
+members.
+
+How the output was used:
+Used it to get a list of the FLT requirements and the numbers the workbook
+fixes (10 minute hold, refund tiers in days, infants pay 10% and take no
+seat, one round trip booking, one platform currency). I checked these
+against the workbook myself. It also pointed out that Member 3 wants missing
+adapters to answer 503 instead of faking login, so I did the same.
+================================================
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-23, FLT-26, PAY-01, PAY-03
+
+Prompt:
+How do I hold seats so two people can never get the last seat, make a round
+trip hold both flights or none, and give seats back exactly once when a hold
+expires or a booking is cancelled? Payments (Member 4) will call my code
+more than once because of repeated webhooks.
+
+How the output was used:
+Used the idea of one conditional update per flight, run inside a MongoDB
+transaction, and of changing the status first so only one caller releases
+the seats. Wrote the hold, booking and cancel code from that and read
+through it. The confirm, expire and cancel methods that Member 4 calls are
+safe to repeat. Refund requests and notifications are saved on the booking
+and handed over later, so a failed call does not lose them.
+================================================
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-02, FLT-03, FLT-05, FLT-11, FLT-12, FLT-15, FLT-17
+
+Prompt:
+Write the flight search (one way and round trip, passengers, cabin, price
+filter, sorting, pagination) and the flight and cabin management with local
+airport times stored as UTC.
+
+How the output was used:
+Used the generated search query and the time zone helpers, then checked the
+results by hand for a few dates and zones (Cairo, London, Dubai, New York).
+The search service is exported so Member 5 can reuse it for itineraries.
+The airport schema is only a read-only copy of what Member 6 seeds, so the
+field names have to be agreed with them.
+================================================
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-26, FLT-29
+
+Prompt:
+Write the tests for the risky parts using an in-memory MongoDB, not Atlas:
+parallel holds, expiry, repeated confirm and cancel, refunds, ownership, and
+the HTTP routes.
+
+How the output was used:
+Used the tests as written and ran them several times to see that they are
+stable. They use a replica set because transactions need one. Identity and
+payment stand-ins exist only inside the test folder. Lint could not run on
+my machine because Windows blocked the oxlint binary, so I only ran the
+TypeScript compiler on the code and the tests.
+================================================
