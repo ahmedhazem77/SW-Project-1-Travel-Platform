@@ -36,7 +36,7 @@ With `NODE_ENV=production` the app refuses to start while this guard is in use. 
 | PATCH /admin/reports/:id | GEN-10 | ⏳ | **Member 1**: admin route (`resolveReport` ready) |
 | DELETE /admin/content/:type/:id | GEN-10 | ⏳ | **Member 1**: admin route (`deleteContent` ready) |
 | (audit of moderation) | GEN-07 | ⏳ | Member 1: audit-log service (now in temporary `moderation_audit_logs`) |
-| (notifications: new comment on your post, moderation) | BLG-05, GEN-10 | ⏳ | Member 4: notifications service (now console only; one binding in `notification-sender.module.ts`) |
+| (notifications: new comment on your post, moderation) | BLG-05, GEN-10 | ⏳ | **Ready, waiting on Member 4's merge.** Their `CommunityNotificationsSender` is checked against my port (see "Ready to connect" below); console only until then |
 | POST /hotel-bookings/:id/review | HTL-23 | ⏳ | **Member 3**: branch merged + `checkOut` in `reviewEligibility` (temporary adapter now) |
 | PATCH /reviews/:id | HTL-23 | ✅ | |
 | DELETE /reviews/:id | HTL-23 | ✅ | |
@@ -48,6 +48,29 @@ With `NODE_ENV=production` the app refuses to start while this guard is in use. 
 | GET /countries, /cities, /attractions | Reference data | ⬜ | Same as the seed |
 
 **Handed over to Member 2:** `GET /flight-bookings/:id/e-ticket` (e-ticket JSON) and `GET /flights/:id/passengers/export` (FLT-29 CSV) are Member 2's endpoints; mine were removed to avoid duplicate routes.
+
+## Ready to connect: Member 4's notifications (ready, waiting on Member 4's merge)
+
+Checked on 2026-11-16 against `origin/feature/PAY-01-payments-notifications` @ `a1404c0`:
+- **Drop-in:** `CommunityNotificationsSender` type-checks as my `NotificationSender` (`notify(userId: string | ObjectId, type: string, data = {}): Promise<void>`).
+- **Types and data:** their real `notify` was called with exactly what my code sends. All 5 types are accepted and stored: `post_commented` `{ postId, commentId, commenterId }`, `content_hidden` / `content_deleted` / `content_restored` `{ targetType, targetId }`, `report_resolved` `{ reportId, action }`. The fields their messages read (`targetType`, `action`) are the ones I send. An unknown type throws `BadRequestException`.
+- **Failures:** every notification is sent after the database change has committed, inside a try/catch that logs a warning (`CommentsService.notifyPostAuthor`, `ModerationService.safeNotify`). Tested with a notifier that always throws: the comment, dismiss, hide, unhide and delete all still complete, with their audit entries.
+
+**The change, once their branch is in `develop`.** It goes in one file, `backend/src/reports/notifications/notification-sender.module.ts`:
+- **Line 2:** replace `import { LoggingNotificationSender, NotificationSender } from './notification-sender';` with:
+  ```ts
+  import { NotificationsModule } from '../../notifications/notifications.module';
+  import { CommunityNotificationsSender } from '../../notifications/receivers/community-notifications.sender';
+  import { NotificationSender } from './notification-sender';
+  ```
+- **Line 9:** inside `@Module({`, add `imports: [NotificationsModule],`.
+- **Lines 11–12:** replace the TODO comment and the `useClass: LoggingNotificationSender` line with:
+  ```ts
+  { provide: NotificationSender, useExisting: CommunityNotificationsSender },
+  ```
+- **Optional:** delete the now-unused `LoggingNotificationSender` class from `notification-sender.ts`.
+
+No other file changes: comments and moderation already use the `NotificationSender` port. The e2e tests still replace `NotificationSender` with a recorder (`test/blog/helpers.ts`), so they keep passing. Afterwards, run build, lint and `npm run test:blog`, then check one live comment shows up in `GET /api/notifications`.
 
 ## What I provide to others
 - **Member 1:** `ModerationService` (guide: `docs/integration/moderation-for-member1.md`).
