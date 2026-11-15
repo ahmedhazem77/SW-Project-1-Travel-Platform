@@ -8,6 +8,7 @@
  * Exit code 1 if a file can't be used or the database fails; skipped rows are
  * reported but don't fail the run.
  */
+import * as dns from 'node:dns';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -16,6 +17,10 @@ import { resolve } from 'node:path';
 import { ReferenceSeedModule } from './reference-seed.module';
 import { ReferenceSeedService } from './reference-seed.service';
 import { report } from './seed-report';
+
+// Same local DNS workaround as main.ts: some networks can't resolve the
+// mongodb+srv (SRV) records of MongoDB Atlas.
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 @Module({
   imports: [
