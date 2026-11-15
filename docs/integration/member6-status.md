@@ -2,7 +2,7 @@
 
 Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-15.
 ✅ works now · ⏳ works, but needs a teammate before submission · 🚫 blocked · ⬜ not started.
-Automated tests: `npm run test:blog` (210 e2e tests, all passing).
+Automated tests: `npm run test:blog` (214 e2e tests, all passing). Setup, seed and rules: [../member6.md](../member6.md).
 
 ## Blocking everything: real login (Member 1)
 Every protected endpoint below uses a **temporary test-header guard** (`x-user-id`, `x-user-role`) that anyone can fake. It **must** be replaced by Member 1's cookie/JWT guard before submission (one file: `src/common/auth-placeholders.ts`). Author names show as `null` until Member 1's User model exists. Role names differ between members (`user` here, `traveler` in flights); Member 1 should publish one list.
@@ -27,7 +27,7 @@ Every protected endpoint below uses a **temporary test-header guard** (`x-user-i
 | DELETE /posts/:id/images/:imageId | BLG-10 | ✅ | |
 | GET /tags | BLG-08 | ✅ | |
 | GET /tags/:tag/posts | BLG-08 | ✅ | |
-| GET /authors/:id | BLG-12 | ⏳ | Member 1: User model (display names; 404 for unknown users) |
+| GET /authors/:id | BLG-12 | ⏳ | Member 1: User model (display names; the documented 404 for unknown users) |
 | PATCH /posts/:id/itinerary | BLG-13 (optional) | ⬜ | Member 5: Itinerary model merged |
 | GET /media/:filename | GEN-08 | ✅ | |
 | POST /reports | GEN-09 | ✅ | |
@@ -36,7 +36,7 @@ Every protected endpoint below uses a **temporary test-header guard** (`x-user-i
 | PATCH /admin/reports/:id | GEN-10 | ⏳ | **Member 1**: admin route (`resolveReport` ready) |
 | DELETE /admin/content/:type/:id | GEN-10 | ⏳ | **Member 1**: admin route (`deleteContent` ready) |
 | (audit of moderation) | GEN-07 | ⏳ | Member 1: audit-log service (now in temporary `moderation_audit_logs`) |
-| (moderation notifications) | — | ⏳ | Member 4: notifications service (now console only) |
+| (notifications: new comment on your post, moderation) | BLG-05, GEN-10 | ⏳ | Member 4: notifications service (now console only; one binding in `notification-sender.module.ts`) |
 | POST /hotel-bookings/:id/review | HTL-23 | ⏳ | **Member 3**: branch merged + `checkOut` in `reviewEligibility` (temporary adapter now) |
 | PATCH /reviews/:id | HTL-23 | ✅ | |
 | DELETE /reviews/:id | HTL-23 | ✅ | |
@@ -58,5 +58,5 @@ Every protected endpoint below uses a **temporary test-header guard** (`x-user-i
 ## Team-level items
 - Global `ValidationPipe` in `main.ts` (team leader); my controllers use their own until then.
 - MongoDB Atlas: allow team members' IPs (Network Access).
-- Merging: Members 2 and 3 also change `package.json`, `jest.config.ts` and `tsconfig.json`, and Member 3 adds `AI_PROMPTS.txt`; expect conflicts there.
+- Merging: Members 2 and 3 also change `package.json`, `jest.config.ts` and `tsconfig.json`; expect conflicts there. `AI_PROMPTS.txt` was removed from this branch; the student rewrites it.
 - Members 2 and 3 both mention an official requirements workbook; asked for the link.
