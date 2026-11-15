@@ -1,11 +1,11 @@
 # Member 6 status: Blog, community, reviews, tickets, media, reference data
 
-Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-15.
+Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-16.
 ✅ works now · ⏳ works, but needs a teammate before submission · 🚫 blocked · ⬜ not started.
-Automated tests: `npm run test:blog` (214 e2e tests, all passing). Setup, seed and rules: [../member6.md](../member6.md).
+Automated tests: `npm run test:blog` (223 e2e tests, all passing). Setup, seed and rules: [../member6.md](../member6.md).
 
 ## Blocking everything: real login (Member 1)
-Every protected endpoint below uses a **temporary test-header guard** (`x-user-id`, `x-user-role`) that anyone can fake. It **must** be replaced by Member 1's cookie/JWT guard before submission (one file: `src/common/auth-placeholders.ts`). Author names show as `null` until Member 1's User model exists. Role names differ between members (`user` here, `traveler` in flights); Member 1 should publish one list.
+With `NODE_ENV=production` the app refuses to start while this guard is in use. Every protected endpoint below uses a **temporary test-header guard** (`x-user-id`, `x-user-role`) that anyone can fake. It **must** be replaced by Member 1's cookie/JWT guard before submission (one file: `src/common/auth-placeholders.ts`). Author names show as `null` until Member 1's User model exists. Role names differ between members (`user` here, `traveler` in flights); Member 1 should publish one list.
 
 ## Endpoints
 
