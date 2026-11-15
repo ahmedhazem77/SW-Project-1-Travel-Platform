@@ -1,11 +1,11 @@
 # Member 6 status: Blog, community, reviews, tickets, media, reference data
 
-Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-14.
+Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-15.
 ✅ works now · ⏳ works, but needs a teammate before submission · 🚫 blocked · ⬜ not started.
-Automated tests: `npm run test:blog` (194 e2e tests, all passing).
+Automated tests: `npm run test:blog` (190 e2e tests, all passing).
 
 ## Blocking everything: real login (Member 1)
-Every protected endpoint below uses a **temporary test-header guard** (`x-user-id`, `x-user-role`) that anyone can fake. It **must** be replaced by Member 1's cookie/JWT guard before submission (one file: `src/common/auth-placeholders.ts`). Author names show as `null` until Member 1's User model exists.
+Every protected endpoint below uses a **temporary test-header guard** (`x-user-id`, `x-user-role`) that anyone can fake. It **must** be replaced by Member 1's cookie/JWT guard before submission (one file: `src/common/auth-placeholders.ts`). Author names show as `null` until Member 1's User model exists. Role names differ between members (`user` here, `traveler` in flights); Member 1 should publish one list.
 
 ## Endpoints
 
@@ -42,18 +42,20 @@ Every protected endpoint below uses a **temporary test-header guard** (`x-user-i
 | DELETE /reviews/:id | HTL-23 | ✅ | |
 | GET /hotels/:id/reviews | HTL-24 | ⏳ | Member 3: branch merged (temporary hotel lookup now) |
 | POST /reviews/:id/reply | HTL-26 (optional) | ⬜ | Member 1/3: hotel moderator assignment check |
-| GET /flight-bookings/:id/e-ticket | FLT-23 | 🚫 | **Member 2**: `getETicketData` (returns 503 until then) |
-| GET /flights/:id/passengers/export | FLT-29 | 🚫 | **Member 2**: `getFlightPassengers` (503 until then); **Member 1/2**: `isAirlineModerator` (airline moderators get 403 until then; admins only) |
-| `npm run seed:reference` | Reference data | 🚫 | Countries/Cities/Attractions datasets; Member 2's Airport model merged |
+| GET /flight-bookings/:id/e-ticket/pdf | FLT-23 | 🚫 | **Member 2**: branch merged, then one line binding their `getETicket` (503 until then; type-checked against their branch). Owner only, as their `getETicket` decides. |
+| `npm run seed:reference` | Reference data | 🚫 | Countries/Cities/Attractions datasets (Airport schema ready) |
 | GET /countries, /cities, /attractions | Reference data | ⬜ | Same as the seed |
+
+**Handed over to Member 2:** `GET /flight-bookings/:id/e-ticket` (e-ticket JSON) and `GET /flights/:id/passengers/export` (FLT-29 CSV) are Member 2's endpoints; mine were removed to avoid duplicate routes.
 
 ## What I provide to others
 - **Member 1:** `ModerationService` (guide: `docs/integration/moderation-for-member1.md`).
+- **Member 2:** the `Airport` schema (`src/reference/schemas/airport.schema.ts`, their field names + unique `iataCode`; they change one import) and the seed that fills it from `Airports.csv`; the e-ticket PDF.
 - **Member 3:** `ReviewsReadModule` / `ReviewReadService` for `HOTEL_REVIEWS` (`summaries`, `list`).
 - **Members 3 and 5:** `MediaModule` / `MediaService` for validated image uploads (hotel photos, activity images; exact photo rules to agree).
-- **Member 2:** the reference seed fills their `airports` collection from `Airports.csv`.
 
 ## Team-level items
 - Global `ValidationPipe` in `main.ts` (team leader); my controllers use their own until then.
 - MongoDB Atlas: allow team members' IPs (Network Access).
-- Merging: Member 3's branch also changes `package.json`, `jest.config.ts`, `tsconfig.json` and adds `AI_PROMPTS.txt`; expect conflicts there.
+- Merging: Members 2 and 3 also change `package.json`, `jest.config.ts` and `tsconfig.json`, and Member 3 adds `AI_PROMPTS.txt`; expect conflicts there.
+- Members 2 and 3 both mention an official requirements workbook; asked for the link.

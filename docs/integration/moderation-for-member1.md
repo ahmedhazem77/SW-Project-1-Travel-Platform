@@ -56,5 +56,7 @@ export class AdminModerationController {
 
 `hideContent` / `unhideContent` can back extra routes if you want them (e.g. `PATCH /admin/content/:type/:id/hide`). Your controller needs a `ValidationPipe` for the DTOs (there is no global one yet).
 
-## ⚠️ Also needed from you: airline moderator assignment (FLT-29)
-`GET /api/flights/:id/passengers/export` must allow admins **and the moderator of the airline that operates the flight**. I need `isAirlineModerator(userId, airlineId): Promise<boolean>` from whoever stores moderator assignments (you or Member 2). **Until it is connected, the export works only for admins: airline moderators get 403, including during evaluation**, unless we connect it before the deadline. To connect it, bind `AirlineModeratorCheck` in `src/tickets/tickets.module.ts` to an adapter around your method (one line).
+## Not mine any more: airline moderator assignment (FLT-29)
+The passenger export (`GET /api/flights/:id/passengers/export`) is Member 2's endpoint. Its airline moderator check is their `FLIGHT_IDENTITY.assertAirlineAssignment`, which you bind (see `docs/member2-flights.md` on their branch). Nothing is needed for Member 6.
+
+**Role names:** this guide's examples and my code use `user | admin | airline_moderator | hotel_moderator`; Member 2 uses `traveler` instead of `user`. Please publish one role list for the team; I map mine in one place (`toFlightActor` in `src/tickets/member2.ports.ts`).
