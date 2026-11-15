@@ -1,13 +1,13 @@
 import PDFDocument from 'pdfkit';
-import { ETicketDto } from './dto/e-ticket.dto';
+import type { ETicketView } from './e-ticket.view';
 
 /**
  * Renders the e-ticket (FLT-23) as an A4 PDF: one document per booking with
  * every passenger and every flight leg. Times are each airport's LOCAL time.
- * Note: pdfkit's built-in Helvetica covers Latin text only; non-Latin names
- * would need an embedded font (not required for Milestone 1).
+ * Passenger names are printed in passport (Latin) spelling: pdfkit's built-in
+ * Helvetica covers Latin text only.
  */
-export function renderETicketPdf(ticket: ETicketDto): Promise<Buffer> {
+export function renderETicketPdf(ticket: ETicketView): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -23,7 +23,7 @@ export function renderETicketPdf(ticket: ETicketDto): Promise<Buffer> {
     doc.moveDown(0.5);
     doc.font('Helvetica').fontSize(11);
     doc.text(`Booking reference: ${ticket.reference}`);
-    doc.text(`Status: ${ticket.status.toUpperCase()}`);
+    doc.text('Status: CONFIRMED');
     doc.text(`Issued: ${ticket.issuedAt.slice(0, 10)} (UTC)`);
 
     doc.moveDown();

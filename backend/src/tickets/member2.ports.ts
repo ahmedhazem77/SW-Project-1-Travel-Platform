@@ -1,73 +1,100 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { Role } from '../common/auth-placeholders';
+import type { AuthUser } from '../common/auth-placeholders';
 
 /**
- * What e-tickets (FLT-23) need from Member 2 (flights / flight bookings), as
- * agreed in the message sent to Member 2. Member 6 never reads Member 2's
- * collections: Member 2 returns these shapes, so their schema can change freely.
- * The passenger export (FLT-29) is Member 2's own endpoint.
+ * The e-ticket PDF (FLT-23) is built from Member 2's
+ * FlightBookingsService.getETicket(id, actor). Their branch isn't merged into
+ * this one yet, so the types below copy the parts of their ETicketResponseDto
+ * and FlightActor that the PDF uses (same names, same types). Their service
+ * already matches ETicketSource structurally, so connecting it is one line in
+ * tickets.module.ts:
+ *   { provide: ETicketSource, useExisting: FlightBookingsService }
+ *
+ * Member 2's getETicket does the access rules itself: 404 if the booking is
+ * missing or not the actor's, 409 if it isn't confirmed.
  */
 
-export type PassengerType = 'adult' | 'child' | 'infant';
+/** Member 2's role names (src/flights/flight-dependencies.ts). */
+export type FlightRole = 'traveler' | 'airline_moderator' | 'admin';
 
-export interface AirportPoint {
+export interface FlightActor {
+  userId: Types.ObjectId;
+  role: FlightRole;
+}
+
+export interface ETicketAirport {
   iataCode: string;
   name: string;
-  city: string | null;
-  /** IANA time zone of the airport, e.g. "Africa/Cairo". */
+  city?: string;
+  /** IANA time zone, e.g. "Africa/Cairo". */
   timezone: string;
-  /** Departure/arrival instant (UTC). */
-  time: Date;
 }
 
-export interface BaggageAllowance {
-  cabinKg?: number;
-  checkedPieces?: number;
-  checkedKgPerPiece?: number;
-  extraPieces?: number;
+export interface ETicketLeg {
+  airlineName: string;
+  airlineCode: string;
+  flightNumber: string;
+  cabinClass: string;
+  origin: ETicketAirport;
+  destination: ETicketAirport;
+  departureUtc: Date;
+  arrivalUtc: Date;
+  policy: { freeBags: number; maxBagKg: number };
 }
 
+export interface ETicketPassenger {
+  type: 'adult' | 'child' | 'infant';
+  fullName: string;
+}
+
+export interface ETicketExtraBaggage {
+  passengerIndex: number;
+  legIndex: number;
+  extraBags: number;
+}
+
+/** Subset of Member 2's ETicketResponseDto. */
 export interface ETicketData {
-  bookingId: string;
-  reference: string;
-  ownerId: string;
-  /** Member 2's status value; only CONFIRMED_BOOKING_STATUS gets an e-ticket. */
-  status: string;
-  /** When payment was verified. */
-  confirmedAt: Date | null;
-  passengers: { firstName: string; lastName: string; type: PassengerType }[];
-  /** Outbound first, then the return leg (and any connections). */
-  segments: {
-    flightNumber: string;
-    airline: { name: string; iataCode: string };
-    departure: AirportPoint;
-    arrival: AirportPoint;
-    cabinClass: string;
-    baggage: BaggageAllowance;
-  }[];
+  bookingReference: string;
+  passengers: ETicketPassenger[];
+  /** Outbound first, then the return leg. */
+  legs: ETicketLeg[];
+  baggage: ETicketExtraBaggage[];
+  confirmedAt: Date;
+}
+
+export abstract class ETicketSource {
+  abstract getETicket(id: string, actor: FlightActor): Promise<ETicketData>;
 }
 
 /**
- * Member 2's status value meaning "confirmed (payment verified)".
- * TODO: confirm the exact value with Member 2.
- */
-export const CONFIRMED_BOOKING_STATUS = 'confirmed';
-
-export abstract class FlightTicketSource {
-  /** null when the booking doesn't exist. */
-  abstract getETicketData(bookingId: Types.ObjectId): Promise<ETicketData | null>;
-}
-
-/**
- * TEMP until Member 2 exports getETicketData: fails closed with 503 instead of
+ * TEMP until Member 2's branch is merged: fails closed with 503 instead of
  * inventing data.
- * TODO: bind FlightTicketSource to an adapter around Member 2's service.
+ * TODO: { provide: ETicketSource, useExisting: FlightBookingsService }.
  */
 @Injectable()
-export class UnavailableFlightTicketSource extends FlightTicketSource {
-  async getETicketData(_bookingId: Types.ObjectId): Promise<ETicketData | null> {
+export class UnavailableETicketSource extends ETicketSource {
+  async getETicket(_id: string, _actor: FlightActor): Promise<ETicketData> {
     throw new ServiceUnavailableException(
       'Flight booking data is not available yet (waiting for the flight bookings module)',
     );
   }
+}
+
+/**
+ * Our role names -> Member 2's. TODO (Member 1): one shared role list for the
+ * whole team ('user' here vs 'traveler' in flights).
+ */
+const FLIGHT_ROLES: Partial<Record<Role, FlightRole>> = {
+  [Role.USER]: 'traveler',
+  [Role.ADMIN]: 'admin',
+  [Role.AIRLINE_MODERATOR]: 'airline_moderator',
+};
+
+export function toFlightActor(user: AuthUser): FlightActor {
+  const role = FLIGHT_ROLES[user.role];
+  if (!role) throw new ForbiddenException('This role has no access to flight bookings');
+  return { userId: user.id, role };
 }
