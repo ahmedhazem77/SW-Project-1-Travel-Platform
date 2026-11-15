@@ -7,6 +7,7 @@ import {
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 import { BookingNotificationsReceiver } from './receivers/booking-notifications.receiver';
+import { CommunityNotificationsSender } from './receivers/community-notifications.sender';
 
 @Module({
   imports: [
@@ -16,9 +17,9 @@ import { BookingNotificationsReceiver } from './receivers/booking-notifications.
     ]),
   ],
   controllers: [NotificationsController],
-  providers: [NotificationsService, BookingNotificationsReceiver],
+  providers: [NotificationsService, BookingNotificationsReceiver, CommunityNotificationsSender],
   // Other modules can use the service; Members 2 and 3 plug the receiver
   // into FLIGHT_NOTIFICATIONS / HOTEL_NOTIFICATIONS
-  exports: [NotificationsService, BookingNotificationsReceiver],
-})
+  exports: [NotificationsService, BookingNotificationsReceiver, CommunityNotificationsSender],
+}) 
 export class NotificationsModule {}
