@@ -84,21 +84,20 @@ Also checked against the built app running on a temporary in-memory database:
 
 Not yet run against Atlas: it needs the team's IPs allowed in Atlas Network Access.
 
-## The 7 review points: what is temporary and who replaces it
+## The team leader's 7 review points
 
-Each temporary piece is a single binding behind an interface. Replacing it needs no change to Member 6's controllers.
+✅ done · ⚠️ partly done · ⏳ waiting on the owner named · 🚫 blocked.
+Every temporary piece is a single binding behind an interface. Replacing it needs no change to Member 6's controllers.
 
-| # | Point | Temporary now | Integration owner | Where to swap |
+| # | Review point | Owner | Status | Details |
 |---|---|---|---|---|
-| 1 | **Authentication** | ⚠️ Test-header guard (`x-user-id`, `x-user-role`); **anyone can fake it** | **Member 1**: cookie/JWT guard, roles, suspended-user check | `backend/src/common/auth-placeholders.ts` |
-| 2 | **Author profiles** | Reads the raw `users` collection; unknown authors return an empty profile instead of 404 | **Member 1**: User model and public fields | `backend/src/common/user-directory.ts` |
-| 3 | **Audit log** (GEN-07) | Moderation entries go to `moderation_audit_logs` | **Member 1**: audit-log service (`GET /admin/audit-logs`) | `backend/src/reports/reports.module.ts` (`AuditLogger`) |
-| 4 | **Notifications** | Logged to the console (`post_commented`, `content_hidden`, `content_restored`, `content_deleted`, `report_resolved`) | **Member 4**: notifications service | `backend/src/reports/notifications/notification-sender.module.ts` |
-| 5 | **Review eligibility and hotel lookup** (HTL-23, 24) | Reads Member 3's `hotelBookings` and `hotels` collections directly, read-only | **Member 3**: exported eligibility method returning `checkOut` | `backend/src/reviews/member3.ports.ts` |
-| 6 | **E-ticket data** (FLT-23) | Returns 503 "not available yet" | **Member 2**: `FlightBookingsService.getETicket` (type-checked against their branch) | `backend/src/tickets/tickets.module.ts` (`useExisting`) |
-| 7 | **Production safety** | With `NODE_ENV=production`, the app refuses to start while point 1 is in place | **Member 6** (done); goes away with Member 1's guard | `backend/src/common/auth-placeholders.ts` |
-
-Admin HTTP routes (`GET /admin/reports`, `PATCH /admin/reports/:id`, `DELETE /admin/content/:type/:id`) are Member 1's and call `ModerationService`. Guide: `docs/integration/moderation-for-member1.md`.
+| 1 | **Auth** | **Member 1**; production check by Member 6 | ⏳ Member 1 · ✅ production check | Every protected route still uses the TEMP test-header guard (`x-user-id`, `x-user-role`), which anyone can fake. **Member 1** replaces it with the cookie/JWT guard, roles and suspended-user check in `backend/src/common/auth-placeholders.ts`; author names and the 404 for unknown authors come with their User model (`backend/src/common/user-directory.ts`). **Done:** with `NODE_ENV=production` the app refuses to start while the TEMP guard is in place (tested; `node dist/main` exits with code 1). |
+| 2 | **Reference data** | **Member 6** | ⚠️ airports ✅ · 🚫 the rest | **Done:** `npm run seed:reference` loads the 8 official airports (validated, re-runnable, unique `iataCode`) into the `Airport` schema Member 2 reads. **Blocked:** Countries, Cities and Attractions wait for their official CSVs (TODO steps skip with a message). **To agree with Members 2, 3 and 5:** how records refer to each other (ObjectId references vs official codes; airports store the city slug for now), and the currency contract (currency codes come from `Countries.csv`). |
+| 3 | **Hotel reviews** | **Member 3** | ⏳ Member 3 | Reviews, rating totals and review moderation are done (HTL-23, HTL-24; 40 tests). **Member 3:** bind their `HOTEL_REVIEWS` port to Member 6's `ReviewReadService` (`ReviewsReadModule`), and provide the real eligibility method (returning `checkOut`) to replace the TEMP read-only adapter in `backend/src/reviews/member3.ports.ts`. |
+| 4 | **Media** | **Member 6**; Member 3 (hotel photos); Member 5 (activity images) | ✅ blog · ⏳ Members 3 and 5 | `MediaModule` / `MediaService` are done: real file-type check, JPEG/PNG/WebP, 5 MB, served at `/api/media/:filename`, used by blog images (16 tests). **Member 3** uses it for hotel photos and **Member 5** reuses it for activity images instead of writing a second validator. |
+| 5 | **E-ticket PDF** | **Member 2** | ⏳ Member 2 | The PDF route (`GET /flight-bookings/:id/e-ticket/pdf`, local airport times) is done and tested against a stand-in for Member 2's data (23 tests), and the port type-checks against their branch. Until **Member 2's** branch is merged it returns 503; then it's one line in `backend/src/tickets/tickets.module.ts` (`useExisting: FlightBookingsService`), followed by an **end-to-end test with real bookings**. |
+| 6 | **Notifications and moderation** | **Member 4** (notifications); **Member 1** (admin routes, audit log) | ⏳ Members 4 and 1 | `ModerationService` (dismiss, hide, unhide, delete), reporting and the notification calls are done (39 tests). **Member 4:** bind `NotificationSender` to their service (`backend/src/reports/notifications/notification-sender.module.ts`; now console only). **Member 1:** admin routes `GET /admin/reports`, `PATCH /admin/reports/:id`, `DELETE /admin/content/:type/:id` calling `ModerationService` (guide: `docs/integration/moderation-for-member1.md`), and their audit-log service bound to `AuditLogger` (now the temporary `moderation_audit_logs` collection). |
+| 7 | **Build, lint, tests, production start** | **Member 6** | ✅ now · ⏳ rerun after merges | 2026-11-16: build ✅, lint ✅ (0 issues), `npm run test:blog` ✅ 223/223 in 11 suites, production start refused ✅. **To do:** rerun all four after merging `develop` and the other members' branches. |
 
 ## What other members get from this PR
 
