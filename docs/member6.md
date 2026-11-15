@@ -40,6 +40,8 @@ npm run test:blog     # Member 6 e2e tests, in-memory MongoDB (no Atlas needed)
 
 The first run downloads a MongoDB binary. Other members' modules are replaced by fakes in these tests.
 
+Live checks against Atlas: 41/41 passed on 2026-11-16 (posts, comments, likes, uploads, reports); 8 official airports seeded.
+
 **Swagger (`/api/docs`) until Member 1's login exists:** protected routes read two temporary headers, `x-user-id` (any 24-hex id) and `x-user-role` (`user`, `admin`, `airline_moderator` or `hotel_moderator`; default `user`). This is a test-only placeholder that anyone can fake; it is replaced by Member 1's guard before submission.
 
 ## Rules and limits

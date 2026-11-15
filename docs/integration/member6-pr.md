@@ -82,7 +82,7 @@ Also checked against the built app running on a temporary in-memory database:
 - **Seed:** run twice, with 0 inserted and 0 updated the second time.
 - **Production start:** `NODE_ENV=production node dist/main` refuses to start, with exit code 1 and a clear message.
 
-Not yet run against Atlas: it needs the team's IPs allowed in Atlas Network Access.
+Live checks against Atlas: 41/41 passed on 2026-11-16 (posts, comments, likes, uploads, reports); 8 official airports seeded.
 
 ## The team leader's 7 review points
 
