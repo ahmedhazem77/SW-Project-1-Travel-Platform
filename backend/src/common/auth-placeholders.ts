@@ -21,6 +21,9 @@
  *    3. Remove the x-user-id / x-user-role @ApiHeader documentation.
  *  Suspended accounts are NOT blocked here (no User model yet); Member 1's
  *  real guard handles that.
+ *
+ *  Safety net: with NODE_ENV=production the app refuses to start while this
+ *  guard is in use (see assertTestAuthAllowed).
  * ============================================================================
  */
 import {
@@ -89,10 +92,28 @@ function readUserFromHeaders(req: RequestWithUser): AuthUser | undefined {
   return { id: new Types.ObjectId(id), role };
 }
 
-/** TEMP: stands in for Member 1's JWT/cookie guard. */
+export const TEST_AUTH_IN_PRODUCTION_MESSAGE =
+  'Refusing to start: the TEMP test-header auth guard (src/common/auth-placeholders.ts) trusts ' +
+  'x-user-id / x-user-role headers that anyone can fake, so it must never run with NODE_ENV=production. ' +
+  "Replace it with Member 1's real guard first.";
+
+/** Throws when the test-header guard would run in production. */
+export function assertTestAuthAllowed(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.NODE_ENV?.trim().toLowerCase() === 'production') {
+    throw new Error(TEST_AUTH_IN_PRODUCTION_MESSAGE);
+  }
+}
+
+/**
+ * TEMP: stands in for Member 1's JWT/cookie guard. Nest creates guards while
+ * the app starts, so the constructor check stops a production start before
+ * any request is served.
+ */
 @Injectable()
 export class TestHeaderAuthGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(private readonly reflector: Reflector) {
+    assertTestAuthAllowed();
+  }
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<RequestWithUser>();

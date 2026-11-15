@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'mongoose';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { BlogModule } from '../../src/blog/blog.module';
@@ -73,11 +73,23 @@ export async function createTestApp(
   for (const o of options.overrides ?? []) {
     builder = builder.overrideProvider(o.provide).useValue(o.useValue);
   }
-  const moduleRef = await builder.compile();
 
-  const app = moduleRef.createNestApplication({ logger: false });
-  app.setGlobalPrefix('api');
-  await app.init();
+  let app: INestApplication;
+  try {
+    const moduleRef = await builder.compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.setGlobalPrefix('api');
+    await app.init();
+  } catch (err) {
+    // Startup failed (e.g. the production check): close the half-created
+    // Mongoose connection and the database so Jest can exit.
+    const leftover = mongoose.connections.filter((c) => c.readyState !== 0);
+    await Promise.all(leftover.map((c) => c.close(true)));
+    await replSet.stop();
+    rmSync(uploadsDir, { recursive: true, force: true });
+    delete process.env.UPLOADS_DIR;
+    throw err;
+  }
 
   const db = app.get<Connection>(getConnectionToken());
   // Build all indexes now (unique like index, text index) instead of in the background.
