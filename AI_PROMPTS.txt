@@ -72,7 +72,28 @@ the HTTP routes.
 How the output was used:
 Used the tests as written and ran them several times to see that they are
 stable. They use a replica set because transactions need one. Identity and
-payment stand-ins exist only inside the test folder. Lint could not run on
-my machine because Windows blocked the oxlint binary, so I only ran the
-TypeScript compiler on the code and the tests.
+payment stand-ins exist only inside the test folder. Lint was blocked on my
+machine at first (Windows blocked the oxlint binary), so I ran the
+TypeScript compiler on the code and the tests; lint runs now and passes.
+================================================
+
+================================================
+Date: 2026-11-17
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-03, FLT-05, FLT-11, FLT-22, FLT-26
+
+Prompt:
+The team leader's review asked me to check the build and start:prod after the
+tsconfig change, make a failed seat counter update fail the whole booking
+transaction, stop excluding Member 3's tests in the shared jest config, and
+check invalid or ambiguous flight times around daylight saving changes.
+
+How the output was used:
+Ran build and start:prod myself. Made the seat moves throw so the transaction
+rolls back, and wrote tests that break the counters on purpose (they fail
+without the fix). Removed the member3 ignore from the jest config. Changed the
+local time reading so a time the clock skips or repeats is refused, with an
+optional UTC offset for the repeated hour, and checked the London and New York
+change dates and a zone that changes its clock at midnight by hand.
 ================================================

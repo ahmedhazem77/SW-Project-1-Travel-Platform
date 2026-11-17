@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
@@ -160,7 +161,6 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
   });
 
   const adult = (name = 'Sara Hassan') => ({ fullName: name, dateOfBirth: new Date('1995-04-12'), documentNumber: 'A12345678' });
-  const child = () => ({ fullName: 'Omar Hassan', dateOfBirth: new Date('2018-06-01'), documentNumber: 'C12345678' });
   const infant = () => ({ fullName: 'Lina Hassan', dateOfBirth: new Date('2025-10-01'), documentNumber: 'I12345678' });
 
   async function economy(flightId: unknown) {
@@ -558,8 +558,45 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       await expect(flights.create({ ...base(), destination: 'CAI' }, moderator)).rejects.toBeInstanceOf(BadRequestException);
       await expect(flights.create({ ...base(), departureLocal: '2020-01-01T10:00', arrivalLocal: '2020-01-01T12:00' }, moderator)).rejects.toThrow(/future/);
       await expect(flights.create({ ...base(), arrivalLocal: '2020-01-01T12:00' }, moderator)).rejects.toThrow(/after departure/);
-      await expect(flights.create({ ...base(), departureLocal: '2027-02-30T10:00' }, moderator)).rejects.toThrow(/Invalid/);
+      await expect(flights.create({ ...base(), departureLocal: '2027-02-30T10:00' }, moderator)).rejects.toThrow(/not a real date/);
       await expect(flights.create({ ...base(), origin: 'XXX' }, moderator)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    describe('daylight saving changes (London: 28 March 2027 01:00 -> 02:00, 31 October 2027 02:00 -> 01:00)', () => {
+      const london = (departureLocal: string) => ({
+        airlineId,
+        flightNumber: `TA${++flightSeq}`,
+        origin: 'LHR',
+        destination: 'CAI',
+        departureLocal,
+        arrivalLocal: departureLocal.slice(0, 10) + 'T18:00',
+      });
+
+      it('refuses a departure time the clock skips', async () => {
+        await expect(flights.create(london('2027-03-28T01:30'), moderator)).rejects.toThrow(/skips that time/);
+        expect(await flightModel.countDocuments()).toBe(0);
+      });
+
+      it('refuses a repeated departure time unless the offset says which one', async () => {
+        await expect(flights.create(london('2027-10-31T01:30'), moderator)).rejects.toThrow(/shows that time twice/);
+        const first = await flights.create(london('2027-10-31T01:30+01:00'), moderator);
+        const second = await flights.create(london('2027-10-31T01:30+00:00'), moderator);
+        expect(first.departureUtc.toISOString()).toBe('2027-10-31T00:30:00.000Z');
+        expect(second.departureUtc.toISOString()).toBe('2027-10-31T01:30:00.000Z');
+        expect(first.departureLocalDate).toBe('2027-10-31');
+        await expect(flights.create(london('2027-10-31T01:30+02:00'), moderator)).rejects.toThrow(/does not match/);
+      });
+
+      it('applies the same checks when a time is changed, and leaves the flight alone when refused', async () => {
+        const flight = await newFlight(3, { from: 'LHR', to: 'CAI' });
+        await expect(flights.updateTimes(String(flight._id), { departureLocal: '2027-03-28T01:30' }, moderator)).rejects.toThrow(/skips that time/);
+        await expect(flights.updateTimes(String(flight._id), { departureLocal: '2027-10-31T01:30' }, moderator)).rejects.toThrow(/shows that time twice/);
+        const unchanged = await flightModel.findById(flight._id);
+        expect(unchanged!.departureUtc.getTime()).toBe(flight.departureUtc.getTime());
+        expect(unchanged!.scheduleRevision).toBe(0);
+        const ok = await flights.updateTimes(String(flight._id), { departureLocal: '2027-10-31T01:30+00:00', arrivalLocal: '2027-10-31T12:00' }, moderator);
+        expect(ok.departureUtc.toISOString()).toBe('2027-10-31T01:30:00.000Z');
+      });
     });
 
     it('does not allow the same flight number twice on the same date', async () => {
@@ -760,6 +797,73 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect(lines[1]).toContain(keep.bookingReference);
       expect(lines[1]).toContain(`"'=HYPERLINK(""x"")"`); // quoted so a spreadsheet won't run it
       expect(filename).toMatch(/^passengers-TA\d+-\d{4}-\d{2}-\d{2}\.csv$/);
+    });
+  });
+
+  describe('a failed seat counter update rolls the whole change back', () => {
+    // Breaks the counters on purpose: the flight says no seat is held or booked.
+    const breakCounters = (flightId: unknown, field: 'heldSeats' | 'bookedSeats') =>
+      flightModel.updateOne({ _id: flightId }, { $set: { [`cabins.0.${field}`]: 0 } });
+
+    it('confirming a payment leaves the booking pending', async () => {
+      const flight = await newFlight(3);
+      const { user, booking } = await pendingBooking([String(flight._id)]);
+      await bookings.acceptPolicies(String(booking._id), user.userId);
+      await breakCounters(flight._id, 'heldSeats');
+      await expect(
+        bookings.confirmPayment({ bookingId: String(booking._id), ownerId: user.userId, paymentId: 'pay_x', amountMinor: 25000, currency: booking.currency }),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+      const saved = await bookingModel.findById(booking._id);
+      expect(saved!.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+      expect(saved!.paymentId).toBeUndefined();
+      expect(saved!.actions).toHaveLength(0);
+    });
+
+    it('cancelling a confirmed booking leaves it confirmed, with no refund request', async () => {
+      const flight = await newFlight(3);
+      const { user, booking } = await confirmedBooking([String(flight._id)]);
+      await breakCounters(flight._id, 'bookedSeats');
+      await expect(bookings.cancelByUser(String(booking._id), user)).rejects.toBeInstanceOf(InternalServerErrorException);
+      const saved = await bookingModel.findById(booking._id);
+      expect(saved!.status).toBe(FlightBookingStatus.CONFIRMED);
+      expect(saved!.cancellation).toBeUndefined();
+      expect(saved!.actions.map((a) => a.kind)).toEqual(['confirmation-notification']);
+    });
+
+    it('cancelling an unpaid booking leaves it pending', async () => {
+      const flight = await newFlight(3);
+      const { user, booking } = await pendingBooking([String(flight._id)]);
+      await breakCounters(flight._id, 'heldSeats');
+      await expect(bookings.cancelByUser(String(booking._id), user)).rejects.toBeInstanceOf(InternalServerErrorException);
+      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+    });
+
+    it('expiring a booking leaves it pending, and the sweep logs it and carries on', async () => {
+      const flight = await newFlight(3);
+      const { booking } = await pendingBooking([String(flight._id)]);
+      await bookingModel.updateOne({ _id: booking._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+      await breakCounters(flight._id, 'heldSeats');
+      await expect(bookings.expireBooking(booking._id, 'payment_timeout')).rejects.toBeInstanceOf(InternalServerErrorException);
+      const saved = await bookingModel.findById(booking._id);
+      expect(saved!.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+      expect(saved!.actions).toHaveLength(0);
+      expect(await bookings.expireDueBookings()).toBe(0); // does not throw
+    });
+
+    it('expiring a hold leaves it active, and one bad hold does not block the others', async () => {
+      const bad = await newFlight(3);
+      const good = await newFlight(3);
+      const badHold = await holds.createHold(holdDto([String(bad._id)]), traveler());
+      const goodHold = await holds.createHold(holdDto([String(good._id)]), traveler());
+      await holdModel.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+      await breakCounters(bad._id, 'heldSeats');
+
+      await expect(holds.expireHold(badHold._id)).rejects.toBeInstanceOf(InternalServerErrorException);
+      expect((await holdModel.findById(badHold._id))!.status).toBe(FlightHoldStatus.ACTIVE);
+
+      expect(await holds.expireDueHolds()).toBe(1);
+      expect((await holdModel.findById(goodHold._id))!.status).toBe(FlightHoldStatus.EXPIRED);
+      expect(await economy(good._id)).toMatchObject({ available: 3, held: 0 });
     });
   });
 

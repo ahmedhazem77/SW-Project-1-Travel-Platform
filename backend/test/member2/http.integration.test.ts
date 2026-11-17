@@ -108,6 +108,13 @@ describe('Flight HTTP API', () => {
       .send({ cabinClass: 'economy', seats: 2, priceMinor: 25000, freeBags: 1, maxBagKg: 23 })
       .expect(201);
 
+    const skipped = await request(server)
+      .post('/flights')
+      .set(mod)
+      .send({ airlineId: airline.id, flightNumber: 'HA200', origin: 'LHR', destination: 'CAI', departureLocal: '2027-03-28T01:30', arrivalLocal: '2027-03-28T12:00' })
+      .expect(400);
+    expect(skipped.body.message).toMatch(/skips that time/);
+
     const details = await request(server).get(`/flights/${flightId}`).expect(200);
     expect(details.body.policies.cancellationTiers).toEqual([{ daysBeforeDeparture: 7, refundPercent: 80 }]);
 

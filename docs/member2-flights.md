@@ -60,6 +60,11 @@ data only (`getETicket`); the PDF is yours. The passenger export already returns
 - Round trips use the outbound flight's tiers and departure for the whole booking (FLT-12).
 - Passenger type (adult, child, infant) is worked out on the outbound departure date.
 - A flight number can't repeat for the same airline on the same local departure date.
+- Moderators type local times (`2026-12-20T10:30`). A time the clock skips (spring forward) or shows
+  twice (clocks go back) is refused with a 400 instead of guessed. For the repeated hour, add the UTC
+  offset: `2026-10-25T01:30+01:00` (first) or `+00:00` (second).
+- If a seat counter update fails inside a transaction, the whole change rolls back and the request
+  fails with a 500. The 30 s worker logs it and carries on with the other records.
 - Cabin prices are per adult or child; infants pay 10%, rounded down.
 
 ## Tests
