@@ -24,7 +24,7 @@ import { FlightDependencies } from './flight-dependencies';
 import type { FlightActor } from './flight-dependencies';
 import { FlightEventsListener, PreviousSchedule } from './flight-events';
 import { Cabin, Flight, FlightDocument, FlightStatus } from './schemas/flight.schema';
-import { formatLocalIso, parseLocalDateTime } from './time';
+import { formatLocalIso, resolveLocalDateTime } from './time';
 
 const MINUTE = 60_000;
 
@@ -129,9 +129,8 @@ export class FlightsService implements OnModuleInit {
     if (String(origin._id) === String(destination._id)) {
       throw new BadRequestException('Origin and destination must be different airports');
     }
-    const departureUtc = parseLocalDateTime(dto.departureLocal, origin.timezone);
-    const arrivalUtc = parseLocalDateTime(dto.arrivalLocal, destination.timezone);
-    if (!departureUtc || !arrivalUtc) throw new BadRequestException('Invalid date or time');
+    const departureUtc = this.localTime('departureLocal', dto.departureLocal, origin.timezone);
+    const arrivalUtc = this.localTime('arrivalLocal', dto.arrivalLocal, destination.timezone);
     this.assertSchedule(departureUtc, arrivalUtc);
 
     try {
@@ -171,12 +170,11 @@ export class FlightsService implements OnModuleInit {
     if (!origin || !destination) throw new NotFoundException('Airport of this flight is missing');
 
     const departureUtc = dto.departureLocal
-      ? parseLocalDateTime(dto.departureLocal, origin.timezone)
+      ? this.localTime('departureLocal', dto.departureLocal, origin.timezone)
       : flight.departureUtc;
     const arrivalUtc = dto.arrivalLocal
-      ? parseLocalDateTime(dto.arrivalLocal, destination.timezone)
+      ? this.localTime('arrivalLocal', dto.arrivalLocal, destination.timezone)
       : flight.arrivalUtc;
-    if (!departureUtc || !arrivalUtc) throw new BadRequestException('Invalid date or time');
     this.assertSchedule(departureUtc, arrivalUtc);
 
     const previous: PreviousSchedule = {
@@ -316,6 +314,20 @@ export class FlightsService implements OnModuleInit {
       { status: FlightStatus.SCHEDULED, departureUtc: { $lte: now } },
       { $set: { status: FlightStatus.DEPARTED } },
     );
+  }
+
+  // Reads a local time in the airport's zone. A time the clock skips, or shows
+  // twice, is refused with a message that says what to do.
+  private localTime(field: string, value: string, timeZone: string): Date {
+    const result = resolveLocalDateTime(value, timeZone);
+    if (result.ok) return result.utc;
+    const reasons = {
+      invalid: `${field} is not a real date and time`,
+      nonexistent: `${field}: the clock in ${timeZone} skips that time (clocks go forward), pick another time`,
+      ambiguous: `${field}: the clock in ${timeZone} shows that time twice (clocks go back), add the UTC offset, for example 2026-10-25T01:30+01:00`,
+      offset_mismatch: `${field}: the UTC offset does not match that local time in ${timeZone}`,
+    };
+    throw new BadRequestException(reasons[result.reason]);
   }
 
   private assertSchedule(departureUtc: Date, arrivalUtc: Date): void {

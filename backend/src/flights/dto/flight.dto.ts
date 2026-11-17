@@ -12,7 +12,9 @@ import {
 } from 'class-validator';
 import { CabinClass, FlightStatus } from '../schemas/flight.schema';
 
-const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+// 2026-12-20T10:30, or with a UTC offset (2026-10-25T01:30+01:00) for the one
+// hour a year when the clock shows the same time twice
+const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}([+-]\d{2}:\d{2})?$/;
 const FLIGHT_NUMBER = /^[A-Za-z0-9]{2,3}\d{1,4}$/;
 
 export class CreateFlightDto {
@@ -34,12 +36,12 @@ export class CreateFlightDto {
   @IsNotEmpty()
   destination: string;
 
-  @ApiProperty({ example: '2026-12-20T10:30', description: 'Local time at the origin airport' })
-  @Matches(LOCAL_DATE_TIME, { message: 'departureLocal must be YYYY-MM-DDTHH:mm' })
+  @ApiProperty({ example: '2026-12-20T10:30', description: 'Local time at the origin airport. Add a UTC offset only if the clock shows that time twice.' })
+  @Matches(LOCAL_DATE_TIME, { message: 'departureLocal must be YYYY-MM-DDTHH:mm, optionally with a UTC offset' })
   departureLocal: string;
 
   @ApiProperty({ example: '2026-12-20T14:45', description: 'Local time at the destination airport' })
-  @Matches(LOCAL_DATE_TIME, { message: 'arrivalLocal must be YYYY-MM-DDTHH:mm' })
+  @Matches(LOCAL_DATE_TIME, { message: 'arrivalLocal must be YYYY-MM-DDTHH:mm, optionally with a UTC offset' })
   arrivalLocal: string;
 }
 
@@ -47,12 +49,12 @@ export class CreateFlightDto {
 export class UpdateFlightDto {
   @ApiPropertyOptional({ example: '2026-12-20T11:30' })
   @IsOptional()
-  @Matches(LOCAL_DATE_TIME, { message: 'departureLocal must be YYYY-MM-DDTHH:mm' })
+  @Matches(LOCAL_DATE_TIME, { message: 'departureLocal must be YYYY-MM-DDTHH:mm, optionally with a UTC offset' })
   departureLocal?: string;
 
   @ApiPropertyOptional({ example: '2026-12-20T15:45' })
   @IsOptional()
-  @Matches(LOCAL_DATE_TIME, { message: 'arrivalLocal must be YYYY-MM-DDTHH:mm' })
+  @Matches(LOCAL_DATE_TIME, { message: 'arrivalLocal must be YYYY-MM-DDTHH:mm, optionally with a UTC offset' })
   arrivalLocal?: string;
 }
 
