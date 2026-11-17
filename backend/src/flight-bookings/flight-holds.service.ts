@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
@@ -36,6 +37,8 @@ const MINUTE = 60_000;
 
 @Injectable()
 export class FlightHoldsService implements OnModuleInit {
+  private readonly logger = new Logger(FlightHoldsService.name);
+
   constructor(
     @InjectModel(FlightHold.name) private readonly holdModel: Model<FlightHold>,
     @InjectConnection() private readonly connection: Connection,
@@ -169,7 +172,14 @@ export class FlightHoldsService implements OnModuleInit {
       .limit(batch)
       .lean();
     let count = 0;
-    for (const { _id } of due) if (await this.expireHold(_id, now)) count++;
+    for (const { _id } of due) {
+      // one bad record must not stop the others from being released
+      try {
+        if (await this.expireHold(_id, now)) count++;
+      } catch (err) {
+        this.logger.error(`Could not expire hold ${String(_id)}`, err as Error);
+      }
+    }
     return count;
   }
 

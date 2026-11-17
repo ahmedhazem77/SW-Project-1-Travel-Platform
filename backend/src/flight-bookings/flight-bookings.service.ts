@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
@@ -73,6 +74,8 @@ export interface PayableBooking {
 
 @Injectable()
 export class FlightBookingsService implements OnModuleInit, FlightEventsListener {
+  private readonly logger = new Logger(FlightBookingsService.name);
+
   constructor(
     @InjectModel(FlightBooking.name) private readonly bookingModel: Model<FlightBooking>,
     @InjectConnection() private readonly connection: Connection,
@@ -451,7 +454,13 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       .limit(batch)
       .lean();
     let count = 0;
-    for (const { _id } of due) if (await this.expireBooking(_id, 'payment_timeout')) count++;
+    for (const { _id } of due) {
+      try {
+        if (await this.expireBooking(_id, 'payment_timeout')) count++;
+      } catch (err) {
+        this.logger.error(`Could not expire booking ${String(_id)}`, err as Error);
+      }
+    }
     return count;
   }
 

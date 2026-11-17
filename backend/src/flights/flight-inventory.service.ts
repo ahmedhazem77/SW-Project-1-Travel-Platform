@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession } from 'mongoose';
 import { Types } from 'mongoose';
@@ -44,6 +44,10 @@ export class FlightInventoryService {
     return this.move(flightId, cabin, qty, 'bookedSeats', 'availableSeats', session);
   }
 
+  // These moves only run for seats a booking or hold already owns, so the
+  // update should always match. If it doesn't, the counters are wrong. Throwing
+  // makes the surrounding transaction roll back, instead of changing the
+  // booking while the seats stay as they were.
   private async move(
     flightId: Id,
     cabin: CabinClass,
@@ -51,12 +55,16 @@ export class FlightInventoryService {
     from: 'heldSeats' | 'bookedSeats',
     to: 'availableSeats' | 'bookedSeats',
     session?: ClientSession,
-  ) {
+  ): Promise<void> {
     const res = await this.flightModel.updateOne(
       { _id: flightId, cabins: { $elemMatch: { cabinClass: cabin, [from]: { $gte: qty } } } },
       { $inc: { [`cabins.$.${from}`]: -qty, [`cabins.$.${to}`]: qty } },
       { session },
     );
-    return res.modifiedCount === 1;
+    if (res.modifiedCount !== 1) {
+      throw new InternalServerErrorException(
+        `Seat counters out of step: could not move ${qty} seat(s) from ${from} to ${to} on flight ${String(flightId)} (${cabin})`,
+      );
+    }
   }
 }
