@@ -20,11 +20,38 @@ cd backend
 npm run seed:reference
 ```
 
-- Loads the official CSVs from `backend/data/reference/`. Today: **Airports.csv** (8 airports). Countries, Cities and Attractions are TODO steps that print "skipped" until their CSVs are added.
-- Safe to run any number of times: airports are upserted by `iataCode` (unique index), so a second run prints `inserted 0, updated 0`.
-- Bad rows are skipped and logged with their line number and reason. The run fails (exit code 1) only if a file is missing or unreadable.
-- Collection `airports`, schema `backend/src/reference/schemas/airport.schema.ts`: `iataCode, name, city (slug, e.g. cairo), country (ISO code, e.g. EG), timezone (IANA)`.
-- Admin accounts are seeded by Member 1's own script.
+- **Input:** the 4 official CSVs from `backend/data/reference/` (8 rows each).
+- **Order:** countries → cities → airports → attractions, so every parent exists before its children are linked.
+- **Re-runnable:** every record is upserted by its official code (unique index), so a second run prints `inserted 0, updated 0`. A record's `_id` **never changes**, which keeps references from other modules valid.
+- **Bad rows:** skipped and logged with their line number and reason. That includes a city whose country, or an attraction whose city, isn't seeded. An airport whose city or country is unknown still loads, with a warning. The run fails (exit code 1) only if a file is missing or unreadable.
+- **Admin accounts:** seeded by Member 1's own script.
+
+| Model (collection) | Fields | Official code | Linked to |
+|---|---|---|---|
+| `Country` (`countries`) | `code`, `name`, `currency` | `code` = CSV `code`, e.g. `EG` | — |
+| `City` (`cities`) | `code`, `name`, `countryCode`, `country` | `code` = CSV `city_id`, e.g. `cairo` | `country` (ObjectId → `Country`) and `countryCode` |
+| `Attraction` (`attractions`) | `code`, `name`, `cityCode`, `city` | `code` = CSV `attraction_id`, e.g. `att-1` | `city` (ObjectId → `City`) and `cityCode` |
+| `Airport` (`airports`) | `iataCode`, `name`, `city`, `country`, `timezone` | `iataCode`, e.g. `CAI` | `city` slug and `country` code (Member 2's agreed fields) |
+
+Schemas are in `backend/src/reference/schemas/`. Import `ReferenceModule` to use the `Country`, `City` and `Attraction` models (for example, with `populate`).
+
+## Reference data endpoints
+
+Public and read-only. Lists are paginated (`page`, `limit` up to 50), searchable with `q` (name or code), and sorted by name. Each item has its ObjectId `id` (use it in references such as `cityId`) and its official `code`.
+
+| Endpoint | Filters | Each item |
+|---|---|---|
+| `GET /api/countries` | `q` | `id, code, name, currency` |
+| `GET /api/cities` | `q`, `country` (e.g. `EG`) | `id, code, name, country { id, code, name }` |
+| `GET /api/attractions` | `q`, `city` (e.g. `cairo`) | `id, code, name, city { id, code, name }` |
+| `GET /api/currencies` | — | `code, countries[]`, e.g. `{ code: 'EUR', countries: ['DE', 'FR'] }` |
+
+## Supported currencies
+
+The supported currencies are the distinct `currency` values of Countries.csv: **AED, EGP, EUR, GBP, JPY, SAR, USD** (France and Germany share EUR). Two ways to check one:
+
+- **In a service:** `CurrencyService.isSupportedCurrency(code)` (`backend/src/reference/currency.service.ts`, exported by `ReferenceModule`). It reads the seeded countries and ignores case and spaces. `supportedCurrencies()` returns the list.
+- **In a DTO:** `@IsIn(SUPPORTED_CURRENCIES)` from `backend/src/reference/currency.ts`, after a `@Transform` that trims and uppercases the value. A test fails if this constant ever differs from Countries.csv.
 
 ## Image uploads
 
@@ -41,6 +68,7 @@ npm run test:blog     # Member 6 e2e tests, in-memory MongoDB (no Atlas needed)
 The first run downloads a MongoDB binary. Other members' modules are replaced by fakes in these tests.
 
 Live checks against Atlas: 41/41 passed on 2026-11-16 (posts, comments, likes, uploads, reports); 8 official airports seeded.
+On 2026-11-18 the full reference data was seeded on Atlas: 8 countries, 8 cities, 8 airports and 8 attractions, with every link checked.
 
 **Swagger (`/api/docs`) until Member 1's login exists:** protected routes read two temporary headers, `x-user-id` (any 24-hex id) and `x-user-role` (`user`, `admin`, `airline_moderator` or `hotel_moderator`; default `user`). This is a test-only placeholder that anyone can fake; it is replaced by Member 1's guard before submission.
 

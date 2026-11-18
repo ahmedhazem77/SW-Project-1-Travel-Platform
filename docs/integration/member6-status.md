@@ -1,8 +1,8 @@
 # Member 6 status: Blog, community, reviews, tickets, media, reference data
 
-Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-16.
+Branch `feature/BLG-blog-community` (not merged). All routes start with `/api`. Last updated 2026-11-18.
 ✅ works now · ⏳ works, but needs a teammate before submission · 🚫 blocked · ⬜ not started.
-Automated tests: `npm run test:blog` (223 e2e tests, all passing). Setup, seed and rules: [../member6.md](../member6.md).
+Automated tests: `npm run test:blog` (265 e2e tests, all passing). Setup, seed and rules: [../member6.md](../member6.md).
 
 ## Blocking everything: real login (Member 1)
 With `NODE_ENV=production` the app refuses to start while this guard is in use. Every protected endpoint below uses a **temporary test-header guard** (`x-user-id`, `x-user-role`) that anyone can fake. It **must** be replaced by Member 1's cookie/JWT guard before submission (one file: `src/common/auth-placeholders.ts`). Author names show as `null` until Member 1's User model exists. Role names differ between members (`user` here, `traveler` in flights); Member 1 should publish one list.
@@ -43,9 +43,11 @@ With `NODE_ENV=production` the app refuses to start while this guard is in use. 
 | GET /hotels/:id/reviews | HTL-24 | ⏳ | Member 3: branch merged (temporary hotel lookup now) |
 | POST /reviews/:id/reply | HTL-26 (optional) | ⬜ | Member 1/3: hotel moderator assignment check |
 | GET /flight-bookings/:id/e-ticket/pdf | FLT-23 | 🚫 | **Member 2**: branch merged, then one line binding their `getETicket` (503 until then; type-checked against their branch). Owner only, as their `getETicket` decides. |
-| `npm run seed:reference`: airports | Reference data | ✅ | (8 official airports; safe to re-run) |
-| `npm run seed:reference`: countries, cities, attractions | Reference data | 🚫 | Countries/Cities/Attractions datasets (TODO steps skip with a message) |
-| GET /countries, /cities, /attractions | Reference data | ⬜ | Same as the seed |
+| `npm run seed:reference` | Reference data | ✅ | All 4 official CSVs (8 countries, 8 cities, 8 airports, 8 attractions); re-runnable, stable `_id`s; seeded on Atlas 2026-11-18 |
+| GET /countries | Reference data | ✅ | |
+| GET /cities | Reference data | ✅ | (each city includes its country) |
+| GET /attractions | Reference data | ✅ | (each attraction includes its city) |
+| GET /currencies | Reference data | ✅ | (7 supported currencies from Countries.csv) |
 
 **Handed over to Member 2:** `GET /flight-bookings/:id/e-ticket` (e-ticket JSON) and `GET /flights/:id/passengers/export` (FLT-29 CSV) are Member 2's endpoints; mine were removed to avoid duplicate routes.
 
@@ -77,6 +79,7 @@ No other file changes: comments and moderation already use the `NotificationSend
 - **Member 2:** the `Airport` schema (`src/reference/schemas/airport.schema.ts`, their field names + unique `iataCode`; they change one import) and the seed that fills it from `Airports.csv`; the e-ticket PDF.
 - **Member 3:** `ReviewsReadModule` / `ReviewReadService` for `HOTEL_REVIEWS` (`summaries`, `list`).
 - **Members 3 and 5:** `MediaModule` / `MediaService` for validated image uploads (hotel photos, activity images; exact photo rules to agree).
+- **Member 5:** the `Country`, `City` and `Attraction` models their refs point to (import `ReferenceModule`), and the currency check: `CurrencyService.isSupportedCurrency(code)` in services, `@IsIn(SUPPORTED_CURRENCIES)` in DTOs.
 
 ## Team-level items
 - Global `ValidationPipe` in `main.ts` (team leader); my controllers use their own until then.
