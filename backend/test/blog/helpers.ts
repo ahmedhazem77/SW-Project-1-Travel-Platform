@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Type } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -16,6 +16,7 @@ import { NotificationSender } from '../../src/reports/notifications/notification
 import { ReportsModule } from '../../src/reports/reports.module';
 import { ReviewsModule } from '../../src/reviews/reviews.module';
 import { TicketsModule } from '../../src/tickets/tickets.module';
+import { ReferenceModule } from '../../src/reference/reference.module';
 
 /** Notifications captured instead of logged, so tests can assert on them. */
 export interface SentNotification {
@@ -43,7 +44,11 @@ export interface TestContext {
  * Mirrors main.ts: global prefix /api. Call close() in afterAll.
  */
 export async function createTestApp(
-  options: { overrides?: { provide: unknown; useValue: unknown }[] } = {},
+  options: {
+    overrides?: { provide: unknown; useValue: unknown }[];
+    /** Extra modules, e.g. ReferenceSeedModule to run the real seed in a test. */
+    imports?: Type<unknown>[];
+  } = {},
 ): Promise<TestContext> {
   const replSet = await MongoMemoryReplSet.create({
     replSet: { count: 1, storageEngine: 'wiredTiger' },
@@ -62,6 +67,8 @@ export async function createTestApp(
       ReviewsModule,
       ReportsModule,
       TicketsModule,
+      ReferenceModule,
+      ...(options.imports ?? []),
     ],
   })
     .overrideProvider(NotificationSender)
