@@ -26,6 +26,7 @@ import { ReportsModule } from './reports/reports.module';
 import { MediaModule } from './media/media.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TicketsModule } from './tickets/tickets.module';
+import { ReferenceModule } from './reference/reference.module';
 
 @Module({
   imports: [
@@ -83,6 +84,8 @@ import { TicketsModule } from './tickets/tickets.module';
     ReviewsModule,
 
     TicketsModule,
+
+    ReferenceModule,
   ],
   controllers: [AppController],
   providers: [AppService],
