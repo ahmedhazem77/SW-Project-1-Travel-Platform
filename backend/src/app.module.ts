@@ -8,6 +8,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
+import { AuditModule } from './admin/audit.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
@@ -40,9 +41,8 @@ import { ReportsModule } from './reports/reports.module';
     }),
 
     AuthModule,
-
     UsersModule,
-
+    AuditModule,
     AdminModule,
 
     AirlinesModule,
