@@ -19,8 +19,9 @@ Statuses: booking `pending_payment | confirmed | cancelled | expired`, flight
 ## Wiring into the app
 
 My module never imports another member's code, so it merges in any order. It has three
-ports, bound by one wiring module once Members 1, 4 and 6 are in `develop`. A port that is
-not bound answers 503, it never pretends.
+ports. A port that is not bound answers 503, it never pretends. They are looked up when first
+used (not injected at start-up), because Member 1's users code needs flight bookings and the
+login adapter needs Member 1's guard, which would otherwise be a loop.
 
 | Token | Bound to | Used for |
 | --- | --- | --- |
@@ -28,10 +29,29 @@ not bound answers 503, it never pretends.
 | `FLIGHT_PAYMENTS` | Member 4's `BookingPaymentsReceiver` | `refund-request`, `expiry-intent-cancellation` |
 | `FLIGHT_NOTIFICATIONS` | Member 4's `BookingNotificationsReceiver` | confirmation, cancellation, expiry, schedule change |
 
-Both receivers get the saved actions from the worker. Action ids are stable
+The worker hands the saved actions to both receivers. Action ids are stable
 (`flight:<bookingId>:<kind>`), so a repeated delivery is ignored by the receiver.
 
-**1. Add `src/integration/flights-integration.module.ts` and import it in `app.module.ts`.**
+Per `docs/MERGING.md` this is done in `integ/flights-*` PRs after all six branches are on `develop`.
+
+**`integ/flights-payments` (reviewer: Member 4).** Member 4 suggested binding these two directly
+in `src/flights/flight-dependencies.module.ts`:
+
+```ts
+@Module({
+  imports: [PaymentReceiversModule],
+  providers: [
+    FlightDependencies,
+    { provide: FLIGHT_PAYMENTS, useExisting: BookingPaymentsReceiver },
+    { provide: FLIGHT_NOTIFICATIONS, useExisting: BookingNotificationsReceiver },
+  ],
+  exports: [FlightDependencies, FLIGHT_PAYMENTS, FLIGHT_NOTIFICATIONS],
+})
+export class FlightDependenciesModule {}
+```
+
+**`integ/flights-auth` (reviewer: Member 1).** Add `src/integration/flights-integration.module.ts`
+and import it in `app.module.ts`:
 
 ```ts
 @Injectable()
@@ -52,23 +72,10 @@ export class AuthFlightIdentity implements FlightIdentityPort {
   }
 }
 
-@Injectable()
-export class FlightGatewayRegistration implements OnModuleInit {
-  constructor(private readonly registry: BookingGatewayRegistry, private readonly gateway: FlightBookingGateway) {}
-  onModuleInit() { this.registry.register('flight', this.gateway); }
-}
-
 @Global()
 @Module({
-  imports: [PaymentReceiversModule, PaymentsModule, NotificationsModule, FlightBookingsModule],
-  providers: [
-    AuthFlightIdentity,
-    FlightGatewayRegistration,
-    { provide: FLIGHT_IDENTITY, useExisting: AuthFlightIdentity },
-    { provide: FLIGHT_PAYMENTS, useExisting: BookingPaymentsReceiver },
-    { provide: FLIGHT_NOTIFICATIONS, useExisting: BookingNotificationsReceiver },
-  ],
-  exports: [FLIGHT_IDENTITY, FLIGHT_PAYMENTS, FLIGHT_NOTIFICATIONS],
+  providers: [AuthFlightIdentity, { provide: FLIGHT_IDENTITY, useExisting: AuthFlightIdentity }],
+  exports: [FLIGHT_IDENTITY],
 })
 export class FlightsIntegrationModule {}
 ```
@@ -76,13 +83,14 @@ export class FlightsIntegrationModule {}
 `FLIGHT_ROLES` maps Member 1's `Role.TRAVELER`, `Role.AIRLINE_MODERATOR` and `Role.ADMIN` to
 `'traveler'`, `'airline_moderator'`, `'admin'`. Hotel moderators get a 403 on flight routes.
 
-**2. Member 4:** `PaymentsModule` must export `BookingGatewayRegistry` (add it to `exports`), so the
-flight gateway can register itself. `FlightBookingGateway` already has their four methods.
+**Member 4:** nothing to change for bookings. Their `payments/gateways/flight-booking.gateway.ts`
+registers `'flight'` and calls `getPolicies`, `acceptPolicies`, `getPayable` and `confirmPayment`
+on `FlightBookingsService`, which match my current signatures.
 
-**3. Member 6:** in `tickets.module.ts` import `FlightBookingsModule` and bind
+**Member 6:** in `tickets.module.ts` import `FlightBookingsModule` and bind
 `{ provide: ETicketSource, useExisting: FlightBookingsService }` instead of the 503 placeholder.
 
-**4. Member 1:** fill the `TODO(Member 2)` stubs from my services. `AdminModule` imports
+**Member 1:** fill the `TODO(Member 2)` stubs from my services. `AdminModule` imports
 `AirlinesModule` and `FlightBookingsModule`, `UsersModule` imports `FlightBookingsModule`, and:
 
 | Their stub | Call |
@@ -96,13 +104,18 @@ Hotels stay `NotImplemented` until Member 3's equivalents are filled in.
 
 ## Checked on a local merge of all branches
 
-I merged Members 1, 3, 4, 5, 6 and mine locally (nothing pushed), applied the steps above, and ran:
+I merged Members 1, 3, 4, 5, 6 and mine locally (nothing pushed), applied the wiring, and ran:
 the build, `npm run start:prod` (no startup errors, 113 routes), and an end-to-end test with real
 cookie logins and Member 6's real reference seed. It covers: 401 without a real login, moderators
-limited to their own airline, booking and ownership, Member 4's policy routes through my gateway,
-the PDF e-ticket, one notification and one refund even when an action is delivered twice, the admin
-booking list, airline deactivation, blocking account deletion with an upcoming flight, and 12
-signed-in travelers racing for 3 seats (exactly 3 holds, 9 conflicts). Stripe was replaced by a stub.
+limited to their own airline, booking and ownership, the PDF e-ticket, one notification and one
+refund even when an action is delivered twice, the admin booking list, airline deactivation,
+blocking account deletion with an upcoming flight, and 12 signed-in travelers racing for 3 seats
+(exactly 3 holds, 9 conflicts). Stripe was replaced by a stub. In that run all three ports were
+bound in one global module; Member 4's form above resolves the same tokens but was not run as written.
+
+Member 4's real flight gateway (their commit `b863f6e`) was run separately against my current
+service: it type-checks and its flow passes (register as `flight`, policies, accept, payable, confirm,
+repeat, a different payment id, a late payment answering "compensation", another user refused).
 Not checked: real Stripe, and the other members' hotel code beyond starting together.
 
 ### Found in the combination (not in my module)
