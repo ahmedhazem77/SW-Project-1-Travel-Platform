@@ -23,14 +23,14 @@ resolveOwned(
 ```
    - Returns results in the same order as `ids`, one per ID, mapping `mimeType -> mime` and `size -> bytes`.
    - Throws `BadRequestException` if any ID is malformed, unknown, soft-deleted, or belongs to another user. Role `admin` may resolve any non-deleted asset.
-   - Do not filter by file type here; Member 3 rejects types it does not allow (it accepts `image/jpeg`, `image/png` and `image/webp`, max 5 photos, each <= 5 MiB, and checks the byte limit with the same `5 * 1024 * 1024`).
+   - Do not filter by file type here; Member 3 rejects types it does not allow (it accepts the same three types you store, `image/jpeg`, `image/png` and `image/webp`, and rejects anything else; max 5 photos, each <= 5 MiB, and checks the byte limit with the same `5 * 1024 * 1024`).
    - Must be a single `find` query, not one query per ID.
 
 4. **Exports.** `MediaModule` must export `MediaLookupModule` (or re-export `MediaLookupService`) so Member 3 can import it. Verify `MediaLookupModule` and everything it imports contain no import from `hotels/`, `hotel-bookings/` or `rooms/`.
 
 ## Tests (add to `test/blog`, run with `npm run test:blog`)
-- Upload JPEG, PNG and WebP: records created with the correct owner, `mime`, `bytes`; WebP is stored (it is valid on your side).
-- `resolveOwned`: preserves order; rejects another user's asset, an unknown or malformed ID and a soft-deleted asset; admin may resolve another user's asset; performs one query.
+- Upload JPEG, PNG and WebP: records created with the correct owner, `mime`, `bytes`; all three are stored, and WebP resolves through `resolveOwned` with `mime: 'image/webp'`.
+- `resolveOwned`: returns `image/jpeg`, `image/png` and `image/webp` assets unfiltered; preserves order; rejects another user's asset, an unknown or malformed ID and a soft-deleted asset; admin may resolve another user's asset; performs one query.
 - A file whose bytes do not match its extension is rejected and creates no record or file.
 - Blog post, report and activity image flows still pass unchanged.
 
