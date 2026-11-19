@@ -8,8 +8,7 @@ an agent, also read [Rules for coding agents](#rules-for-coding-agents).
 
 > **Status:** written 2026-11-19 from a trial merge of every feature branch.
 > It is not team agreement until the team leader approves it. Branch states
-> and defects below are a snapshot; check the live repository before acting
-> on them.
+> below are a snapshot; check the live repository before acting on them.
 >
 > **Progress is tracked in [issue #6](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/6).**
 
@@ -145,24 +144,8 @@ branch must be checked against that new `develop`.
 |---|---|---|
 | 1 | ~~Merge this guide to `develop`~~ (done) | — |
 | 2 | Retarget PRs #3, #4 and #5 from `main` to `develop` (PR page → **Edit** → base) | PR authors |
-| 3 | Open the ITN PR against `develop` (it can stay a draft until step 6) | Member 5 |
-| 4 | Turn on branch protection for `develop` and `main`: PR required, 1 approval, no direct pushes, no force pushes | Team leader |
-| 5 | Fix the [known ACC defects](#known-defects-snapshot-2026-11-19) on the ACC branch | Member 1 |
-| 6 | Pin [issue #6](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/6) (the merge tracker) on the Issues page | Team leader |
-
-### Known defects (snapshot 2026-11-19)
-
-Found by a trial merge of all six branches and by Member 3's integration check
-(`docs/member3-implementation-report.md`). Each owner fixes their own item on
-their own branch before that branch merges.
-
-| Owner | Defect | Fix |
-|---|---|---|
-| Member 1 | `auth.controller.ts`, `admin.controller.ts` and `users.controller.ts` import types used in decorated signatures without `import type` (error TS1272) | Change those imports to `import type { … }` |
-| Member 1 | `AuthModule` doesn't export `IdentityService`, so `JwtAuthGuard` can't be created in other modules | Add `IdentityService` to `AuthModule.exports` |
-| Member 1 | The app never registers `cookie-parser`, so cookie login can't work over HTTP | Register `cookie-parser` in `main.ts` |
-| Member 4 | `payments/payments-integrity.spec.ts` has mock typing errors (TS2322, TS2554) | Type the Jest mocks to match the `BookingGateway` signatures |
-| Member 5 | `itineraries/guards/itineraries-local-test.guard.ts`: `{ userId }` isn't assignable to Member 1's `AuthUser` | Build a full `AuthUser`, or remove the local guard once real auth is wired |
+| 3 | Open the ITN PR against `develop` (it can stay a draft until its turn in the [merge order](#merge-order)) | Member 5 |
+| 4 | Pin [issue #6](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/6) (the merge tracker) on the Issues page | Team leader |
 
 Trial-merge conflicts were all in shared config files (see
 [Resolving conflicts in shared files](#resolving-conflicts-in-shared-files));
@@ -320,10 +303,10 @@ Example fix flow:
 
 ```shell
 git fetch origin
-git switch -c fix/auth-export-identity-service origin/develop
+git switch -c fix/<area>-<short-description> origin/develop
 # edit, test
-git commit -m "fix(auth): export IdentityService from AuthModule"
-git push -u origin fix/auth-export-identity-service
+git commit -m "fix(<area>): <what you fixed>"
+git push -u origin fix/<area>-<short-description>
 # open a PR to develop and request the module owner's review
 ```
 
@@ -512,15 +495,14 @@ tick items there, not here. This is the template the issue was created from.
 - [x] MERGING.md on develop
 - [ ] PR #3 (BLG), #4 (ACC), #5 (PAY) retargeted to develop
 - [ ] ITN PR opened
-- [ ] Branch protection on develop and main
 
 ### Feature merges (in order)
-- [ ] 1. ACC (Member 1): import type, IdentityService export, cookie-parser fixed
+- [ ] 1. ACC (Member 1)
 - [ ] 2. BLG (Member 6)
 - [ ] 3. FLT (Member 2)
 - [ ] 4. HTL (Member 3)
-- [ ] 5. PAY (Member 4): spec mock typings fixed
-- [ ] 6. ITN (Member 5): local guard / AuthUser fixed
+- [ ] 5. PAY (Member 4)
+- [ ] 6. ITN (Member 5)
 
 ### Integration PRs
 - [ ] integ/hotels-auth
