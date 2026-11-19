@@ -12,7 +12,6 @@ import type { Model } from 'mongoose';
 import { AirlinesService } from '../../src/airlines/airlines.service';
 import { AirlineStatus } from '../../src/airlines/schemas/airline.schema';
 import { FlightActionsService } from '../../src/flight-bookings/flight-actions.service';
-import { FlightBookingGateway } from '../../src/flight-bookings/flight-booking.gateway';
 import { FlightBookingsService } from '../../src/flight-bookings/flight-bookings.service';
 import { FlightHoldsService } from '../../src/flight-bookings/flight-holds.service';
 import { FlightWorker } from '../../src/flight-bookings/flight-worker';
@@ -374,6 +373,27 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect(accepted.acceptedPolicy.cancellationVersions).toEqual([1]);
       const payable = await bookings.getPayable(String(booking._id), user.userId);
       expect(payable.amountMinor).toBe(25000);
+    });
+
+    it('shows the saved policies before payment and only to the owner (PAY-02)', async () => {
+      const flight = await newFlight(3);
+      const { user, booking } = await pendingBooking([String(flight._id)]);
+      const id = String(booking._id);
+      const before = await bookings.getPolicies(id, user.userId);
+      expect(before.acceptedAt).toBeNull();
+      expect(before.legs[0]).toMatchObject({
+        flightNumber: booking.legs[0].flightNumber,
+        freeBags: 1,
+        maxBagKg: 23,
+        extraBagPriceMinor: 5000,
+        cancellationTiers: [
+          { daysBeforeDeparture: 14, refundPercent: 90 },
+          { daysBeforeDeparture: 3, refundPercent: 50 },
+        ],
+      });
+      await bookings.acceptPolicies(id, user.userId);
+      expect((await bookings.getPolicies(id, user.userId)).acceptedAt).toBeInstanceOf(Date);
+      await expect(bookings.getPolicies(id, new Types.ObjectId())).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('confirms once even if the webhook arrives twice, and moves the seats held -> booked', async () => {
@@ -869,39 +889,6 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
   });
 
   describe('what the other members call', () => {
-    it('payments gateway: policies, accept, payable and confirm, with plain string user ids', async () => {
-      const gateway = moduleRef.get(FlightBookingGateway);
-      const flight = await newFlight(3);
-      const { user, booking } = await pendingBooking([String(flight._id)]);
-      const bookingId = String(booking._id);
-      const userId = String(user.userId);
-
-      await expect(gateway.getPayable(bookingId, userId)).rejects.toBeInstanceOf(BadRequestException); // not accepted yet
-      const policies = await gateway.getPolicies(bookingId, userId);
-      expect(policies.legs[0].cancellationTiers).toEqual([
-        { daysBeforeDeparture: 14, refundPercent: 90 },
-        { daysBeforeDeparture: 3, refundPercent: 50 },
-      ]);
-      expect((await gateway.acceptPolicies(bookingId, userId)).acceptedAt).toBeInstanceOf(Date);
-
-      const payable = await gateway.getPayable(bookingId, userId);
-      expect(payable).toMatchObject({ bookingId, userId, amountMinor: 25000, reference: booking.bookingReference });
-      expect(payable.paymentDeadline.getTime()).toBe(booking.paymentDeadline.getTime());
-
-      const input = { bookingId, userId, paymentId: 'pay_gw', amountMinor: 25000, currency: payable.currency };
-      expect(await gateway.confirmPayment(input)).toBe('confirmed');
-      expect(await gateway.confirmPayment(input)).toBe('already-confirmed');
-      expect(await economy(flight._id)).toMatchObject({ available: 2, held: 0, booked: 1 });
-    });
-
-    it('payments gateway refuses bad or foreign user ids', async () => {
-      const gateway = moduleRef.get(FlightBookingGateway);
-      const flight = await newFlight(3);
-      const { booking } = await pendingBooking([String(flight._id)]);
-      await expect(gateway.getPolicies(String(booking._id), 'not-an-id')).rejects.toBeInstanceOf(BadRequestException);
-      await expect(gateway.getPolicies(String(booking._id), String(new Types.ObjectId()))).rejects.toBeInstanceOf(NotFoundException);
-    });
-
     it('account deactivation check (ACC-12): only a confirmed booking that has not departed counts', async () => {
       const flight = await newFlight(5);
       const user = traveler();
