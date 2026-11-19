@@ -1,13 +1,17 @@
 # Merging Guide
 
 How the six members' branches are merged into `develop`, and later into `main`,
-without breaking the build or losing anyone's work. Written for both people and
-coding agents. If you are an agent, also read [Rules for coding agents](#rules-for-coding-agents).
+without breaking the build or losing anyone's work. Written for every member and
+for any coding agent working for them (Claude Code, Codex, Cursor, Copilot,
+OpenCode, Gemini CLI or anything else), on Windows, macOS or Linux. If you are
+an agent, also read [Rules for coding agents](#rules-for-coding-agents).
 
-> **Status:** proposal from Member 3, written 2026-11-19 from a trial merge of
-> every feature branch. It is not team agreement until the team leader approves
-> it. Branch states and defects below are a snapshot; check the live repository
-> before acting on them.
+> **Status:** written 2026-11-19 from a trial merge of every feature branch.
+> It is not team agreement until the team leader approves it. Branch states
+> and defects below are a snapshot; check the live repository before acting
+> on them.
+>
+> **Progress is tracked in [issue #6](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/6).**
 
 ## Contents
 
@@ -16,17 +20,18 @@ coding agents. If you are an agent, also read [Rules for coding agents](#rules-f
 3. [Dependency map](#dependency-map)
 4. [Merge order](#merge-order)
 5. [Before the first merge](#before-the-first-merge)
-6. [Step by step: merging one branch](#step-by-step-merging-one-branch)
-7. [Resolving conflicts in shared files](#resolving-conflicts-in-shared-files)
-8. [Verification gate](#verification-gate)
-9. [Applying fixes](#applying-fixes)
-10. [After all six are merged: integration PRs](#after-all-six-are-merged-integration-prs)
-11. [Releasing to `main`](#releasing-to-main)
-12. [Why not stacked PRs](#why-not-stacked-pull-requests)
-13. [Everyday rules](#everyday-rules)
-14. [Rules for coding agents](#rules-for-coding-agents)
-15. [Troubleshooting](#troubleshooting)
-16. [Merge tracker](#merge-tracker)
+6. [Works on any platform](#works-on-any-platform)
+7. [Step by step: merging one branch](#step-by-step-merging-one-branch)
+8. [Resolving conflicts in shared files](#resolving-conflicts-in-shared-files)
+9. [Verification gate](#verification-gate)
+10. [Applying fixes](#applying-fixes)
+11. [After all six are merged: integration PRs](#after-all-six-are-merged-integration-prs)
+12. [Releasing to `main`](#releasing-to-main)
+13. [Why not stacked PRs](#why-not-stacked-pull-requests)
+14. [Everyday rules](#everyday-rules)
+15. [Rules for coding agents](#rules-for-coding-agents)
+16. [Troubleshooting](#troubleshooting)
+17. [Merge tracker](#merge-tracker)
 
 ---
 
@@ -138,12 +143,12 @@ branch must be checked against that new `develop`.
 
 | # | Action | Owner |
 |---|---|---|
-| 1 | Merge this guide to `develop` (a small docs PR) so everyone has it | Team leader |
+| 1 | ~~Merge this guide to `develop`~~ (done) | — |
 | 2 | Retarget PRs #3, #4 and #5 from `main` to `develop` (PR page → **Edit** → base) | PR authors |
 | 3 | Open the ITN PR against `develop` (it can stay a draft until step 6) | Member 5 |
 | 4 | Turn on branch protection for `develop` and `main`: PR required, 1 approval, no direct pushes, no force pushes | Team leader |
 | 5 | Fix the [known ACC defects](#known-defects-snapshot-2026-11-19) on the ACC branch | Member 1 |
-| 6 | Pin a GitHub issue containing the [merge tracker](#merge-tracker) | Team leader |
+| 6 | Pin [issue #6](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/6) (the merge tracker) on the Issues page | Team leader |
 
 ### Known defects (snapshot 2026-11-19)
 
@@ -165,6 +170,31 @@ no module code conflicted.
 
 ---
 
+## Works on any platform
+
+Everything here uses only `git`, `node` and `npm`, so it works the same on
+Windows, macOS and Linux, from any terminal, IDE or AI agent.
+
+- **Terminal:** any shell works: PowerShell, Command Prompt, Git Bash,
+  Terminal on macOS, or bash or zsh on Linux. Commands in this guide are written
+  one per line on purpose, because Windows PowerShell 5.1 doesn't support `&&`.
+  Text after `#` is a comment; don't type it.
+- **Paths:** Git accepts forward slashes (`backend/package.json`) on every
+  platform. Use them in Git commands.
+- **Tools:** Git 2.23 or newer (for `git switch`) and the Node.js LTS version
+  the team uses. Check with `git --version`, `node --version` and `npm --version`.
+- **Line endings:** don't let your editor convert whole files between CRLF and
+  LF, or every line will show as changed. On Windows, keep Git's default
+  `core.autocrlf=true`; on macOS and Linux, use `core.autocrlf=input`. If a diff
+  shows every line of a file changed, check this first.
+- **GUI tools** (VS Code, GitHub Desktop, JetBrains IDEs) are fine. The steps
+  are the same: fetch, merge `origin/develop` into your branch, resolve, run
+  the checks, push.
+- **Coding agents:** any agent may run these commands for you if you ask. The
+  [rules for coding agents](#rules-for-coding-agents) apply to all of them.
+
+---
+
 ## Step by step: merging one branch
 
 ### PR author
@@ -172,7 +202,7 @@ no module code conflicted.
 Do this when the team leader announces that it's your turn (the previous PR
 has merged):
 
-```bash
+```shell
 git fetch origin
 git switch feature/<your-branch>
 git status                         # must be clean; commit or stash first
@@ -181,7 +211,7 @@ git merge origin/develop           # merge, NOT rebase (see below)
 
 If Git reports conflicts:
 
-```bash
+```shell
 git diff --name-only --diff-filter=U   # list conflicted files
 # resolve each one using the rules in "Resolving conflicts in shared files"
 git add <file>
@@ -191,11 +221,15 @@ git merge --continue
 Then regenerate the lockfile, run the [verification gate](#verification-gate)
 and push:
 
-```bash
+```shell
 cd backend
 npm install                        # regenerates package-lock.json
-npm run build && npm run lint && npm test
-git add package-lock.json && git commit -m "chore: refresh lockfile after merging develop"   # only if it changed
+npm run build
+npm run lint
+npm test
+# only if package-lock.json changed:
+git add package-lock.json
+git commit -m "chore: refresh lockfile after merging develop"
 git push
 ```
 
@@ -228,7 +262,7 @@ never just pick "ours" or "theirs" for a whole file.
 
 | File | How to resolve |
 |---|---|
-| `backend/package.json` | Keep the union of all `dependencies`, `devDependencies` and `scripts`. If two sides have the same package at different versions, keep the higher version. If the same script name has different commands, see [Scripts](#scripts) |
+| `backend/package.json` | Keep the union of all `dependencies`, `devDependencies` and `scripts`. If two sides have the same package at different versions, keep the higher version. If the same script name has different commands, keep the command used on `develop` and tell both owners |
 | `backend/package-lock.json` | **Never edit by hand.** Run `git checkout origin/develop -- backend/package-lock.json`, then `npm install` after `package.json` is resolved, and commit the result |
 | `backend/.env.example` | Keep every variable from both sides. Placeholder values only, never real secrets |
 | `backend/src/app.module.ts` | Keep every module in `imports`. Order doesn't matter |
@@ -237,26 +271,12 @@ never just pick "ours" or "theirs" for a whole file.
 | `backend/README.md` | Keep both sections |
 | `AI_PROMPTS.txt` | Keep both sides, each in its own section headed with the member's name |
 
-### Scripts
-
-These are the scripts each branch adds. After merging, all of them must still
-exist:
-
-| Script | From | Purpose |
-|---|---|---|
-| `test` | FLT, HTL | Unit tests, run as `node --experimental-vm-modules ./node_modules/jest/bin/jest.js` (both branches use the same command) |
-| `test:member2:integration` | FLT | Member 2's isolated integration suite |
-| `test:member3:integration` | HTL | Member 3's isolated integration suite |
-| `test:blog` | BLG | Member 6's suite |
-| `seed:admin` | ACC | Seeds the admin user |
-| `seed:reference` | BLG | Seeds countries, cities, attractions and airports |
-| `test:e2e` | develop | Old suite based on `AppModule`. **Don't** run it against shared or ambient Atlas |
-
 ### Checking a resolution
 
-```bash
+```shell
 git diff origin/develop -- backend/package.json   # nothing from develop should disappear
-grep -rn '<<<<<<<\|>>>>>>>' backend/ docs/ *.md   # no conflict markers left
+git diff --check                                  # no conflict markers or whitespace errors
+git grep -n -e "<<<<<<<" -e ">>>>>>>"             # no conflict markers left in any file
 ```
 
 ---
@@ -298,7 +318,7 @@ Database safety:
 
 Example fix flow:
 
-```bash
+```shell
 git fetch origin
 git switch -c fix/auth-export-identity-service origin/develop
 # edit, test
@@ -331,11 +351,6 @@ Once every branch is on `develop`, replace them **one connection per PR**.
 | Blog/reviews/media → auth | Replace `common/auth-placeholders` with real auth | 6 | 1 |
 | Itineraries → auth | Replace `itineraries-local-test.guard.ts` | 5 | 1 |
 
-Member 3 has already written and tested the hotel connections on a throwaway
-branch (commit `a6e97d7` on `tmp/member3-integration-check`). Once ACC, BLG
-and PAY are on `develop`, Member 3 cherry-picks the `feat(HTL-24)` commits,
-**without** the `LOCAL-ONLY` ones.
-
 Integration rules (from `AGENTS.md`):
 
 - Reuse exported NestJS services through dependency injection.
@@ -361,7 +376,7 @@ results there.
    `release: Milestone N` and merges it with a merge commit.
 4. Tag the release:
 
-   ```bash
+   ```shell
    git fetch origin
    git tag -a milestone-1 origin/main -m "Milestone 1: Backend & API"
    git push origin milestone-1
@@ -396,8 +411,8 @@ it, and retarget it to `develop` after the parent merges.
 
 ## Everyday rules
 
-1. **Start new work from fresh `develop`:**
-   `git fetch origin && git switch -c feature/<ID>-<name> origin/develop`.
+1. **Start new work from fresh `develop`:** run `git fetch origin`, then
+   `git switch -c feature/<ID>-<name> origin/develop`.
 2. **Branch names:**
    - `feature/<AREA>-<ID>-<name>` for features
    - `fix/<area>-<name>` for fixes
@@ -422,15 +437,16 @@ it, and retarget it to `develop` after the parent merges.
 
 ## Rules for coding agents
 
-These rules apply to any AI coding agent working in this repository, alongside
-`AGENTS.md`.
+These rules apply to every AI coding agent working in this repository, whatever
+the tool or operating system, alongside `AGENTS.md` (agents that read
+`CLAUDE.md` or another instructions file are pointed to `AGENTS.md`).
 
 - **Never** merge PRs, push to `develop` or `main`, force-push, retarget PRs,
   or delete branches unless the user explicitly asks you to in this session.
 - Before merging `develop` into a branch, check that the working tree is clean
   and tell the user which commits are coming in:
 
-  ```bash
+  ```shell
   git log --oneline HEAD..origin/develop
   ```
 
@@ -449,14 +465,22 @@ These rules apply to any AI coding agent working in this repository, alongside
   your own.
 - Never run `test:e2e` (the old `AppModule` suite) against shared or ambient
   Atlas, and never write credentials into files.
-- For trial merges, use a throwaway worktree under `/tmp/opencode/` and remove
-  it afterwards:
+- For trial merges, use a throwaway worktree in a folder next to the
+  repository (a relative path, so it works on every platform), and remove it
+  afterwards:
 
-  ```bash
-  git worktree add --detach /tmp/opencode/trial origin/develop
-  # ...
-  git worktree remove --force /tmp/opencode/trial
+  ```shell
+  git worktree add --detach ../trial-merge origin/develop
+  # ... experiment inside ../trial-merge ...
+  git worktree remove --force ../trial-merge
   ```
+
+- Use commands that work in the user's shell. Run one command per step rather
+  than chaining with `&&` or `;`, and use Git commands (`git grep`,
+  `git diff --check`) instead of platform-specific tools like `grep` or
+  `findstr` when checking files.
+- Don't change line endings, file modes or formatting of files you aren't
+  otherwise editing.
 
 ---
 
@@ -467,7 +491,9 @@ These rules apply to any AI coding agent working in this repository, alongside
 | `Cannot find module '../auth/...'` (or `hotels`, `flights`, `media`) | A branch you depend on isn't on `develop` yet. Wait for it in the [merge order](#merge-order); don't copy its code |
 | `TS1272 … must be imported with 'import type'` | Change the type-only import to `import type { X } from '…'` |
 | `Nest can't resolve dependencies of X` | The provider's module doesn't export the service, or your module doesn't import that module. Ask the owner to add the export |
-| Lockfile conflicts, or `npm ci` fails | `git checkout origin/develop -- backend/package-lock.json && npm install`, then commit |
+| Lockfile conflicts, or `npm ci` fails | Run `git checkout origin/develop -- backend/package-lock.json`, then `npm install` in `backend/`, then commit |
+| Every line of a file shows as changed | Line endings were converted. See [line endings](#works-on-any-platform), then restore the file with `git checkout -- <file>` and redo your edit |
+| `git switch` isn't recognized | Your Git is older than 2.23. Update Git, or use `git checkout` instead |
 | Jest says `Cannot use import statement outside a module` | Run tests through the npm scripts (they pass `--experimental-vm-modules`), not bare `jest` |
 | A merge went wrong and you haven't pushed | `git merge --abort` while it's in progress, or `git reset --hard ORIG_HEAD` right after |
 | You lost commits | `git reflog`, find the commit ID, then `git branch recovered <sha>` |
@@ -478,11 +504,12 @@ These rules apply to any AI coding agent working in this repository, alongside
 
 ## Merge tracker
 
-Copy this into the pinned GitHub issue and tick items as they happen.
+Live progress is in [issue #6](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/6);
+tick items there, not here. This is the template the issue was created from.
 
 ```markdown
 ### Preparation
-- [ ] MERGING.md on develop
+- [x] MERGING.md on develop
 - [ ] PR #3 (BLG), #4 (ACC), #5 (PAY) retargeted to develop
 - [ ] ITN PR opened
 - [ ] Branch protection on develop and main

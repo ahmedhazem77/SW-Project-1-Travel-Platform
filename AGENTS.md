@@ -100,7 +100,7 @@ eventually needs real auth. When your code uses another member's module:
 
 Run from `backend/`:
 
-```bash
+```shell
 npm install
 npm run build
 npm run lint      # oxlint
@@ -127,7 +127,12 @@ are listed in the merging guide.
   another member's module or a shared file beyond what the task needs.
 - Don't merge PRs, push to `develop` or `main`, force-push, retarget PRs or
   delete branches unless the user explicitly asks you to in this session.
-- Do trial merges and experiments in a throwaway worktree under `/tmp/opencode/`
+- These rules apply to every coding agent (Claude Code, Codex, Cursor, Copilot,
+  OpenCode, Gemini CLI or others) on Windows, macOS and Linux. Use commands that
+  work in the user's shell, one per step, and prefer Git and npm commands over
+  platform-specific tools.
+- Do trial merges and experiments in a throwaway worktree next to the
+  repository (e.g. `git worktree add --detach ../trial-merge origin/develop`)
   and remove it afterwards.
 - Follow existing patterns, naming and comment density in the module you're
   editing. Swagger must document every endpoint you add.
