@@ -15,7 +15,7 @@ Answer Member 6 and team-lead messages inside Member 3's lane without faking pee
 ## Non-goals / anti-goals
 - No import of `ReviewsReadModule` or `PaymentReceiversModule` until they exist on `develop`; no doubles in application code.
 - No second rating field; no copied review/media logic.
-- No change to hotel photo rules: max 5, JPEG/PNG, 5 MiB, `{id,url,mime,bytes}` via `MediaPort.resolvePhotos` (my call; WebP stays out unless the workbook allows it).
+- No change to hotel photo rules: max 5, JPEG/PNG/WebP (WebP approved by user 2026-11-19), 5 MiB, `{id,url,mime,bytes}` via `MediaPort.resolvePhotos`.
 
 ## Approaches
 Only one fits: extend existing service/DTOs/tests in place. Alternatives (stub peer modules, new rating field) violate AGENTS.md.

@@ -96,6 +96,16 @@ describe('hotel and room inventory editing', () => {
       }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
+      hotels.update(moderator, hotelId, {
+        photoIds: ['a.jpg', 'b.png', 'c.webp'],
+      }),
+    ).resolves.toMatchObject({
+      photos: [{ id: 'a.jpg' }, { id: 'b.png' }, { id: 'c.webp' }],
+    });
+    await expect(
+      hotels.update(moderator, hotelId, { photoIds: ['d.gif'] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
       hotels.update(moderator, hotelId, { timeZone: 'Not/AZone' }),
     ).rejects.toMatchObject({ status: 400 });
     const cityId = new Types.ObjectId().toString(),

@@ -68,7 +68,13 @@ export async function createMember3Fixture(
         ids.map((id) => ({
           id,
           url: '/media/' + id,
-          mime: 'image/jpeg',
+          mime: id.endsWith('.webp')
+            ? 'image/webp'
+            : id.endsWith('.gif')
+              ? 'image/gif'
+              : id.endsWith('.png')
+                ? 'image/png'
+                : 'image/jpeg',
           bytes: 100,
         })),
     });

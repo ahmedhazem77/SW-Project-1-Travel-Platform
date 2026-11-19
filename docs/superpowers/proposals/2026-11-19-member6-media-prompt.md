@@ -23,7 +23,7 @@ resolveOwned(
 ```
    - Returns results in the same order as `ids`, one per ID, mapping `mimeType -> mime` and `size -> bytes`.
    - Throws `BadRequestException` if any ID is malformed, unknown, soft-deleted, or belongs to another user. Role `admin` may resolve any non-deleted asset.
-   - Do not filter by file type here; Member 3 rejects types it does not allow (it accepts only `image/jpeg` and `image/png`, max 5 photos, each <= 5 MiB, and checks the byte limit with the same `5 * 1024 * 1024`).
+   - Do not filter by file type here; Member 3 rejects types it does not allow (it accepts `image/jpeg`, `image/png` and `image/webp`, max 5 photos, each <= 5 MiB, and checks the byte limit with the same `5 * 1024 * 1024`).
    - Must be a single `find` query, not one query per ID.
 
 4. **Exports.** `MediaModule` must export `MediaLookupModule` (or re-export `MediaLookupService`) so Member 3 can import it. Verify `MediaLookupModule` and everything it imports contain no import from `hotels/`, `hotel-bookings/` or `rooms/`.

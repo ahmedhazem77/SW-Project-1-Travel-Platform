@@ -1,6 +1,6 @@
 # Member 3 full peer integration (design)
 
-**Status:** approach B chosen by user 2026-11-19 (JPEG/PNG only). Awaiting final approval of this doc.
+**Status:** approach B chosen by user 2026-11-19 (JPEG/PNG/WebP after user update). Awaiting final approval of this doc.
 
 ## Intent
 After peers merge into `develop` and Member 3's PR is rebased on it, no further integration work remains: real identity, reference, reviews, payments, notifications and hotel media.

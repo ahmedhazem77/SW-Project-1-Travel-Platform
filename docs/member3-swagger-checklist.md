@@ -22,7 +22,7 @@ This covers Hotels, Rooms and Hotel Bookings only. Isolated local tests do not v
 | Hotel assignment | Member 1 + 3 | Own hotel succeeds; substituted hotel denied | Pending real adapter; isolated boundary tested |
 | Provider deactivation | Members 1 + 3 + 4 | Hide search/new holds; retain confirmed stays and original pending deadlines; notify affected parties | Pending |
 | Reference data | Member 6 + 3 | Official ID mapping, city/country relationship, supported currencies/exponents | Pending |
-| Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG, five photos, shared 5 MB interpretation | Pending |
+| Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG/WebP, five photos, shared 5 MB interpretation | Pending |
 | Policy acceptance | Member 4 + 3 | Display saved snapshot and delegate timestamped acceptance | Pending |
 | Stripe test payments | Member 4 + 3 | Verified webhook success, failures/retries, original amount/currency/deadline, no card storage | Pending |
 | Late/duplicate charges | Member 4 + 3 | Isolated payment-vs-expiry race test passes; real compensation still needed: compensation without reviving expired inventory or accepting duplicate payment records | Pending |

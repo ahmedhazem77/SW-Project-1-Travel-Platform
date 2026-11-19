@@ -61,7 +61,7 @@ export class HotelsService {
       photos.some(
         (p, i) =>
           p.id !== photoIds[i] ||
-          !['image/jpeg', 'image/png'].includes(p.mime) ||
+          !['image/jpeg', 'image/png', 'image/webp'].includes(p.mime) ||
           !Number.isSafeInteger(p.bytes) ||
           p.bytes <= 0 ||
           p.bytes > 5 * 1024 * 1024,
