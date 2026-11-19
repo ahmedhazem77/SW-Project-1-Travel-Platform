@@ -27,9 +27,7 @@ import { ItinerariesService } from './itineraries.service';
 import { CreateItineraryDto } from './dto/create-itinerary.dto';
 import { UpdateItineraryDto } from './dto/update-itinerary.dto';
 import { SearchPublicItinerariesDto } from './dto/search-public-itineraries.dto';
-
-import { ItinerariesLocalTestGuard } from
-  './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -89,7 +87,7 @@ findPublicItinerary(
 
   // CREATE ITINERARY
   @Post()
-  @UseGuards(ItinerariesLocalTestGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Create a new itinerary',
   })
@@ -105,7 +103,7 @@ findPublicItinerary(
 
   // GET MY ITINERARIES
   @Get('my')
-  @UseGuards(ItinerariesLocalTestGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Get my itineraries',
   })
@@ -119,7 +117,7 @@ findPublicItinerary(
 
   // GET ONE ITINERARY
   @Get(':id')
-  @UseGuards(ItinerariesLocalTestGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Get an itinerary by ID',
   })
@@ -135,7 +133,7 @@ findPublicItinerary(
 
   // UPDATE ITINERARY
   @Patch(':id')
-  @UseGuards(ItinerariesLocalTestGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Update an itinerary',
   })
@@ -153,7 +151,7 @@ findPublicItinerary(
 
   // DELETE ITINERARY
   @Delete(':id')
-  @UseGuards(ItinerariesLocalTestGuard)
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete an itinerary',
@@ -170,7 +168,7 @@ findPublicItinerary(
 
 
 @Post(':id/clone')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 @ApiOperation({
   summary: 'Clone a public itinerary into a private copy',
 })
