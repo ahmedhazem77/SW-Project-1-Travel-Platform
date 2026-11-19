@@ -1,8 +1,0 @@
-{
-  "rootDir": "..",
-  "testEnvironment": "node",
-  "testRegex": "test/member2/.*\\.integration\\.test\\.ts$",
-  "extensionsToTreatAsEsm": [".ts"],
-  "transform": { "^.+\\.(t|j)s$": ["ts-jest", { "useESM": true, "tsconfig": { "module": "ESNext", "moduleResolution": "Bundler" } }] },
-  "testTimeout": 60000
-}
