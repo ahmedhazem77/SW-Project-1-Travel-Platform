@@ -8,6 +8,7 @@ import { Types } from 'mongoose';
 import request from 'supertest';
 import { ModerationAction } from '../../src/reports/reports.constants';
 import { ModerationService } from '../../src/reports/moderation.service';
+import { AdminModerationAdapter } from '../../src/reports/admin-moderation.adapter';
 import { A, as, B, createPost, createTestApp, JPEG, TestContext } from './helpers';
 
 const ADMIN = '507f1f77bcf86cd799439099';
@@ -274,5 +275,51 @@ describe('ModerationService (e2e)', () => {
     expect(mine).toMatchObject({ status: 'action_taken', action: 'hide' });
     expect(mine).not.toHaveProperty('resolvedBy');
     expect(mine).not.toHaveProperty('resolutionNote');
+  });
+
+  // ---------------------------------------------------------------- AdminModerationAdapter (Member 1's stubs)
+  describe('AdminModerationAdapter', () => {
+    let adapter: AdminModerationAdapter;
+    beforeAll(() => {
+      adapter = ctx.app.get(AdminModerationAdapter);
+    });
+
+    it('M18 listReports: open = pending, resolved = dismissed/action_taken/closed; default open; page size 10', async () => {
+      const P1 = await publish();
+      const P2 = await publish();
+      const open = await report(B, 'post', P1);
+      const done = await report(B, 'post', P2);
+      await adapter.resolveReport(done, 'dismiss', ADMIN);
+
+      const openList = await adapter.listReports({ page: 1, status: 'open' });
+      expect(openList.limit).toBe(10);
+      expect(openList.data.every((r) => r.status === 'pending')).toBe(true);
+      expect(openList.data.map((r) => r.id)).toContain(open);
+      expect((await adapter.listReports({})).total).toBe(openList.total);
+
+      const resolved = await adapter.listReports({ status: 'resolved' });
+      expect(resolved.data.every((r) => ['dismissed', 'action_taken', 'closed'].includes(r.status))).toBe(true);
+      expect(resolved.data.map((r) => r.id)).toContain(done);
+      expect(resolved.data.map((r) => r.id)).not.toContain(open);
+    });
+
+    it('M19 resolveReport returns { targetType, targetId } for the audit entry; hide/delete act on the content', async () => {
+      const P = await publish();
+      const r = await report(B, 'post', P);
+      expect(await adapter.resolveReport(r, 'hide', ADMIN)).toEqual({ targetType: 'post', targetId: P });
+      expect((await ctx.db.collection('posts').findOne({ _id: new Types.ObjectId(P) }))!.isHidden).toBe(true);
+
+      const P2 = await publish();
+      await expect(adapter.hideContent('post', P2, ADMIN)).resolves.toBeUndefined();
+      await expect(adapter.deleteContent('post', P2, ADMIN)).resolves.toBeUndefined();
+      expect(await ctx.db.collection('posts').findOne({ _id: new Types.ObjectId(P2) })).toBeNull();
+    });
+
+    it("M20 bad action or Member 5's 'itinerary' type -> 400", async () => {
+      const P = await publish();
+      const r = await report(B, 'post', P);
+      await expect(adapter.resolveReport(r, 'ban', ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+    });
   });
 });

@@ -4,6 +4,7 @@ import { BlogModule } from '../blog/blog.module';
 import { CommentsModule } from '../comments/comments.module';
 import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
+import { AdminModerationAdapter } from './admin-moderation.adapter';
 import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema, MongoAuditLogger } from './audit/audit-logger';
 import { ModerationService } from './moderation.service';
 import { NotificationSenderModule } from './notifications/notification-sender.module';
@@ -28,10 +29,11 @@ import { ReportsService } from './reports.service';
   providers: [
     ReportsService,
     ModerationService,
+    AdminModerationAdapter,
     // TODO: integrate with Member 1 (audit log): swap for an adapter around their service.
     // Notifications (Member 4) are bound in NotificationSenderModule.
     { provide: AuditLogger, useClass: MongoAuditLogger },
   ],
-  exports: [ModerationService, ReportsService],
+  exports: [ModerationService, AdminModerationAdapter, ReportsService],
 })
 export class ReportsModule {}

@@ -75,10 +75,15 @@ export class ModerationService {
     private readonly notifier: NotificationSender,
   ) {}
 
-  /** GET /admin/reports: filter by status, type, reason, targetId; paginated. */
-  async listReports(query: ListReportsQueryDto): Promise<Paginated<ReportDto>> {
+  /**
+   * GET /admin/reports: filter by status, type, reason, targetId; paginated.
+   * `statusIn` (used by AdminModerationAdapter) matches any of several statuses
+   * and takes precedence over `query.status`.
+   */
+  async listReports(query: ListReportsQueryDto, statusIn?: ReportStatus[]): Promise<Paginated<ReportDto>> {
     const filter: QueryFilter<Report> = {};
-    if (query.status) filter.status = query.status;
+    if (statusIn?.length) filter.status = { $in: statusIn };
+    else if (query.status) filter.status = query.status;
     if (query.targetType) filter.targetType = query.targetType;
     if (query.reason) filter.reason = query.reason;
     if (query.targetId) filter.targetId = toObjectId(query.targetId, 'targetId');
