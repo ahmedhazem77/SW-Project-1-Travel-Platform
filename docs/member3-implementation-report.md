@@ -89,3 +89,23 @@ Disposition: keep the local feature branch and shared checkout. No push, PR, mer
 - New concurrency test: payment and expiry at the deadline resolve to `expired` + `late-payment-requires-compensation`, no locks, one expiry action; one second earlier the payment wins and `expire` returns `false`.
 - Evidence: clean `rm -rf dist && npm run build` produces `dist/main.js` (`tsconfig.build.json` sets `rootDir: ./src`, so `start:prod` matches; a bare `tsc -p tsconfig.json` would emit `dist/src/`); `npm test` 12/12; `npm run test:member3:integration` 43/43; `npm run lint` clean. `node dist/main` loads all modules and stops only at MongoDB connection (no database available locally; Atlas not used).
 - Not done, blocked on peers: binding `HOTEL_REVIEWS`, `HOTEL_PAYMENTS`, `HOTEL_NOTIFICATIONS` to `ReviewsReadModule` / `PaymentReceiversModule` adapters (absent on this branch); real Member 1 auth; reference/media adapters. Replies: [peer replies](superpowers/proposals/2026-11-19-peer-replies.md).
+
+## Full peer integration (2026-11-19, branch `tmp/member3-integration-check`)
+
+Built and verified on a throwaway branch that merges Member 3 with `feature/PAY-01-payments-notifications` (Member 4), `feature/BLG-blog-community` (Member 6) and `feature/ACC-01-auth-and-admin` (Member 1). It is not on `feature/HTL-member3-hotels` because those modules are not in `develop` yet. After they merge, rebase or cherry-pick the three feature commits (not the `LOCAL-ONLY` ones) and re-run the gates below.
+
+- `HOTEL_IDENTITY` → `AuthIdentityAdapter`: runs Member 1's `JwtAuthGuard` (cookie, session, suspended/deactivated, must-change-password) and maps roles; assignment via `ModeratorAssignmentsService.isAssigned`. Airline moderators are denied. Tests: `identity-adapter.integration.spec.ts` (real Member 1 services, without their controllers).
+- `HOTEL_REFERENCE` → `ReferenceAdapter`: city must belong to country; currency must be one of Member 6's supported currencies; digits from `Intl` (JPY 0, others 2). Tests: `reference-adapter.integration.spec.ts`.
+- `HOTEL_REVIEWS` → `ReviewReadService`, `HOTEL_PAYMENTS` → `BookingPaymentsReceiver`, `HOTEL_NOTIFICATIONS` → `BookingNotificationsReceiver`. Tests: `peer-wiring.integration.spec.ts` (readiness, unrated summary `{average:null,count:0}`, one notification on redelivery, expiry cancellation accepted with no payment).
+- Media (`HOTEL_MEDIA`) stays `null` (fails closed) until Member 6 merges the owner-checked `MediaLookupService` (prompt in `docs/superpowers/proposals/2026-11-19-member6-media-prompt.md`). Hotel photos accept JPEG, PNG and WebP, max 5, 5 MiB; `resolvePhotos(ids, actor)` now takes the actor so another user's asset can be rejected (done on this branch).
+- Evidence on the integration branch: unit 31/31, Member 3 integration 54/54, lint clean, `tsc` only reports Member 2's missing `flight-bookings.service`.
+
+### Defects found in peer branches (not fixed by Member 3)
+1. **Member 1:** `AuthModule` does not export `IdentityService`, so `JwtAuthGuard` (used by `UsersController`) cannot be instantiated when `AuthModule` is imported elsewhere. Add `IdentityService` to `AuthModule.exports`.
+2. **Member 1:** `auth.controller.ts`, `admin.controller.ts`, `users.controller.ts` import `AuthUser`, `Request`, `Response` without `import type`; TS1272 under the shared `isolatedModules` config and a link-time error in Jest ESM. Use `import type`.
+3. **Member 2:** `payments/gateways/flight-booking.gateway.ts` imports a flights service that is not on any merged branch.
+4. **Member 1/main app:** the HTTP app must register `cookie-parser`; the hotel tests set no cookie parser, so only the guard's missing-cookie path is exercised over HTTP.
+
+### Pending (blocked on peers)
+- Member 6 `MediaLookupService` + `POST /api/media/images`, then bind `HOTEL_MEDIA` (plan Task 4).
+- Joint tests with real Stripe, refund progress and receiver deduplication across restarts (Member 4), real cookie login end to end over HTTP (Member 1), real review writes using `reviewEligibility` (Member 6).

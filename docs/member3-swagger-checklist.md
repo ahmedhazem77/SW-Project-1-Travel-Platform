@@ -18,15 +18,15 @@ This covers Hotels, Rooms and Hotel Bookings only. Isolated local tests do not v
 
 | Gate | Owner | Required evidence | State |
 | --- | --- | --- | --- |
-| Cookie identity, roles, suspension | Member 1 + 3 | Real sessions; disabled accounts denied; agreed IDs and roles | Pending |
-| Hotel assignment | Member 1 + 3 | Own hotel succeeds; substituted hotel denied | Pending real adapter; isolated boundary tested |
+| Cookie identity, roles, suspension | Member 1 + 3 | Real sessions; disabled accounts denied; agreed IDs and roles | Adapter built and tested on integration branch; needs Member 1 fixes (IdentityService export, `import type`) and joint HTTP test |
+| Hotel assignment | Member 1 + 3 | Own hotel succeeds; substituted hotel denied | Adapter tested with real assignment service on integration branch |
 | Provider deactivation | Members 1 + 3 + 4 | Hide search/new holds; retain confirmed stays and original pending deadlines; notify affected parties | Pending |
-| Reference data | Member 6 + 3 | Official ID mapping, city/country relationship, supported currencies/exponents | Pending |
-| Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG/WebP, five photos, shared 5 MB interpretation | Pending |
+| Reference data | Member 6 + 3 | Official ID mapping, city/country relationship, supported currencies/exponents | Adapter tested on integration branch |
+| Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG/WebP, five photos, shared 5 MB interpretation | Pending Member 6 `MediaLookupService` (prompt sent); actor-aware port done |
 | Policy acceptance | Member 4 + 3 | Display saved snapshot and delegate timestamped acceptance | Pending |
 | Stripe test payments | Member 4 + 3 | Verified webhook success, failures/retries, original amount/currency/deadline, no card storage | Pending |
 | Late/duplicate charges | Member 4 + 3 | Isolated payment-vs-expiry race test passes; real compensation still needed: compensation without reviving expired inventory or accepting duplicate payment records | Pending |
-| Refunds/notifications | Member 4 + 3 | Durable receiver deduplication, timeout replay, real refund progress and in-app notification | Pending |
+| Refunds/notifications | Member 4 + 3 | Durable receiver deduplication, timeout replay, real refund progress and in-app notification | Receivers bound; one-notification-on-redelivery tested; refund progress pending joint test |
 | Itinerary reuse | Members 2 + 5 + 3 | Identical normalized hotel queries through the exported search service | Pending real itinerary consumer |
 | Reviews/ratings | Member 6 + 3 | Owner/completed eligibility (now includes `checkOut`), unique hotelBookingId, CRUD and fresh rating summaries; bind `HOTEL_REVIEWS` to `ReviewsReadModule` after it reaches `develop` | Pending real adapter |
 
