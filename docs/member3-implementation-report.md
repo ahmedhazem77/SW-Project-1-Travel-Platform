@@ -62,8 +62,8 @@ Fresh reviewer: `gpt-6-astra`, high reasoning, fresh context, read-only review o
 
 Deferred minors:
 
-1. `backend/src/hotels/dto/hotel-response.dto.ts:86`: `BookingResponseDto.terms` remains an arbitrary object in Swagger. The runtime immutable snapshot is present, but schema-driven clients cannot discover its room/guest/price/policy/zone fields. Explicit booking-terms/room-snapshot response schemas remain follow-up work.
-2. `backend/test/member3/booking-lifecycle.integration.spec.ts:117`: no direct simultaneous `confirmPayment` versus `expire` regression. Deadline equality, retry freshness, parallel reconcilers, revision serialization and replacement-lock cases pass, and the reviewer found the code safe. The exact Task 6 contention test remains a coverage omission; do not describe that specific race as directly exercised.
+1. (Resolved 2026-11-19: typed `BookingTermsResponseDto`/`RoomSnapshotResponseDto`.) `backend/src/hotels/dto/hotel-response.dto.ts:86`: `BookingResponseDto.terms` was an arbitrary object in Swagger. The runtime immutable snapshot is present, but schema-driven clients cannot discover its room/guest/price/policy/zone fields. Explicit booking-terms/room-snapshot response schemas remain follow-up work.
+2. (Resolved 2026-11-19: `resolves simultaneous payment and expiry to exactly one outcome`.) `backend/test/member3/booking-lifecycle.integration.spec.ts:117`: there was no direct simultaneous `confirmPayment` versus `expire` regression. Deadline equality, retry freshness, parallel reconcilers, revision serialization and replacement-lock cases pass, and the reviewer found the code safe. The exact Task 6 contention test remains a coverage omission; do not describe that specific race as directly exercised.
 
 The reviewer declined external behaviors below. The author accepts each scope boundary and records what remains unproved and its cost here; none is silently treated as passed.
 
@@ -81,3 +81,11 @@ The reviewer declined external behaviors below. The author accepts each scope bo
 
 Disposition: keep the local feature branch and shared checkout. No push, PR, merge or deployment was performed. All pending real peer gates remain listed in the checklist.
 
+
+## Peer-message follow-up (2026-11-19)
+
+- `BookingLifecycleService.reviewEligibility` now also returns `checkOut` (`YYYY-MM-DD`, stored booking value; other owners still get 404).
+- Swagger documents `terms` and room snapshots with typed DTOs.
+- New concurrency test: payment and expiry at the deadline resolve to `expired` + `late-payment-requires-compensation`, no locks, one expiry action; one second earlier the payment wins and `expire` returns `false`.
+- Evidence: clean `rm -rf dist && npm run build` produces `dist/main.js` (`tsconfig.build.json` sets `rootDir: ./src`, so `start:prod` matches; a bare `tsc -p tsconfig.json` would emit `dist/src/`); `npm test` 12/12; `npm run test:member3:integration` 43/43; `npm run lint` clean. `node dist/main` loads all modules and stops only at MongoDB connection (no database available locally; Atlas not used).
+- Not done, blocked on peers: binding `HOTEL_REVIEWS`, `HOTEL_PAYMENTS`, `HOTEL_NOTIFICATIONS` to `ReviewsReadModule` / `PaymentReceiversModule` adapters (absent on this branch); real Member 1 auth; reference/media adapters. Replies: [peer replies](superpowers/proposals/2026-11-19-peer-replies.md).
