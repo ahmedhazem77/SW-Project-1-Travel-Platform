@@ -56,7 +56,10 @@ The supported currencies are the distinct `currency` values of Countries.csv: **
 ## Image uploads
 
 - Stored under `UPLOADS_DIR` with random file names and served at `GET /api/media/{filename}`. The URL in each post's `images[].url` opens in a browser.
-- One reusable service for every module: import `MediaModule`, inject `MediaService` (`saveImages`, `deleteImage(s)`), and use the `@ImageUpload(field, maxCount)` decorator for the Swagger form. See `backend/src/media/`.
+- One reusable service for every module: import `MediaModule`, inject `MediaService` (`saveImages(files, ownerId?)`, `deleteImage(s)`), and use the `@ImageUpload(field, maxCount)` decorator for the Swagger form. See `backend/src/media/`.
+- Every stored file gets a record in `media_assets` (`ownerId`, `filename`, `url`, `mimeType`, `size`, `uploadedAt`, `deletedAt`). Deleting an image removes the file **and** sets `deletedAt`. `ownerId` is optional; records without one resolve for admins only.
+- `POST /api/media/images` (any logged-in user, field `images`, up to 5 files) returns `[{ id, url, filename, mimeType, size, uploadedAt }]`.
+- `MediaLookupService.resolveOwned(ids, actor)` (`MediaLookupModule`, no controllers, also exported by `MediaModule`) returns trusted `{ id, url, mime, bytes }` in the order of `ids`, in one query. It throws 400 if any id is malformed, unknown, deleted or uploaded by someone else (admins may resolve any). It doesn't filter by type: the caller applies its own rules (Member 3 for hotel photos).
 
 ## Testing
 
@@ -83,7 +86,7 @@ The project PDF sets no values for these; they were agreed in the team and can b
 | Post content | 1–20,000 characters (plain text or Markdown) | `blog/blog.constants.ts` |
 | Post status | `draft` or `published` | `blog/schemas/post.schema.ts` |
 | Tags | up to 10 per post, 2–30 chars, `a-z 0-9 -`, trimmed, lowercased, no duplicates | `blog/blog.constants.ts` |
-| Images | JPEG, PNG or WebP (checked by file content), max 5 MB each, max 10 per post | `media/media.constants.ts`, `blog/blog.constants.ts` |
+| Images | JPEG, PNG or WebP (checked by file content), max 5 MB each, max 10 per post, max 5 per `POST /media/images` request | `media/media.constants.ts`, `blog/blog.constants.ts` |
 | Comment | 1–1,000 characters; edit and delete by its author (admins remove through moderation) | `comments/dto/comment.dto.ts` |
 | Likes | one per user per post (unique index); liking twice 409, unliking when not liked 404 | `blog/likes.service.ts` |
 | Notifications | post author on a new comment (not on their own); author when content is hidden, restored or deleted; reporter when a report is resolved | `reports/notifications/notification-sender.ts` |
