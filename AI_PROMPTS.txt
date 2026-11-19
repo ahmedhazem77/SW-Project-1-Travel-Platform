@@ -1,4 +1,6 @@
-@================================================
+MEMBER 2: Mohannd (airlines, flights, flight bookings)
+
+================================================
 Date: 2026-11-15
 Student: Mohannd (Member 2)
 Tool: Claude Opus 5.5 (first read-through of the repo), Claude Sonnet 5.5 (requirements workbook)
@@ -96,4 +98,32 @@ without the fix). Removed the member3 ignore from the jest config. Changed the
 local time reading so a time the clock skips or repeats is refused, with an
 optional UTC offset for the repeated hour, and checked the London and New York
 change dates and a zone that changes its clock at midnight by hand.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-23, FLT-26, PAY-01, PAY-03, ACC-12, ACC-15, ACC-17
+
+Prompt:
+The team leader asked for the final integration: connect my login port to
+Member 1's real authentication, connect flights to Member 4's payments,
+refunds and notifications, check the airport data from Member 6, check that
+concurrent holds cannot oversell, and make sure my module works with the
+shared TypeScript and Jest config without me changing it. Run the build,
+production start and my tests against the other members' code.
+
+How the output was used:
+Read the other members' branches and merged them all locally in a throwaway
+copy, outside the repo, to try the real thing. That showed three things I had
+not seen alone: Member 1's code does not build or start as it is (missing
+import type, IdentityService not exported), my login adapter would have made a
+start-up loop with Member 1's users code, and Member 1 and Member 6 had left
+stubs waiting for my services. I changed my port to look adapters up on first
+use, added the gateway for payments and the two methods Member 1 asked for, put
+my tests on their own jest config and stopped touching the shared one. An
+end-to-end test with real cookie logins, the real seed, the real receivers and
+a Stripe stub passed. I checked the wiring steps by hand before writing them
+in docs/member2-flights.md.
 ================================================

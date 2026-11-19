@@ -10,47 +10,122 @@ the flight side of PAY-02). Swagger tags: Airlines, Airports, Flights, Flight Bo
    `idempotencyKey` per attempt; the same key returns the same hold.
 3. `POST /api/flight-bookings` adds passengers and extra baggage and creates a
    `pending_payment` booking. The price and the airline's policy versions are saved on it.
-4. Payments calls `confirmPayment` after Stripe is verified. Nothing else can confirm.
+4. Payments confirms through the flight gateway after Stripe is verified. Nothing else can confirm.
 5. If nobody pays, the worker (every 30 s) expires the booking and gives the seats back.
 
 Statuses: booking `pending_payment | confirmed | cancelled | expired`, flight
 `scheduled | cancelled | departed`.
 
-## What the other members call
+## Wiring into the app
 
-All of this is `FlightBookingsService` (exported by `FlightBookingsModule`), by dependency
-injection, never over HTTP.
+My module never imports another member's code, so it merges in any order. It has three
+ports, bound by one wiring module once Members 1, 4 and 6 are in `develop`. A port that is
+not bound answers 503, it never pretends.
 
-**Member 4 (payments)**
+| Token | Bound to | Used for |
+| --- | --- | --- |
+| `FLIGHT_IDENTITY` | Member 1's `JwtAuthGuard` + `ModeratorAssignmentsService` | who is calling, and which airline a moderator may manage |
+| `FLIGHT_PAYMENTS` | Member 4's `BookingPaymentsReceiver` | `refund-request`, `expiry-intent-cancellation` |
+| `FLIGHT_NOTIFICATIONS` | Member 4's `BookingNotificationsReceiver` | confirmation, cancellation, expiry, schedule change |
 
-| Method | Use |
+Both receivers get the saved actions from the worker. Action ids are stable
+(`flight:<bookingId>:<kind>`), so a repeated delivery is ignored by the receiver.
+
+**1. Add `src/integration/flights-integration.module.ts` and import it in `app.module.ts`.**
+
+```ts
+@Injectable()
+export class AuthFlightIdentity implements FlightIdentityPort {
+  constructor(private readonly jwtGuard: JwtAuthGuard, private readonly assignments: ModeratorAssignmentsService) {}
+
+  async authenticate(context: ExecutionContext): Promise<FlightActor> {
+    await this.jwtGuard.canActivate(context); // cookie, session, suspended or deactivated account
+    const user = context.switchToHttp().getRequest<{ user: AuthUser }>().user;
+    const role = FLIGHT_ROLES[user.role]; // traveler, airline_moderator, admin
+    if (!role) throw new ForbiddenException('This account has no access to flights');
+    return { userId: new Types.ObjectId(user.userId), role };
+  }
+
+  async assertAirlineAssignment(actor: FlightActor, airlineId: Types.ObjectId): Promise<void> {
+    const ok = await this.assignments.isAssigned(String(actor.userId), ProviderType.AIRLINE, String(airlineId));
+    if (!ok) throw new ForbiddenException('You can only manage your assigned airline');
+  }
+}
+
+@Injectable()
+export class FlightGatewayRegistration implements OnModuleInit {
+  constructor(private readonly registry: BookingGatewayRegistry, private readonly gateway: FlightBookingGateway) {}
+  onModuleInit() { this.registry.register('flight', this.gateway); }
+}
+
+@Global()
+@Module({
+  imports: [PaymentReceiversModule, PaymentsModule, NotificationsModule, FlightBookingsModule],
+  providers: [
+    AuthFlightIdentity,
+    FlightGatewayRegistration,
+    { provide: FLIGHT_IDENTITY, useExisting: AuthFlightIdentity },
+    { provide: FLIGHT_PAYMENTS, useExisting: BookingPaymentsReceiver },
+    { provide: FLIGHT_NOTIFICATIONS, useExisting: BookingNotificationsReceiver },
+  ],
+  exports: [FLIGHT_IDENTITY, FLIGHT_PAYMENTS, FLIGHT_NOTIFICATIONS],
+})
+export class FlightsIntegrationModule {}
+```
+
+`FLIGHT_ROLES` maps Member 1's `Role.TRAVELER`, `Role.AIRLINE_MODERATOR` and `Role.ADMIN` to
+`'traveler'`, `'airline_moderator'`, `'admin'`. Hotel moderators get a 403 on flight routes.
+
+**2. Member 4:** `PaymentsModule` must export `BookingGatewayRegistry` (add it to `exports`), so the
+flight gateway can register itself. `FlightBookingGateway` already has their four methods.
+
+**3. Member 6:** in `tickets.module.ts` import `FlightBookingsModule` and bind
+`{ provide: ETicketSource, useExisting: FlightBookingsService }` instead of the 503 placeholder.
+
+**4. Member 1:** fill the `TODO(Member 2)` stubs from my services. `AdminModule` imports
+`AirlinesModule` and `FlightBookingsModule`, `UsersModule` imports `FlightBookingsModule`, and:
+
+| Their stub | Call |
 | --- | --- |
-| `getPolicies(bookingId, userId)` / `acceptPolicies(...)` | PAY-02. Acceptance is stored with a time. |
-| `getPayable(bookingId, userId)` | Before creating the Stripe payment. Gives amount and currency, and throws if the booking is not pending, past its deadline or policies are not accepted. |
-| `confirmPayment({bookingId, ownerId, paymentId, amountMinor, currency})` | After Stripe is verified. Safe to repeat. Returns `confirmed`, `already-confirmed` or `late-payment-requires-compensation` (money was taken but the booking can't be confirmed, so Payments must refund it). |
+| `providerExists('airline', id)` | `AirlinesService.findById(id)`, false on `NotFoundException` |
+| `setProviderStatus('airline', id, status)` | `AirlinesService.setStatus(id, AirlineStatus.ACTIVE / INACTIVE)` |
+| `listBookings({ type: 'flight', status, from, to, page })` | `FlightBookingsService.listForAdmin({ status, from, to, page })` |
+| `hasUpcomingConfirmedFlightBookings(userId)` | `FlightBookingsService.hasUpcomingConfirmedBookings(userId)` |
 
-Refunds and notifications are saved on the booking as actions (`booking.actions`) in the same
-update as the status change, then delivered by the worker through two adapters:
-`FLIGHT_PAYMENTS` (`refund-request`, `expiry-intent-cancellation`) and `FLIGHT_NOTIFICATIONS`
-(`confirmation-`, `cancellation-`, `expiry-`, `schedule-change-notification`). Bind them in
-`src/flights/flight-dependencies.module.ts`. Until then they are `null` and actions stay
-pending. Action ids are stable (`flight:<bookingId>:<kind>`), so the receiver must ignore an
-id it has already handled. A refund request carries `paymentId` and `amountMinor`.
+Hotels stay `NotImplemented` until Member 3's equivalents are filled in.
 
-**Member 1 (auth)**: bind `FLIGHT_IDENTITY` (`authenticate(request)` returning
-`{userId: ObjectId, role: 'traveler' | 'airline_moderator' | 'admin'}`, and
-`assertAirlineAssignment(actor, airlineId)`). Without it every protected route answers 503.
-For ACC-15 use `AirlinesService.setStatus(id, 'active' | 'inactive')`; for ACC-17 use
-`FlightBookingsService.listForAdmin(...)`.
+## Checked on a local merge of all branches
 
-**Member 5 (itineraries)**: `FlightSearchService.search(FlightSearchQueryDto)`, exported by
-`FlightsModule`. Result: `{tripType, outbound: {items, meta}, inbound?}`.
+I merged Members 1, 3, 4, 5, 6 and mine locally (nothing pushed), applied the steps above, and ran:
+the build, `npm run start:prod` (no startup errors, 113 routes), and an end-to-end test with real
+cookie logins and Member 6's real reference seed. It covers: 401 without a real login, moderators
+limited to their own airline, booking and ownership, Member 4's policy routes through my gateway,
+the PDF e-ticket, one notification and one refund even when an action is delivered twice, the admin
+booking list, airline deactivation, blocking account deletion with an upcoming flight, and 12
+signed-in travelers racing for 3 seats (exactly 3 holds, 9 conflicts). Stripe was replaced by a stub.
+Not checked: real Stripe, and the other members' hotel code beyond starting together.
 
-**Member 6 (reference data, exports)**: airports are read from the `airports` collection
-(`src/flights/schemas/airport.schema.ts`, read-only: `iataCode, name, city, country, timezone`).
-Replace it with your schema and tell me if the field names differ. The e-ticket route returns
-data only (`getETicket`); the PDF is yours. The passenger export already returns CSV
-(`passengerCsv`).
+### Found in the combination (not in my module)
+
+- **Member 1:** `auth.controller.ts`, `admin.controller.ts` and `users.controller.ts` import
+  `AuthUser` and express `Request`/`Response` without `import type`. With the locked TypeScript 6.0.3
+  and `isolatedModules` this is `TS1272` and `npm run build` fails (20 errors).
+- **Member 1:** `AuthModule` provides `IdentityService` but does not export it, so `JwtAuthGuard`
+  cannot be created inside `UsersModule` or `AdminModule` and the app does not start
+  (`UnknownDependenciesException`). Add `IdentityService` to the `exports` of `AuthModule`.
+- **Member 5:** `itineraries-local-test.guard.ts` sets `request.user = { userId }`, which does not
+  fit Member 1's `AuthUser` (`TS2322`). Their `*.spec.ts` files use the global `jest`, which does not
+  exist under Member 3's ESM Jest config (`ReferenceError: jest is not defined`); they need
+  `import { jest } from '@jest/globals'`.
+
+## Other things the other members use
+
+- **Member 5:** `FlightSearchService.search(FlightSearchQueryDto)`, exported by `FlightsModule`.
+  Result: `{ tripType, outbound: { items, meta }, inbound? }`. Origin and destination accept an
+  airport id or an IATA code.
+- **Member 6:** airports are read from the `airports` collection through a read-only schema
+  (`src/flights/schemas/airport.schema.ts`, fields `iataCode, name, city, country, timezone`), which
+  matches your seeded data. The CSV passenger export is `FlightBookingsService.passengerCsv`.
 
 ## Choices to confirm
 
@@ -69,5 +144,6 @@ data only (`getETicket`); the PDF is yours. The passenger export already returns
 
 ## Tests
 
-`npm test` (unit) and `npm run test:member2:integration` (in-memory MongoDB replica set,
-first run downloads the binary). Never run against Atlas.
+`npm run test:member2:integration` runs my unit and integration tests from `test/jest-member2-integration.json` (in-memory
+MongoDB replica set, first run downloads the binary). It does not depend on the shared Jest or
+TypeScript config. My `*.spec.ts` unit tests also run under the shared `npm test`. Never run against Atlas.
