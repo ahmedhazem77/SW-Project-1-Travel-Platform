@@ -1,5 +1,15 @@
-import { Controller, Get, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
 import {
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Res,
+  StreamableFile,
+  UploadedFiles,
+} from '@nestjs/common';
+import {
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -8,7 +18,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Auth, CurrentUser } from '../common/auth-placeholders';
+import type { AuthUser } from '../common/auth-placeholders';
+import { MediaImageDto } from './dto/stored-image.dto';
+import { ImageUpload } from './media.decorators';
 import { MediaService } from './media.service';
+
+/** POST /media/images accepts up to this many files per request. */
+export const MEDIA_UPLOAD_MAX_FILES = 5;
 
 const CONTENT_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -20,6 +37,24 @@ const CONTENT_TYPES: Record<string, string> = {
 @Controller('media')
 export class MediaController {
   constructor(private readonly media: MediaService) {}
+
+  @Post('images')
+  @Auth()
+  @ImageUpload('images', MEDIA_UPLOAD_MAX_FILES)
+  @ApiOperation({
+    summary: 'GEN-08: Upload images (any logged-in user)',
+    description:
+      'Validates and stores up to 5 JPEG/PNG/WebP images (max 5 MB each, checked by file content) and ' +
+      'records the caller as their owner. Use the returned ids where another module asks for uploaded ' +
+      "images (e.g. hotel photos); they resolve only for their owner or an admin.",
+  })
+  @ApiCreatedResponse({ type: MediaImageDto, isArray: true, description: 'The stored images, in upload order' })
+  upload(
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+    @CurrentUser() user: AuthUser,
+  ): Promise<MediaImageDto[]> {
+    return this.media.saveImages(files, user.id);
+  }
 
   @Get(':filename')
   @ApiOperation({ summary: 'GEN-08: Download an uploaded image (public)' })
