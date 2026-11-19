@@ -1,11 +1,10 @@
 import {
   ForbiddenException,
-  Inject,
   Injectable,
-  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Types } from 'mongoose';
 
 export type FlightRole = 'traveler' | 'airline_moderator' | 'admin';
@@ -66,17 +65,34 @@ function required<T>(port: T | null | undefined, name: string): T {
   return port;
 }
 
-// The three adapters are optional on purpose: whoever wires the app provides
-// them from any module (they are plain tokens), and a missing one fails closed.
+// The three adapters are provided by whoever wires the app (plain tokens, from
+// any module) and are looked up when first used, not injected. Injecting them
+// at start-up would make a loop: the login adapter needs Member 1's guard, which
+// needs the users service, which needs flight bookings, which need this class.
+// A missing adapter fails closed with 503.
 @Injectable()
 export class FlightDependencies {
-  constructor(
-    @Optional() @Inject(FLIGHT_IDENTITY) private readonly identity?: FlightIdentityPort | null,
-    @Optional() @Inject(FLIGHT_PAYMENTS) private readonly payments?: FlightActionPort | null,
-    @Optional()
-    @Inject(FLIGHT_NOTIFICATIONS)
-    private readonly notifications?: FlightActionPort | null,
-  ) {}
+  constructor(private readonly moduleRef: ModuleRef) {}
+
+  private port<T>(token: symbol): T | null {
+    try {
+      return this.moduleRef.get<T>(token, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
+  private get identity() {
+    return this.port<FlightIdentityPort>(FLIGHT_IDENTITY);
+  }
+
+  private get payments() {
+    return this.port<FlightActionPort>(FLIGHT_PAYMENTS);
+  }
+
+  private get notifications() {
+    return this.port<FlightActionPort>(FLIGHT_NOTIFICATIONS);
+  }
 
   async authenticate(context: ExecutionContext): Promise<FlightActor> {
     const actor = await required(this.identity, 'identity').authenticate(context);
