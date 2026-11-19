@@ -17,6 +17,8 @@ import {
   ConfirmDisposition,
 } from './gateways/booking-gateway';
 import { RefundsService } from '../refunds/refunds.service';
+import { StripeService } from './stripe/stripe.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { RefundReason, RefundStatus } from '../refunds/schemas/refund.schema';
 
 // ───────────────────────── tiny in-memory Mongo ─────────────────────────
@@ -141,23 +143,25 @@ function setup() {
   );
 
   let refundSeq = 0;
+  // Each mock has the exact type of the real method it replaces
+  type S = StripeService;
   const stripe = {
-    createAndConfirmPaymentIntent: jest.fn(async () => intent('succeeded')),
-    confirmPaymentIntent: jest.fn(async () => intent('succeeded')),
-    retrievePaymentIntent: jest.fn(async () => intent('succeeded')),
-    cancelPaymentIntent: jest.fn(async () => intent('canceled')),
-    findPaymentIntentByPaymentId: jest.fn(async () => null as any),
-    createRefund: jest.fn(async (p: any) => ({ id: `re_${++refundSeq}`, object: 'refund', status: 'pending', amount: p.amountMinor, metadata: p.metadata })),
-    retrieveRefund: jest.fn(),
-    constructWebhookEvent: jest.fn((raw: Buffer) => JSON.parse(raw.toString())),
+    createAndConfirmPaymentIntent: jest.fn<S['createAndConfirmPaymentIntent']>(async () => intent('succeeded')),
+    confirmPaymentIntent: jest.fn<S['confirmPaymentIntent']>(async () => intent('succeeded')),
+    retrievePaymentIntent: jest.fn<S['retrievePaymentIntent']>(async () => intent('succeeded')),
+    cancelPaymentIntent: jest.fn<S['cancelPaymentIntent']>(async () => intent('canceled')),
+    findPaymentIntentByPaymentId: jest.fn<S['findPaymentIntentByPaymentId']>(async () => null),
+    createRefund: jest.fn<S['createRefund']>(async (p) => ({ id: `re_${++refundSeq}`, object: 'refund', status: 'pending', amount: p.amountMinor, metadata: p.metadata }) as any),
+    retrieveRefund: jest.fn<S['retrieveRefund']>(),
+    constructWebhookEvent: jest.fn<S['constructWebhookEvent']>((raw) => JSON.parse(raw.toString())),
   };
-  const notifications = { create: jest.fn(async () => ({})) };
+  const notifications = { create: jest.fn<NotificationsService['create']>(async () => ({}) as any) };
 
-  const confirmPayment = jest.fn(async (): Promise<ConfirmDisposition> => 'confirmed');
+  const confirmPayment = jest.fn<BookingGateway['confirmPayment']>(async (): Promise<ConfirmDisposition> => 'confirmed');
   const gateway: BookingGateway = {
-    getPolicies: jest.fn(),
-    acceptPolicies: jest.fn(),
-    getPayable: jest.fn(async () => ({
+    getPolicies: jest.fn<BookingGateway['getPolicies']>(),
+    acceptPolicies: jest.fn<BookingGateway['acceptPolicies']>(),
+    getPayable: jest.fn<BookingGateway['getPayable']>(async () => ({
       bookingId: BOOKING, userId: USER, amountMinor: AMOUNT, currency: 'USD',
       paymentDeadline: new Date(Date.now() + 600_000),
     })),
@@ -375,7 +379,7 @@ describe('Refunds (PAY-03)', () => {
     expect(t.payments.get(id).refundedMinor).toBe(10000); // still reserved
 
     await t.refundsService.reconcilePendingRefunds(t.later());
-    const keys = t.stripe.createRefund.mock.calls.map((c: any[]) => c[0].idempotencyKey);
+    const keys = t.stripe.createRefund.mock.calls.map((c) => c[0].idempotencyKey);
     expect(keys).toEqual([`refund-${String(r._id)}`, `refund-${String(r._id)}`]);
     expect(t.refunds.get(r._id).stripeRefundId).toBeTruthy();
   });
