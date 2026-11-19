@@ -27,7 +27,7 @@ export class FlightAccessGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<FlightRequest>();
-    const actor = await this.dependencies.authenticate(req);
+    const actor = await this.dependencies.authenticate(context);
     const roles = this.reflector.getAllAndOverride<FlightRole[] | undefined>(
       ROLES_KEY,
       [context.getHandler(), context.getClass()],

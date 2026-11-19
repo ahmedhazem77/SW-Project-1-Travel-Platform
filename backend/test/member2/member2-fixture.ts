@@ -1,4 +1,5 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Module, UnauthorizedException } from '@nestjs/common';
+import type { ExecutionContext, Provider } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
@@ -28,7 +29,8 @@ const { MongoMemoryReplSet } = createRequire(process.cwd() + '/package.json')(
 export class TestIdentity implements FlightIdentityPort {
   assignments = new Map<string, string>(); // moderator user id -> airline id
 
-  async authenticate(request: Request): Promise<FlightActor> {
+  async authenticate(context: ExecutionContext): Promise<FlightActor> {
+    const request = context.switchToHttp().getRequest<Request>();
     const id = request.headers['x-test-user'];
     if (typeof id !== 'string') throw new UnauthorizedException('Sign in first');
     const role = (request.headers['x-test-role'] as FlightRole | undefined) ?? 'traveler';
@@ -57,17 +59,26 @@ export async function startMongo() {
   });
 }
 
+// Test only. Provides the adapters the way the real wiring module does: as
+// global providers under the three flight tokens.
+@Module({})
+class TestAdaptersModule {}
+
 export async function createFlightModule(
   uri: string,
   adapters: { identity?: TestIdentity; payments?: RecordingPort; notifications?: RecordingPort } = {},
 ) {
-  let builder = Test.createTestingModule({
-    imports: [MongooseModule.forRoot(uri), FlightBookingsModule],
-  });
-  if (adapters.identity) builder = builder.overrideProvider(FLIGHT_IDENTITY).useValue(adapters.identity);
-  if (adapters.payments) builder = builder.overrideProvider(FLIGHT_PAYMENTS).useValue(adapters.payments);
-  if (adapters.notifications) {
-    builder = builder.overrideProvider(FLIGHT_NOTIFICATIONS).useValue(adapters.notifications);
-  }
-  return builder.compile();
+  const providers: { provide: symbol; useValue: unknown }[] = [];
+  if (adapters.identity) providers.push({ provide: FLIGHT_IDENTITY, useValue: adapters.identity });
+  if (adapters.payments) providers.push({ provide: FLIGHT_PAYMENTS, useValue: adapters.payments });
+  if (adapters.notifications) providers.push({ provide: FLIGHT_NOTIFICATIONS, useValue: adapters.notifications });
+  return Test.createTestingModule({
+    imports: [
+      MongooseModule.forRoot(uri),
+      FlightBookingsModule,
+      ...(providers.length
+        ? [{ module: TestAdaptersModule, global: true, providers: providers as Provider[], exports: providers.map((p) => p.provide) }]
+        : []),
+    ],
+  }).compile();
 }

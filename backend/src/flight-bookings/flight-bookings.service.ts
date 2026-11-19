@@ -224,12 +224,43 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return this.page(filter, q.page, q.limit);
   }
 
-  // For Member 1's admin booking list (ACC-17).
-  async listForAdmin(opts: { status?: FlightBookingStatus; userId?: string; page: number; limit: number }) {
+  // For Member 1's admin booking list (ACC-17). Takes the same filters as their
+  // QueryBookingsDto: status, a created-date range, and a page.
+  async listForAdmin(opts: {
+    status?: string;
+    userId?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const filter: Record<string, unknown> = {};
-    if (opts.status) filter.status = opts.status;
+    if (opts.status) {
+      if (!(Object.values(FlightBookingStatus) as string[]).includes(opts.status)) {
+        throw new BadRequestException(`status must be one of ${Object.values(FlightBookingStatus).join(', ')}`);
+      }
+      filter.status = opts.status;
+    }
     if (opts.userId) filter.userId = new Types.ObjectId(opts.userId);
-    return this.page(filter, opts.page, opts.limit);
+    const created: Record<string, Date> = {};
+    if (opts.from) created.$gte = new Date(opts.from);
+    if (opts.to) created.$lte = new Date(opts.to);
+    if (Object.values(created).some((d) => Number.isNaN(d.getTime()))) {
+      throw new BadRequestException('from and to must be valid dates');
+    }
+    if (Object.keys(created).length) filter.createdAt = created;
+    return this.page(filter, opts.page ?? 1, opts.limit ?? 20);
+  }
+
+  // ACC-12: Member 1 blocks deleting an account that still has a confirmed
+  // flight to take. "Upcoming" means at least one leg has not departed yet.
+  async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
+    const found = await this.bookingModel.exists({
+      userId: new Types.ObjectId(userId),
+      status: FlightBookingStatus.CONFIRMED,
+      legs: { $elemMatch: { departureUtc: { $gt: new Date() } } },
+    } as QueryFilter<FlightBooking>);
+    return !!found;
   }
 
   // Someone else's booking looks like a missing one.

@@ -12,6 +12,7 @@ import type { Model } from 'mongoose';
 import { AirlinesService } from '../../src/airlines/airlines.service';
 import { AirlineStatus } from '../../src/airlines/schemas/airline.schema';
 import { FlightActionsService } from '../../src/flight-bookings/flight-actions.service';
+import { FlightBookingGateway } from '../../src/flight-bookings/flight-booking.gateway';
 import { FlightBookingsService } from '../../src/flight-bookings/flight-bookings.service';
 import { FlightHoldsService } from '../../src/flight-bookings/flight-holds.service';
 import { FlightWorker } from '../../src/flight-bookings/flight-worker';
@@ -864,6 +865,81 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect(await holds.expireDueHolds()).toBe(1);
       expect((await holdModel.findById(goodHold._id))!.status).toBe(FlightHoldStatus.EXPIRED);
       expect(await economy(good._id)).toMatchObject({ available: 3, held: 0 });
+    });
+  });
+
+  describe('what the other members call', () => {
+    it('payments gateway: policies, accept, payable and confirm, with plain string user ids', async () => {
+      const gateway = moduleRef.get(FlightBookingGateway);
+      const flight = await newFlight(3);
+      const { user, booking } = await pendingBooking([String(flight._id)]);
+      const bookingId = String(booking._id);
+      const userId = String(user.userId);
+
+      await expect(gateway.getPayable(bookingId, userId)).rejects.toBeInstanceOf(BadRequestException); // not accepted yet
+      const policies = await gateway.getPolicies(bookingId, userId);
+      expect(policies.legs[0].cancellationTiers).toEqual([
+        { daysBeforeDeparture: 14, refundPercent: 90 },
+        { daysBeforeDeparture: 3, refundPercent: 50 },
+      ]);
+      expect((await gateway.acceptPolicies(bookingId, userId)).acceptedAt).toBeInstanceOf(Date);
+
+      const payable = await gateway.getPayable(bookingId, userId);
+      expect(payable).toMatchObject({ bookingId, userId, amountMinor: 25000, reference: booking.bookingReference });
+      expect(payable.paymentDeadline.getTime()).toBe(booking.paymentDeadline.getTime());
+
+      const input = { bookingId, userId, paymentId: 'pay_gw', amountMinor: 25000, currency: payable.currency };
+      expect(await gateway.confirmPayment(input)).toBe('confirmed');
+      expect(await gateway.confirmPayment(input)).toBe('already-confirmed');
+      expect(await economy(flight._id)).toMatchObject({ available: 2, held: 0, booked: 1 });
+    });
+
+    it('payments gateway refuses bad or foreign user ids', async () => {
+      const gateway = moduleRef.get(FlightBookingGateway);
+      const flight = await newFlight(3);
+      const { booking } = await pendingBooking([String(flight._id)]);
+      await expect(gateway.getPolicies(String(booking._id), 'not-an-id')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(gateway.getPolicies(String(booking._id), String(new Types.ObjectId()))).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('account deactivation check (ACC-12): only a confirmed booking that has not departed counts', async () => {
+      const flight = await newFlight(5);
+      const user = traveler();
+      const id = String(user.userId);
+      expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(false);
+
+      const { booking: unpaid } = await pendingBooking([String(flight._id)], user);
+      expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(false); // pending does not count
+      await bookings.cancelByUser(String(unpaid._id), user);
+
+      const { booking } = await confirmedBooking([String(flight._id)], user);
+      expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(true);
+      expect(await bookings.hasUpcomingConfirmedBookings(String(new Types.ObjectId()))).toBe(false);
+
+      await bookingModel.updateOne({ _id: booking._id }, { $set: { 'legs.0.departureUtc': new Date(Date.now() - HOUR) } });
+      expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(false); // already flown
+      await bookingModel.updateOne({ _id: booking._id }, { $set: { 'legs.0.departureUtc': new Date(Date.now() + HOUR) } });
+      await bookings.cancelByUser(String(booking._id), user);
+      expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(false); // cancelled
+    });
+
+    it('admin booking list (ACC-17) filters by status and created date, across all users', async () => {
+      const flight = await newFlight(6);
+      const { booking: a } = await confirmedBooking([String(flight._id)]);
+      const { booking: b } = await pendingBooking([String(flight._id)]);
+      const all = await bookings.listForAdmin({});
+      expect(all.items.map((i) => i.id).sort()).toEqual([String(a._id), String(b._id)].sort());
+      expect((await bookings.listForAdmin({ status: 'confirmed' })).items.map((i) => i.id)).toEqual([String(a._id)]);
+      expect((await bookings.listForAdmin({ status: 'pending_payment', userId: String(b.userId) })).meta.total).toBe(1);
+
+      const yesterday = new Date(Date.now() - DAY).toISOString();
+      const tomorrow = new Date(Date.now() + DAY).toISOString();
+      expect((await bookings.listForAdmin({ from: yesterday, to: tomorrow })).meta.total).toBe(2);
+      expect((await bookings.listForAdmin({ from: tomorrow })).meta.total).toBe(0);
+      expect((await bookings.listForAdmin({ page: 2, limit: 1 })).items).toHaveLength(1);
+
+      await expect(bookings.listForAdmin({ status: 'paid' })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(bookings.listForAdmin({ from: 'yesterday' })).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 
