@@ -25,7 +25,7 @@ This covers Hotels, Rooms and Hotel Bookings only. Isolated local tests do not v
 | Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG, five photos, shared 5 MB interpretation | Pending |
 | Policy acceptance | Member 4 + 3 | Display saved snapshot and delegate timestamped acceptance | Pending |
 | Stripe test payments | Member 4 + 3 | Verified webhook success, failures/retries, original amount/currency/deadline, no card storage | Pending |
-| Late/duplicate charges | Member 4 + 3 | Isolated payment-vs-expiry race test passes; real compensation: compensation without reviving expired inventory or accepting duplicate payment records | Pending |
+| Late/duplicate charges | Member 4 + 3 | Isolated payment-vs-expiry race test passes; real compensation still needed: compensation without reviving expired inventory or accepting duplicate payment records | Pending |
 | Refunds/notifications | Member 4 + 3 | Durable receiver deduplication, timeout replay, real refund progress and in-app notification | Pending |
 | Itinerary reuse | Members 2 + 5 + 3 | Identical normalized hotel queries through the exported search service | Pending real itinerary consumer |
 | Reviews/ratings | Member 6 + 3 | Owner/completed eligibility (now includes `checkOut`), unique hotelBookingId, CRUD and fresh rating summaries; bind `HOTEL_REVIEWS` to `ReviewsReadModule` after it reaches `develop` | Pending real adapter |

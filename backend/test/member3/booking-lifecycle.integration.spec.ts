@@ -114,7 +114,7 @@ describe('hotel booking lifecycle', () => {
     }
     expect(await f.tx.locks.countDocuments()).toBe(0);
   });
-  it('resolves simultaneous payment and expiry to exactly one outcome', async () => {
+  it('resolves simultaneous payment and expiry at the deadline to exactly one outcome', async () => {
     const prepare = async (key: string) => {
       const b = await service.create(seed.actor, input(), key);
       await lifecycle.acceptPolicy(
@@ -142,6 +142,7 @@ describe('hotel booking lifecycle', () => {
     ).toHaveLength(1);
     expect(await f.tx.locks.countDocuments()).toBe(0);
     await f.tx.bookings.collection.deleteMany({});
+    // Ordering check, not a race: before the deadline expire is a no-op.
     f.setNow('2026-11-13T11:00:00Z');
     const live = await prepare('race-before-deadline');
     f.setNow('2026-11-13T11:09:59Z');
@@ -152,7 +153,9 @@ describe('hotel booking lifecycle', () => {
     expect(payLive.disposition).toBe('confirmed');
     expect(expireLive).toBe(false);
     expect((await f.tx.bookings.findById(live.id))?.status).toBe('confirmed');
-    expect(await f.tx.locks.countDocuments()).toBe(4);
+    expect(await f.tx.locks.countDocuments()).toBe(
+      seed.rooms.length * 2,
+    );
   });
   it('rejects missing allocations and makes parallel reconcilers idempotent', async () => {
     const b = await service.create(seed.actor, input(), 'missing');

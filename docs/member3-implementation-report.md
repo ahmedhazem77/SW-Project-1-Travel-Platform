@@ -62,8 +62,8 @@ Fresh reviewer: `gpt-6-astra`, high reasoning, fresh context, read-only review o
 
 Deferred minors:
 
-1. (Resolved 2026-11-19: typed `BookingTermsResponseDto`/`RoomSnapshotResponseDto`.) `backend/src/hotels/dto/hotel-response.dto.ts:86`: `BookingResponseDto.terms` was an arbitrary object in Swagger. The runtime immutable snapshot is present, but schema-driven clients cannot discover its room/guest/price/policy/zone fields. Explicit booking-terms/room-snapshot response schemas remain follow-up work.
-2. (Resolved 2026-11-19: `resolves simultaneous payment and expiry to exactly one outcome`.) `backend/test/member3/booking-lifecycle.integration.spec.ts:117`: there was no direct simultaneous `confirmPayment` versus `expire` regression. Deadline equality, retry freshness, parallel reconcilers, revision serialization and replacement-lock cases pass, and the reviewer found the code safe. The exact Task 6 contention test remains a coverage omission; do not describe that specific race as directly exercised.
+1. `backend/src/hotels/dto/hotel-response.dto.ts:86`: `BookingResponseDto.terms` was an arbitrary object in Swagger. The runtime immutable snapshot is present, but schema-driven clients cannot discover its room/guest/price/policy/zone fields. Explicit booking-terms/room-snapshot response schemas remain follow-up work.
+2. `backend/test/member3/booking-lifecycle.integration.spec.ts:117`: there was no direct simultaneous `confirmPayment` versus `expire` regression. Deadline equality, retry freshness, parallel reconcilers, revision serialization and replacement-lock cases pass, and the reviewer found the code safe. The exact Task 6 contention test remains a coverage omission; that race was not directly exercised at review time; added 2026-11-19 (see follow-up below).
 
 The reviewer declined external behaviors below. The author accepts each scope boundary and records what remains unproved and its cost here; none is silently treated as passed.
 
