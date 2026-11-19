@@ -215,6 +215,7 @@ export class BookingLifecycleService {
       bookingId: b.id,
       hotelId: b.hotelId.toString(),
       ownerId: b.ownerId.toString(),
+      checkOut: b.checkOut,
       eligible: b.status === 'completed',
     };
   }

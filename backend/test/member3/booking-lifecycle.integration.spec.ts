@@ -174,22 +174,18 @@ describe('hotel booking lifecycle', () => {
     await lifecycle.confirmPayment(outcome(replacement.id));
     f.setNow('2026-12-03T20:00:00Z');
     expect(
-      (
-        await lifecycle.reviewEligibility(
-          seed.actor.userId,
-          new Types.ObjectId(replacement.id),
-        )
-      ).eligible,
-    ).toBe(false);
+      await lifecycle.reviewEligibility(
+        seed.actor.userId,
+        new Types.ObjectId(replacement.id),
+      ),
+    ).toMatchObject({ checkOut: '2026-12-03', eligible: false });
     f.setNow('2026-12-03T22:00:00Z'); // Cairo local December 4
     expect(
-      (
-        await lifecycle.reviewEligibility(
-          seed.actor.userId,
-          new Types.ObjectId(replacement.id),
-        )
-      ).eligible,
-    ).toBe(true);
+      await lifecycle.reviewEligibility(
+        seed.actor.userId,
+        new Types.ObjectId(replacement.id),
+      ),
+    ).toMatchObject({ checkOut: '2026-12-03', eligible: true });
     expect(await f.tx.locks.countDocuments()).toBe(0);
     await expect(
       lifecycle.reviewEligibility(
