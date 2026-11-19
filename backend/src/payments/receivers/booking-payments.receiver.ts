@@ -62,6 +62,7 @@ export class BookingPaymentsReceiver {
    * PAY-01: "when the hold expires the PaymentIntent is cancelled".
    * If Stripe says it was actually paid at the last second,
    * the booking is already expired, so we give the money back.
+   * Hotels may send this before any payment exists -> nothing to do.
    */
   private async cancelOpenPayments(action: IncomingBookingAction) {
     const open = await this.paymentModel.find({
@@ -72,30 +73,63 @@ export class BookingPaymentsReceiver {
 
     for (const payment of open) {
       if (payment.stripePaymentIntentId) {
-        const intent = await this.stripe.retrievePaymentIntent(
+        let intent = await this.stripe.retrievePaymentIntent(
           payment.stripePaymentIntentId,
         );
+        if (intent.status !== 'succeeded' && intent.status !== 'canceled') {
+          try {
+            intent = await this.stripe.cancelPaymentIntent(intent.id);
+          } catch {
+            // It may have succeeded a millisecond ago -> look again
+            intent = await this.stripe.retrievePaymentIntent(intent.id);
+          }
+        }
         if (intent.status === 'succeeded') {
-          // Paid too late -> record it as paid, then refund it all
-          payment.status = PaymentStatus.SUCCEEDED;
-          payment.failureMessage = null;
-          await payment.save();
-          await this.refunds.requestRefund({
-            paymentId: String(payment._id),
-            amountMinor: payment.amountMinor,
-            reason: RefundReason.LATE_PAYMENT,
-            sourceActionId: `late:${String(payment._id)}`,
-          });
-          this.logger.warn(`Late payment ${String(payment._id)} refunded`);
+          await this.refundLatePayment(payment);
           continue;
         }
         if (intent.status !== 'canceled') {
-          await this.stripe.cancelPaymentIntent(payment.stripePaymentIntentId);
+          // e.g. "processing": Stripe will send a webhook later; the
+          // booking module then answers "late" and we refund there
+          continue;
         }
       }
-      payment.status = PaymentStatus.CANCELLED;
-      payment.failureMessage = 'The 10-minute hold expired';
-      await payment.save();
+      // Atomic: only if nobody changed it meanwhile
+      await this.paymentModel.updateOne(
+        {
+          _id: payment._id,
+          status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+        },
+        {
+          $set: {
+            status: PaymentStatus.CANCELLED,
+            failureMessage: 'The booking hold expired',
+          },
+        },
+      );
     }
+  }
+
+  // Paid too late -> record it as paid (booking already expired, so it is
+  // "settled"), then refund it all. Deduplicated by sourceActionId.
+  private async refundLatePayment(payment: PaymentDocument) {
+    await this.paymentModel.updateOne(
+      { _id: payment._id, status: { $ne: PaymentStatus.SUCCEEDED } },
+      {
+        $set: {
+          status: PaymentStatus.SUCCEEDED,
+          bookingSettled: true,
+          failureMessage:
+            'Paid after the hold expired. The full amount is being refunded.',
+        },
+      },
+    );
+    await this.refunds.requestRefund({
+      paymentId: String(payment._id),
+      amountMinor: payment.amountMinor,
+      reason: RefundReason.LATE_PAYMENT,
+      sourceActionId: `late:${String(payment._id)}`,
+    });
+    this.logger.warn(`Late payment ${String(payment._id)} refunded`);
   }
 }

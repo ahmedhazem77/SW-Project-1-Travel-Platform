@@ -4,29 +4,31 @@ import {
   HttpCode,
   Param,
   Post,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import {
   ApiConflictResponse,
-  ApiHeader,
+  ApiCookieAuth,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
 import { BookingParamsDto } from './dto/payment.dto';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 
 // PAY-02: show the provider's policies and accept them before paying
 @ApiTags('Payments & Refunds')
-@ApiHeader({
-  name: 'x-user-id',
-  required: false,
-  description: 'TEMPORARY: a user _id to act as, until Member 1 login is ready',
-})
+@ApiCookieAuth(ACCESS_COOKIE)
+@UseGuards(JwtAuthGuard)
+@ApiUnauthorizedResponse({ description: 'Not logged in' })
 @ApiParam({ name: 'type', enum: ['flight', 'hotel'] })
 @ApiParam({ name: 'id', description: 'Booking _id' })
 @UsePipes(

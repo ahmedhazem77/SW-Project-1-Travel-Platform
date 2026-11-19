@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Req,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -15,24 +16,21 @@ import type { Request } from 'express';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
+  ApiCookieAuth,
   ApiCreatedResponse,
-  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto, RetryPaymentDto } from './dto/payment.dto';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
-
-const USER_HEADER = {
-  name: 'x-user-id',
-  required: false,
-  description: 'TEMPORARY: a user _id to act as, until Member 1 login is ready',
-};
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 
 @ApiTags('Payments & Refunds')
 @UsePipes(
@@ -47,7 +45,9 @@ export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post()
-  @ApiHeader(USER_HEADER)
+  @ApiCookieAuth(ACCESS_COOKIE)
+  @UseGuards(JwtAuthGuard)
+  @ApiUnauthorizedResponse({ description: 'Not logged in' })
   @ApiOperation({
     summary: 'Pay for a pending flight/hotel booking with Stripe (PAY-01)',
   })
@@ -82,7 +82,9 @@ export class PaymentsController {
   }
 
   @Post(':id/retry')
-  @ApiHeader(USER_HEADER)
+  @ApiCookieAuth(ACCESS_COOKIE)
+  @UseGuards(JwtAuthGuard)
+  @ApiUnauthorizedResponse({ description: 'Not logged in' })
   @ApiOperation({
     summary: 'Retry a FAILED payment before the hold expires (PAY-01)',
   })
@@ -98,7 +100,9 @@ export class PaymentsController {
   }
 
   @Get(':id')
-  @ApiHeader(USER_HEADER)
+  @ApiCookieAuth(ACCESS_COOKIE)
+  @UseGuards(JwtAuthGuard)
+  @ApiUnauthorizedResponse({ description: 'Not logged in' })
   @ApiOperation({ summary: 'See one of my payments and its status (PAY-01)' })
   @ApiParam({ name: 'id', description: 'Payment _id' })
   @ApiOkResponse({

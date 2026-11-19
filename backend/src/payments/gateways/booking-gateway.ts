@@ -42,9 +42,9 @@ export interface BookingGateway {
 }
 
 /**
- * Keeps one gateway per booking type.
- * The flight and hotel gateways are added once Members 2 and 3's
- * code is in develop.
+ * Keeps one gateway per booking type:
+ *   "flight" -> FlightBookingGateway (Member 2)
+ *   "hotel"  -> HotelBookingGateway  (Member 3)
  */
 @Injectable()
 export class BookingGatewayRegistry {

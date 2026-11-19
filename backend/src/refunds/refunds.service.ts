@@ -13,7 +13,10 @@ import {
   PaymentDocument,
   PaymentStatus,
 } from '../payments/schemas/payment.schema';
-import { StripeService } from '../payments/stripe/stripe.service';
+import {
+  isStripeRejection,
+  StripeService,
+} from '../payments/stripe/stripe.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { BookingType } from '../payments/gateways/booking-gateway';
 import { NotificationType } from '../notifications/schemas/notification.schema';
@@ -36,6 +39,8 @@ function toRefundStatus(stripeStatus: string | null): RefundStatus {
 function isDuplicateKey(err: unknown): boolean {
   return (err as { code?: number } | null)?.code === 11000;
 }
+
+const STUCK_AFTER_MS = 60_000; // PENDING for 1 minute -> ask Stripe ourselves
 
 @Injectable()
 export class RefundsService {
@@ -70,9 +75,14 @@ export class RefundsService {
     });
     if (existing) return existing;
 
-    // 2) Check the payment exists and was really paid
+    // 2) Basic checks
     if (!isValidObjectId(input.paymentId)) {
       throw new BadRequestException('Invalid payment id');
+    }
+    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
+      throw new BadRequestException(
+        'Refund amount must be a positive whole number of cents',
+      );
     }
     const payment = await this.paymentModel.findById(input.paymentId);
     if (!payment || !payment.stripePaymentIntentId) {
@@ -82,14 +92,24 @@ export class RefundsService {
       throw new ConflictException('Only a successful payment can be refunded');
     }
 
-    // 3) Never refund more than was paid (all refunds together)
-    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
-      throw new BadRequestException(
-        'Refund amount must be a positive whole number of cents',
-      );
-    }
-    const alreadyRefunded = await this.totalRefunded(payment._id);
-    if (alreadyRefunded + input.amountMinor > payment.amountMinor) {
+    // 3) RESERVE the money in ONE atomic database step:
+    //    "add amountMinor to refundedMinor ONLY IF the total stays <= paid".
+    //    Two refunds at the same moment can't both pass -> never over-refund.
+    const reserved = await this.paymentModel.findOneAndUpdate(
+      {
+        _id: payment._id,
+        status: PaymentStatus.SUCCEEDED,
+        $expr: {
+          $lte: [
+            { $add: [{ $ifNull: ['$refundedMinor', 0] }, input.amountMinor] },
+            '$amountMinor',
+          ],
+        },
+      },
+      { $inc: { refundedMinor: input.amountMinor } },
+      { returnDocument: 'after' },
+    );
+    if (!reserved) {
       throw new ConflictException('Refund is more than the amount paid');
     }
 
@@ -108,6 +128,8 @@ export class RefundsService {
         status: RefundStatus.PENDING,
       });
     } catch (err) {
+      // Not saved -> give the reserved amount back
+      await this.release(payment._id, input.amountMinor);
       // Two identical requests at the same moment -> keep the first one
       if (isDuplicateKey(err)) {
         const first = await this.refundModel.findOne({
@@ -119,49 +141,69 @@ export class RefundsService {
     }
 
     // 5) Ask Stripe to send the money back
-    try {
-      const stripeRefund = await this.stripe.createRefund({
-        paymentIntentId: payment.stripePaymentIntentId,
-        amountMinor: input.amountMinor,
-        metadata: {
-          refundId: String(refund._id),
-          paymentId: String(payment._id),
-        },
-        idempotencyKey: `refund-${String(refund._id)}`,
-      });
-      refund.stripeRefundId = stripeRefund.id;
-      refund.status = toRefundStatus(stripeRefund.status);
-    } catch (err) {
-      this.logger.error(`Stripe refund failed: ${(err as Error).message}`);
-      refund.status = RefundStatus.FAILED;
-      refund.failureMessage =
-        'The payment service could not process the refund';
-    }
-    await refund.save();
-    await this.notifyUser(refund);
+    await this.sendToStripe(refund, payment.stripePaymentIntentId);
+    // A final status (REFUNDED/FAILED) was already notified in applyStatus
+    if (refund.status === RefundStatus.PENDING) await this.notifyUser(refund);
     return refund;
   }
 
   /**
    * Stripe tells us (via webhook) that a refund changed status,
-   * e.g. PENDING -> REFUNDED.
+   * e.g. PENDING -> REFUNDED. Safe if the same event comes twice.
    */
   async applyStripeRefund(stripeRefund: Stripe.Refund): Promise<void> {
-    const refund = await this.refundModel.findOne({
-      stripeRefundId: stripeRefund.id,
-    });
-    if (!refund) return;
+    const refundId = stripeRefund.metadata?.refundId;
+    const refund =
+      (await this.refundModel.findOne({ stripeRefundId: stripeRefund.id })) ??
+      (isValidObjectId(refundId)
+        ? await this.refundModel.findById(refundId)
+        : null);
+    if (!refund) return; // not one of ours
 
-    const newStatus = toRefundStatus(stripeRefund.status);
-    if (newStatus === refund.status) return; // nothing changed
+    if (!refund.stripeRefundId) {
+      await this.refundModel.updateOne(
+        { _id: refund._id },
+        { $set: { stripeRefundId: stripeRefund.id } },
+      );
+      refund.stripeRefundId = stripeRefund.id;
+    }
+    await this.applyStatus(
+      refund,
+      toRefundStatus(stripeRefund.status),
+      stripeRefund.failure_reason ?? 'Refund failed',
+    );
+  }
 
-    refund.status = newStatus;
-    refund.failureMessage =
-      newStatus === RefundStatus.FAILED
-        ? (stripeRefund.failure_reason ?? 'Refund failed')
-        : null;
-    await refund.save();
-    await this.notifyUser(refund);
+  /**
+   * Background job: refunds still PENDING after a minute.
+   *  - never reached Stripe (crash / Stripe down) -> send again with the
+   *    SAME idempotency key, so Stripe creates it at most once
+   *  - reached Stripe -> ask Stripe for its real status (webhook lost)
+   */
+  async reconcilePendingRefunds(now = new Date()): Promise<void> {
+    const stuck = await this.refundModel
+      .find({
+        status: RefundStatus.PENDING,
+        updatedAt: { $lte: new Date(now.getTime() - STUCK_AFTER_MS) },
+      })
+      .limit(50);
+
+    for (const refund of stuck) {
+      try {
+        if (refund.stripeRefundId) {
+          const latest = await this.stripe.retrieveRefund(refund.stripeRefundId);
+          await this.applyStripeRefund(latest);
+        } else {
+          const payment = await this.paymentModel.findById(refund.paymentId);
+          if (!payment?.stripePaymentIntentId) continue;
+          await this.sendToStripe(refund, payment.stripePaymentIntentId);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Checking refund ${String(refund._id)} failed: ${(err as Error).message}`,
+        );
+      }
+    }
   }
 
   /** GET /api/refunds/:id - only the owner can see it */
@@ -190,12 +232,83 @@ export class RefundsService {
       .lean();
   }
 
-  private async totalRefunded(paymentId: Types.ObjectId): Promise<number> {
-    const refunds = await this.refundModel
-      .find({ paymentId, status: { $ne: RefundStatus.FAILED } })
-      .select('amountMinor')
-      .lean();
-    return refunds.reduce((sum, r) => sum + r.amountMinor, 0);
+  // ───────────────────────── helpers ─────────────────────────
+
+  private async sendToStripe(refund: RefundDocument, paymentIntentId: string) {
+    try {
+      const stripeRefund = await this.stripe.createRefund({
+        paymentIntentId,
+        amountMinor: refund.amountMinor,
+        metadata: {
+          refundId: String(refund._id),
+          paymentId: String(refund.paymentId),
+        },
+        // Same key every time for this refund -> Stripe refunds ONCE
+        idempotencyKey: `refund-${String(refund._id)}`,
+      });
+      await this.refundModel.updateOne(
+        { _id: refund._id },
+        { $set: { stripeRefundId: stripeRefund.id } },
+      );
+      refund.stripeRefundId = stripeRefund.id;
+      await this.applyStatus(
+        refund,
+        toRefundStatus(stripeRefund.status),
+        stripeRefund.failure_reason ?? 'Refund failed',
+      );
+    } catch (err) {
+      this.logger.error(`Stripe refund failed: ${(err as Error).message}`);
+      if (isStripeRejection(err)) {
+        // Stripe said NO (e.g. amount too large) -> retrying won't help
+        await this.applyStatus(
+          refund,
+          RefundStatus.FAILED,
+          'The payment service could not process the refund',
+        );
+      }
+      // Otherwise (network / Stripe down) it stays PENDING and the
+      // background job sends it again later.
+    }
+  }
+
+  /**
+   * Moves a refund to a new status in ONE atomic step.
+   *  - Only PENDING can change (REFUNDED / FAILED are final).
+   *  - When it becomes FAILED, the reserved money is released ONCE,
+   *    so it can be refunded again later.
+   */
+  private async applyStatus(
+    refund: RefundDocument,
+    status: RefundStatus,
+    failureMessage: string,
+  ) {
+    if (status === RefundStatus.PENDING) return;
+    const updated = await this.refundModel.findOneAndUpdate(
+      { _id: refund._id, status: RefundStatus.PENDING },
+      {
+        $set: {
+          status,
+          failureMessage: status === RefundStatus.FAILED ? failureMessage : null,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated) return; // already final -> nothing to do (duplicate event)
+
+    refund.status = updated.status;
+    refund.failureMessage = updated.failureMessage;
+    if (status === RefundStatus.FAILED) {
+      await this.release(refund.paymentId, refund.amountMinor);
+    }
+    await this.notifyUser(refund);
+  }
+
+  // Gives back a reservation made in requestRefund()
+  private async release(paymentId: Types.ObjectId, amountMinor: number) {
+    await this.paymentModel.updateOne(
+      { _id: paymentId },
+      { $inc: { refundedMinor: -amountMinor } },
+    );
   }
 
   // In-app notification about the refund (PAY-03 + GEN-01)

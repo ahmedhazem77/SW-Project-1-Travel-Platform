@@ -1,32 +1,32 @@
 import {
-  Body,
   Controller,
   Get,
   Param,
   Patch,
-  Post,
   Query,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import {
-  ApiHeader,
+  ApiCookieAuth,
   ApiOperation,
   ApiParam,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
 import { ListNotificationsQueryDto } from './dto/list-notifications.query.dto';
-import { CreateTestNotificationDto } from './dto/create-test-notification.dto';
 import { CurrentUserId } from './utils/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 
 @ApiTags('Notifications')
-@ApiHeader({
-  name: 'x-user-id',
-  required: false,
-  description: 'TEMPORARY: a user _id to act as, until Member 1 login is ready',
-})
+// Member 1's login: only the logged-in user's own notifications
+@ApiCookieAuth(ACCESS_COOKIE)
+@UseGuards(JwtAuthGuard)
+@ApiUnauthorizedResponse({ description: 'Not logged in' })
 // Validation only for this controller (we don't touch main.ts)
 @UsePipes(
   new ValidationPipe({
@@ -70,17 +70,5 @@ export class NotificationsController {
   @ApiResponse({ status: 404, description: 'Not found or not yours' })
   markAsRead(@CurrentUserId() userId: string, @Param('id') id: string) {
     return this.notificationsService.markAsRead(userId, id);
-  }
-
-  // TEMPORARY test endpoint - remove before the final PR
-  @Post('test')
-  @ApiOperation({
-    summary: 'TEMP: create a notification for myself (testing only)',
-  })
-  createTest(
-    @CurrentUserId() userId: string,
-    @Body() dto: CreateTestNotificationDto,
-  ) {
-    return this.notificationsService.create({ userId, ...dto });
   }
 }

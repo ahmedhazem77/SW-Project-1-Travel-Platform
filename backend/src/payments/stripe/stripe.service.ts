@@ -49,10 +49,28 @@ export class StripeService {
   confirmPaymentIntent(
     paymentIntentId: string,
     paymentMethodId: string,
+    idempotencyKey: string,
   ): Promise<Stripe.PaymentIntent> {
-    return this.stripe.paymentIntents.confirm(paymentIntentId, {
-      payment_method: paymentMethodId,
+    return this.stripe.paymentIntents.confirm(
+      paymentIntentId,
+      { payment_method: paymentMethodId },
+      // A double-click on "retry" sends the same key -> charged once
+      { idempotencyKey },
+    );
+  }
+
+  /**
+   * Recovery: our server crashed after asking Stripe but before saving
+   * the PaymentIntent id. We find it again by our paymentId in metadata.
+   */
+  async findPaymentIntentByPaymentId(
+    paymentId: string,
+  ): Promise<Stripe.PaymentIntent | null> {
+    const result = await this.stripe.paymentIntents.search({
+      query: `metadata['paymentId']:'${paymentId}'`,
+      limit: 1,
     });
+    return result.data[0] ?? null;
   }
 
   // Ask Stripe for the real status (we never trust the client)
@@ -84,6 +102,11 @@ export class StripeService {
     );
   }
 
+  // Ask Stripe for a refund's real status (used by the background job)
+  retrieveRefund(refundId: string): Promise<Stripe.Refund> {
+    return this.stripe.refunds.retrieve(refundId);
+  }
+
   /**
    * Checks that a webhook really came from Stripe (signature check).
    * Throws if the signature is fake.
@@ -112,4 +135,15 @@ export function isStripeInvalidRequest(
   err: unknown,
 ): err is Stripe.errors.StripeInvalidRequestError {
   return err instanceof Stripe.errors.StripeInvalidRequestError;
+}
+
+/**
+ * Helper: did Stripe clearly REJECT the request (4xx, e.g. "amount too
+ * large")? Then retrying will not help. Network errors / Stripe being down
+ * are NOT rejections: those are retried later by the background job.
+ */
+export function isStripeRejection(err: unknown): boolean {
+  if (!(err instanceof Stripe.errors.StripeError)) return false;
+  const status = err.statusCode ?? 0;
+  return status >= 400 && status < 500 && status !== 429;
 }

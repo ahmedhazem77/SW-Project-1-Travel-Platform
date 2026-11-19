@@ -56,9 +56,33 @@ export class Payment {
   // payment (confirmed the booking, or asked us to refund a late payment)
   @Prop({ type: Boolean, default: false })
   bookingSettled: boolean;
+
+  // ── Safety fields (no card data) ──
+
+  // Total of all refunds that are PENDING or REFUNDED, in cents.
+  // Increased in ONE atomic database step before calling Stripe, so two
+  // refunds at the same moment can never go above amountMinor.
+  @Prop({ type: Number, default: 0, min: 0 })
+  refundedMinor: number;
+
+  // A short "lock" while one request confirms the booking with
+  // Members 2/3, so the webhook, GET and the background job never
+  // settle the same payment at the same time.
+  @Prop({ type: Date, default: null })
+  settleLockUntil: Date | null;
+
+  // How many times settling with the booking module failed (for the job)
+  @Prop({ type: Number, default: 0 })
+  settleAttempts: number;
+
+  @Prop({ type: String, default: null })
+  lastSettleError: string | null;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
+
+// Lets the background job quickly find stuck payments
+PaymentSchema.index({ status: 1, bookingSettled: 1, updatedAt: 1 });
 
 // Only ONE active payment per booking (stops double charging,
 // even if two requests arrive at the same moment)

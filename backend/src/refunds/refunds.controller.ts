@@ -1,21 +1,22 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import {
-  ApiHeader,
+  ApiCookieAuth,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { RefundsService } from './refunds.service';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 
 @ApiTags('Payments & Refunds')
-@ApiHeader({
-  name: 'x-user-id',
-  required: false,
-  description: 'TEMPORARY: a user _id to act as, until Member 1 login is ready',
-})
+@ApiCookieAuth(ACCESS_COOKIE)
+@UseGuards(JwtAuthGuard)
+@ApiUnauthorizedResponse({ description: 'Not logged in' })
 @Controller('refunds')
 export class RefundsController {
   constructor(private readonly refundsService: RefundsService) {}
