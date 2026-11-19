@@ -109,3 +109,5 @@ Built and verified on a throwaway branch that merges Member 3 with `feature/PAY-
 ### Pending (blocked on peers)
 - Member 6 `MediaLookupService` + `POST /api/media/images`, then bind `HOTEL_MEDIA` (plan Task 4).
 - Joint tests with real Stripe, refund progress and receiver deduplication across restarts (Member 4), real cookie login end to end over HTTP (Member 1), real review writes using `reviewEligibility` (Member 6).
+
+Final review (integration branch): no Critical findings. Addressed: all seven supported currency exponents are now tested. Accepted: `Intl` cannot throw for the regex-validated three-letter codes, so no extra guard; the adapter's fake execution context fails closed (500) if Member 1's guard starts reading other context members. Not covered by any test: a real signed-cookie HTTP request through `cookie-parser` (listed above as pending joint verification with Member 1).
