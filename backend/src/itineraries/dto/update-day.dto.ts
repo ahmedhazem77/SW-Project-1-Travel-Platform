@@ -1,0 +1,13 @@
+
+import { IsMongoId, IsOptional } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+
+export class UpdateDayDto {
+  @ApiPropertyOptional({
+    description: 'New city ID for this itinerary day',
+    example: '507f1f77bcf86cd799439011',
+  })
+  @IsOptional()
+  @IsMongoId()
+  cityId?: string;
+}

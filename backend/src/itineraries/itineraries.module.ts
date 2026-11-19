@@ -1,4 +1,3 @@
-
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
@@ -7,14 +6,46 @@ import {
   ItinerarySchema,
 } from './schemas/itinerary.schema';
 
+import { ItinerariesController } from './itineraries.controller';
+import { ItinerariesService } from './itineraries.service';
+import { ExchangeRatesService } from './exchange-rates.service';
+import { ItineraryDaysController } from './itinerary-days.controller';
+import { ItineraryActivitiesController } from './itinerary-activities.controller';
+import { ItineraryBudgetsController } from './itinerary-budgets.controller';
+import { ItineraryTransportController } from './itinerary-transport.controller';
+import { ItineraryBudgetSummaryController } from './itinerary-budget-summary.controller';
+
+import { FlightsModule } from '../flights/flights.module';
+import { ItineraryFlightsController } from './itinerary-flights.controller';
+
+import { HotelsModule } from '../hotels/hotels.module';
+import { ItineraryHotelsController } from './itinerary-hotels.controller';
+
+import { MediaModule } from '../media/media.module';
+
 @Module({
   imports: [
     MongooseModule.forFeature([
-      {
-        name: Itinerary.name,
-        schema: ItinerarySchema,
-      },
+      { name: Itinerary.name, schema: ItinerarySchema },
     ]),
+    FlightsModule,
+    HotelsModule,
+    MediaModule,
   ],
+  controllers: [
+    ItinerariesController,
+    ItineraryDaysController,
+    ItineraryActivitiesController,
+    ItineraryBudgetsController,
+    ItineraryTransportController,
+    ItineraryBudgetSummaryController,
+    ItineraryFlightsController,
+    ItineraryHotelsController,
+  ],
+  providers: [
+    ItinerariesService,
+    ExchangeRatesService,
+  ],
+  exports: [ItinerariesService],
 })
 export class ItinerariesModule {}

@@ -9,6 +9,15 @@ export class ActivityImage {
 
   @Prop({ type: Date, default: Date.now })
   uploadedAt!: Date;
+
+  @Prop({ type: String })
+filename?: string;
+
+@Prop({ type: String })
+mimeType?: string;
+
+@Prop({ type: Number })
+size?: number;
 }
 
 export const ActivityImageSchema =

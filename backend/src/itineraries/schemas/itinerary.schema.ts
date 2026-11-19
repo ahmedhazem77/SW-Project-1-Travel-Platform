@@ -25,7 +25,6 @@ export enum ItineraryVisibility {
   collection: 'itineraries',
 })
 export class Itinerary {
-
   @Prop({
     type: MongooseSchema.Types.ObjectId,
     ref: 'User',
@@ -69,18 +68,75 @@ export class Itinerary {
   clonedFromId?: Types.ObjectId | null;
 
   @Prop({
-  type: [ItineraryDaySchema],
-  default: [],
-})
-days!: ItineraryDay[];
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  })
+  originalOwnerId?: Types.ObjectId | null;
 
-@Prop({
-  type: [TransportCostSchema],
-  default: [],
-})
-transportCosts!: TransportCost[];
+  @Prop({
+    type: [ItineraryDaySchema],
+    default: [],
+  })
+  days!: ItineraryDay[];
 
+  @Prop({
+    type: [TransportCostSchema],
+    default: [],
+  })
+  transportCosts!: TransportCost[];
+
+  createdAt!: Date;
+  updatedAt!: Date;
 }
 
 export const ItinerarySchema =
   SchemaFactory.createForClass(Itinerary);
+
+ItinerarySchema.index({
+  visibility: 1,
+  createdAt: -1,
+  _id: -1,
+});
+
+ItinerarySchema.set('toJSON', {
+  virtuals: true,
+
+  transform: (_doc, ret) => {
+    const result = ret as unknown as {
+      startDate: Date;
+      days: Array<{
+        order: number;
+        date?: string;
+      }>;
+    };
+
+    if (
+      !(result.startDate instanceof Date) ||
+      !Array.isArray(result.days)
+    ) {
+      return ret;
+    }
+
+    for (const day of result.days) {
+      if (
+        !Number.isInteger(day.order) ||
+        day.order < 1
+      ) {
+        continue;
+      }
+
+      const calculatedDate = new Date(result.startDate);
+
+      calculatedDate.setUTCDate(
+        calculatedDate.getUTCDate() + day.order - 1,
+      );
+
+      day.date = calculatedDate
+        .toISOString()
+        .slice(0, 10);
+    }
+
+    return ret;
+  },
+});
