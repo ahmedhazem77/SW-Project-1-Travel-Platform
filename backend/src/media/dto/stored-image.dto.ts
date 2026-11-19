@@ -20,3 +20,9 @@ export class StoredImageDto {
   @ApiProperty({ example: '2026-11-14T12:00:00.000Z' })
   uploadedAt: Date;
 }
+
+/** A saved image plus the id of its media_assets record (pass it to MediaLookupService). */
+export class MediaImageDto extends StoredImageDto {
+  @ApiProperty({ example: '6735f0c2a1b2c3d4e5f60701', description: 'Media asset id' })
+  id: string;
+}

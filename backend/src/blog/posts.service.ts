@@ -300,7 +300,10 @@ export class PostsService {
       );
     }
 
-    const stored = await this.media.saveImages(files); // 400 / 413 / 415 on bad files
+    // 400 / 413 / 415 on bad files. The author owns the media_assets records.
+    const saved = await this.media.saveImages(files, user.id);
+    // The post embeds the image itself; the asset id stays in media_assets only.
+    const stored = saved.map(({ id: _assetId, ...image }) => image);
 
     // Atomic cap: only push if element number (MAX - k) doesn't exist, i.e. the post
     // still has room for all k images. Two parallel uploads can't exceed the limit.
