@@ -97,8 +97,8 @@ Built and verified on a throwaway branch that merges Member 3 with `feature/PAY-
 - `HOTEL_IDENTITY` → `AuthIdentityAdapter`: runs Member 1's `JwtAuthGuard` (cookie, session, suspended/deactivated, must-change-password) and maps roles; assignment via `ModeratorAssignmentsService.isAssigned`. Airline moderators are denied. Tests: `identity-adapter.integration.spec.ts` (real Member 1 services, without their controllers).
 - `HOTEL_REFERENCE` → `ReferenceAdapter`: city must belong to country; currency must be one of Member 6's supported currencies; digits from `Intl` (JPY 0, others 2). Tests: `reference-adapter.integration.spec.ts`.
 - `HOTEL_REVIEWS` → `ReviewReadService`, `HOTEL_PAYMENTS` → `BookingPaymentsReceiver`, `HOTEL_NOTIFICATIONS` → `BookingNotificationsReceiver`. Tests: `peer-wiring.integration.spec.ts` (readiness, unrated summary `{average:null,count:0}`, one notification on redelivery, expiry cancellation accepted with no payment).
-- Media (`HOTEL_MEDIA`) stays `null` (fails closed) until Member 6 merges the owner-checked `MediaLookupService` (prompt in `docs/superpowers/proposals/2026-11-19-member6-media-prompt.md`). Hotel photos accept JPEG, PNG and WebP, max 5, 5 MiB; `resolvePhotos(ids, actor)` now takes the actor so another user's asset can be rejected (done on this branch).
-- Evidence on the integration branch: unit 31/31, Member 3 integration 54/54, lint clean, `tsc` only reports Member 2's missing `flight-bookings.service`.
+- `HOTEL_MEDIA` → `MediaAdapter` over Member 6's `MediaLookupService.resolveOwned` (their branch `feature/BLG-blog-community` @ `70ff8a6`; prompt in `docs/superpowers/proposals/2026-11-19-member6-media-prompt.md`). Photo IDs are the `id` returned by `POST /api/media/images`. Tests: `media-adapter.integration.spec.ts` (real `MediaLookupModule`): JPEG/PNG/WebP attach in order; GIF, oversized, another user's, deleted, ownerless, unknown and malformed ids → 400; admin may attach any; six photos → 400, five → ok. `MediaPhoto.mime` is now `string`; `HotelsService` validates it. Hotel photos accept JPEG, PNG and WebP, max 5, 5 MiB; `resolvePhotos(ids, actor)` now takes the actor so another user's asset can be rejected (done on this branch).
+- Evidence on the integration branch: unit 31/31, Member 3 integration 57/57 (with media), lint clean, `tsc` only reports Member 2's missing `flight-bookings.service`.
 
 ### Defects found in peer branches (not fixed by Member 3)
 1. **Member 1:** `AuthModule` does not export `IdentityService`, so `JwtAuthGuard` (used by `UsersController`) cannot be instantiated when `AuthModule` is imported elsewhere. Add `IdentityService` to `AuthModule.exports`.
@@ -107,7 +107,7 @@ Built and verified on a throwaway branch that merges Member 3 with `feature/PAY-
 4. **Member 1/main app:** the HTTP app must register `cookie-parser`; the hotel tests set no cookie parser, so only the guard's missing-cookie path is exercised over HTTP.
 
 ### Pending (blocked on peers)
-- Member 6 `MediaLookupService` + `POST /api/media/images`, then bind `HOTEL_MEDIA` (plan Task 4).
+- Member 6's own suite (`npm run test:blog`) could not be run here: its fixture downloads a MongoDB binary that is not cached offline. Not verified by Member 3.
 - Joint tests with real Stripe, refund progress and receiver deduplication across restarts (Member 4), real cookie login end to end over HTTP (Member 1), real review writes using `reviewEligibility` (Member 6).
 
 Final review (integration branch): no Critical findings. Addressed: all seven supported currency exponents are now tested. Accepted: `Intl` cannot throw for the regex-validated three-letter codes, so no extra guard; the adapter's fake execution context fails closed (500) if Member 1's guard starts reading other context members. Not covered by any test: a real signed-cookie HTTP request through `cookie-parser` (listed above as pending joint verification with Member 1).
