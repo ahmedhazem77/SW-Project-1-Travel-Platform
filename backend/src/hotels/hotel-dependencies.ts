@@ -25,7 +25,7 @@ export interface ReferencePort {
 export interface MediaPhoto {
   id: string;
   url: string;
-  mime: 'image/jpeg' | 'image/png' | 'image/webp';
+  mime: string;
   bytes: number;
 }
 export interface MediaPort {
