@@ -155,6 +155,15 @@ describe('hotel HTTP and Swagger contract', () => {
     expect(doc.components?.schemas?.BookingResponseDto).toHaveProperty(
       'properties.status',
     );
+    const schemas = doc.components?.schemas as Record<string, any>;
+    expect(schemas.BookingTermsResponseDto.properties).toHaveProperty('rooms');
+    expect(schemas.BookingTermsResponseDto.properties).toHaveProperty('tiers');
+    expect(schemas.RoomSnapshotResponseDto.properties).toHaveProperty(
+      'nightlyPrice',
+    );
+    expect(JSON.stringify(schemas.BookingResponseDto.properties.terms)).toContain(
+      '#/components/schemas/BookingTermsResponseDto',
+    );
     await request(f.app.getHttpServer())
       .post('/api/hotel-bookings/confirm')
       .send({ paid: true })

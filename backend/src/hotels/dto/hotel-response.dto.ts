@@ -69,6 +69,30 @@ export class QuoteResponseDto {
   @ApiProperty({ enum: ['floor'] }) rounding: string;
   @ApiProperty() policyVersion: number;
 }
+export class RoomSnapshotResponseDto {
+  @ApiProperty() roomId: string;
+  @ApiProperty() roomNumber: string;
+  @ApiProperty() type: string;
+  @ApiProperty() beds: number;
+  @ApiProperty() occupancy: number;
+  @ApiProperty({ description: 'Integer minor units per night at purchase' })
+  nightlyPrice: number;
+  @ApiProperty() adults: number;
+  @ApiProperty({ type: [Number], example: [8] }) childrenAges: number[];
+}
+export class BookingTermsResponseDto {
+  @ApiProperty() hotelName: string;
+  @ApiProperty() address: string;
+  @ApiProperty({ example: 'Africa/Cairo', description: 'IANA time zone' })
+  timeZone: string;
+  @ApiProperty({ example: '14:00' }) checkInTime: string;
+  @ApiProperty({ example: '12:00' }) checkOutTime: string;
+  @ApiProperty({ type: [TierDto] }) tiers: TierDto[];
+  @ApiProperty({ description: 'Accepted policy version' })
+  policyVersion: number;
+  @ApiProperty({ type: [RoomSnapshotResponseDto] })
+  rooms: RoomSnapshotResponseDto[];
+}
 export class BookingResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() ownerId: string;
@@ -84,12 +108,11 @@ export class BookingResponseDto {
   })
   status: string;
   @ApiProperty({
-    type: 'object',
-    additionalProperties: true,
+    type: BookingTermsResponseDto,
     description:
       'Immutable hotel, room/guest, price, timezone and accepted-policy snapshot',
   })
-  terms: object;
+  terms: BookingTermsResponseDto;
   @ApiProperty({ format: 'date-time' }) createdAt: string;
   @ApiProperty({ format: 'date-time' }) holdExpiresAt: string;
   @ApiPropertyOptional() reference?: string;
