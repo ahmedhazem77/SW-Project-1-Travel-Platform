@@ -114,6 +114,46 @@ describe('hotel booking lifecycle', () => {
     }
     expect(await f.tx.locks.countDocuments()).toBe(0);
   });
+  it('resolves simultaneous payment and expiry to exactly one outcome', async () => {
+    const prepare = async (key: string) => {
+      const b = await service.create(seed.actor, input(), key);
+      await lifecycle.acceptPolicy(
+        seed.actor.userId,
+        new Types.ObjectId(b.id),
+        1,
+      );
+      return b;
+    };
+    const expired = await prepare('race-at-deadline');
+    f.setNow('2026-11-13T10:10:00Z');
+    const [pay, expire] = await Promise.allSettled([
+      lifecycle.confirmPayment(outcome(expired.id)),
+      lifecycle.expire(new Types.ObjectId(expired.id)),
+    ]);
+    expect(pay.status === 'fulfilled' ? pay.value.disposition : null).toBe(
+      'late-payment-requires-compensation',
+    );
+    expect(expire.status).toBe('fulfilled');
+    const row = await f.tx.bookings.findById(expired.id).orFail();
+    expect(row.status).toBe('expired');
+    expect(row.paymentId).toBeUndefined();
+    expect(
+      row.actions.filter((a) => a.kind === 'expiry-intent-cancellation'),
+    ).toHaveLength(1);
+    expect(await f.tx.locks.countDocuments()).toBe(0);
+    await f.tx.bookings.collection.deleteMany({});
+    f.setNow('2026-11-13T11:00:00Z');
+    const live = await prepare('race-before-deadline');
+    f.setNow('2026-11-13T11:09:59Z');
+    const [payLive, expireLive] = await Promise.all([
+      lifecycle.confirmPayment(outcome(live.id)),
+      lifecycle.expire(new Types.ObjectId(live.id)),
+    ]);
+    expect(payLive.disposition).toBe('confirmed');
+    expect(expireLive).toBe(false);
+    expect((await f.tx.bookings.findById(live.id))?.status).toBe('confirmed');
+    expect(await f.tx.locks.countDocuments()).toBe(4);
+  });
   it('rejects missing allocations and makes parallel reconcilers idempotent', async () => {
     const b = await service.create(seed.actor, input(), 'missing');
     await lifecycle.acceptPolicy(
