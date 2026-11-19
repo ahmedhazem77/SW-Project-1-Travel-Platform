@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
-import { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
@@ -19,7 +19,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SkipPasswordChange } from './decorators/skip-password-change.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
-import { AuthUser } from './auth.types';
+import type { AuthUser } from './auth.types';
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
