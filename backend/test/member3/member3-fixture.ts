@@ -1,6 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { MongooseModule } from '@nestjs/mongoose';
-import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnauthorizedException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
 import { HotelsModule } from '../../src/hotels/hotels.module';
 import { RoomsModule } from '../../src/rooms/rooms.module';
@@ -27,6 +31,7 @@ export async function createMember3Fixture(
   const clock = { now: () => new Date(now) };
   const db = await createMongoFixture(clock);
   const assignments = new Map<string, string>();
+  const mediaOwners = new Map<string, string>();
   const summaries = new Map<
     string,
     { average: number | null; count: number }
@@ -52,20 +57,20 @@ export async function createMember3Fixture(
         throw new ForbiddenException('Not assigned');
     },
   });
-  builder
-    .overrideProvider(HOTEL_REFERENCE)
-    .useValue({
-      validateDestination: async () => {},
-      currency: async (code: string) => ({
-        code,
-        minorUnitDigits: code === 'JPY' ? 0 : code === 'KWD' ? 3 : 2,
-      }),
-    });
-  builder
-    .overrideProvider(HOTEL_MEDIA)
-    .useValue({
-      resolvePhotos: async (ids: string[]) =>
-        ids.map((id) => ({
+  builder.overrideProvider(HOTEL_REFERENCE).useValue({
+    validateDestination: async () => {},
+    currency: async (code: string) => ({
+      code,
+      minorUnitDigits: code === 'JPY' ? 0 : code === 'KWD' ? 3 : 2,
+    }),
+  });
+  builder.overrideProvider(HOTEL_MEDIA).useValue({
+    resolvePhotos: async (ids: string[], who: Actor) =>
+      ids.map((id) => {
+        const owner = mediaOwners.get(id);
+        if (owner && who.role !== 'admin' && owner !== who.userId.toString())
+          throw new BadRequestException('Photo is not yours');
+        return {
           id,
           url: '/media/' + id,
           mime: id.endsWith('.webp')
@@ -76,20 +81,19 @@ export async function createMember3Fixture(
                 ? 'image/png'
                 : 'image/jpeg',
           bytes: 100,
-        })),
-    });
-  builder
-    .overrideProvider(HOTEL_REVIEWS)
-    .useValue({
-      summaries: async (ids: Types.ObjectId[]) =>
-        new Map(
-          ids.map((id) => [
-            id.toString(),
-            summaries.get(id.toString()) ?? { average: null, count: 0 },
-          ]),
-        ),
-      list: async () => ({ items: [], total: 0 }),
-    });
+        };
+      }),
+  });
+  builder.overrideProvider(HOTEL_REVIEWS).useValue({
+    summaries: async (ids: Types.ObjectId[]) =>
+      new Map(
+        ids.map((id) => [
+          id.toString(),
+          summaries.get(id.toString()) ?? { average: null, count: 0 },
+        ]),
+      ),
+    list: async () => ({ items: [], total: 0 }),
+  });
   for (const token of [HOTEL_PAYMENTS, HOTEL_NOTIFICATIONS])
     builder.overrideProvider(token).useValue({
       deliver: async (action: BookingAction) => {
@@ -107,6 +111,7 @@ export async function createMember3Fixture(
       app,
       module,
       assignments,
+      mediaOwners,
       summaries,
       received,
       clock,

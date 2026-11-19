@@ -29,7 +29,10 @@ export interface MediaPhoto {
   bytes: number;
 }
 export interface MediaPort {
-  resolvePhotos(ids: readonly string[]): Promise<readonly MediaPhoto[]>;
+  resolvePhotos(
+    ids: readonly string[],
+    actor: Actor,
+  ): Promise<readonly MediaPhoto[]>;
 }
 export interface ReviewSummary {
   average: number | null;
@@ -100,8 +103,8 @@ export class HotelDependencies {
   async currency(code: string) {
     return required(this.reference, 'reference').currency(code);
   }
-  async photos(ids: readonly string[]) {
-    return required(this.media, 'media').resolvePhotos(ids);
+  async photos(ids: readonly string[], actor: Actor) {
+    return required(this.media, 'media').resolvePhotos(ids, actor);
   }
   async summaries(ids: readonly Types.ObjectId[]) {
     const raw = await required(this.reviews, 'reviews').summaries(ids),

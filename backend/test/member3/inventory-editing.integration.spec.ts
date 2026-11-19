@@ -102,6 +102,27 @@ describe('hotel and room inventory editing', () => {
     ).resolves.toMatchObject({
       photos: [{ id: 'a.jpg' }, { id: 'b.png' }, { id: 'c.webp' }],
     });
+    f.mediaOwners.set('theirs.jpg', new Types.ObjectId().toString());
+    await expect(
+      hotels.update(moderator, hotelId, { photoIds: ['theirs.jpg'] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      hotels.create(admin, {
+        name: 'Admin hotel',
+        address: 'Cairo',
+        description: '',
+        cityId: new Types.ObjectId().toString(),
+        countryId: new Types.ObjectId().toString(),
+        photoIds: ['theirs.jpg'],
+        starClass: 4,
+        amenities: [],
+        timeZone: 'Africa/Cairo',
+        currency: 'EGP',
+        checkInTime: '14:00',
+        checkOutTime: '12:00',
+        tiers: [],
+      }),
+    ).resolves.toMatchObject({ photos: [{ id: 'theirs.jpg' }] });
     await expect(
       hotels.update(moderator, hotelId, { photoIds: ['d.gif'] }),
     ).rejects.toMatchObject({ status: 400 });

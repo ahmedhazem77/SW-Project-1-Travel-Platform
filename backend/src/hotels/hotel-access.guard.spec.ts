@@ -11,7 +11,9 @@ describe('hotel trust boundaries', () => {
     ).rejects.toMatchObject({ status: 503 });
     await expect(d.currency('EGP')).rejects.toMatchObject({ status: 503 });
     await expect(d.summaries([])).rejects.toMatchObject({ status: 503 });
-    await expect(d.photos([])).rejects.toMatchObject({ status: 503 });
+    await expect(
+      d.photos([], { userId: new Types.ObjectId(), role: 'admin' }),
+    ).rejects.toMatchObject({ status: 503 });
     expect(Object.values(d.readiness()).every((v) => !v)).toBe(true);
   });
   it('checks hotel assignment rather than trusting the moderator role', async () => {

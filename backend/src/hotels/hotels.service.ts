@@ -44,7 +44,7 @@ export class HotelsService {
     private readonly deps: HotelDependencies,
     private readonly rooms: RoomsService,
   ) {}
-  private async profile(input: CreateHotelDto | UpdateHotelDto) {
+  private async profile(actor: Actor, input: CreateHotelDto | UpdateHotelDto) {
     if (input.timeZone !== undefined)
       localDateAt(this.tx.clock.now(), input.timeZone);
     if (input.tiers) refundTier(input.tiers, 0);
@@ -55,7 +55,9 @@ export class HotelsService {
     }
     const { photoIds, ...values } = input;
     if (photoIds === undefined) return values;
-    const photos = photoIds.length ? await this.deps.photos(photoIds) : [];
+    const photos = photoIds.length
+      ? await this.deps.photos(photoIds, actor)
+      : [];
     if (
       photos.length !== photoIds.length ||
       photos.some(
@@ -77,12 +79,14 @@ export class HotelsService {
       new Types.ObjectId(input.cityId),
       new Types.ObjectId(input.countryId),
     );
-    return hotelView(await this.tx.hotels.create(await this.profile(input)));
+    return hotelView(
+      await this.tx.hotels.create(await this.profile(actor, input)),
+    );
   }
   async update(actor: Actor, id: Types.ObjectId, value: UpdateHotelDto) {
     await this.deps.assertModerator(actor, id);
     const input = validateInput(UpdateHotelDto, value);
-    const profile = await this.profile(input);
+    const profile = await this.profile(actor, input);
     const before =
       input.cityId || input.countryId
         ? await this.tx.hotels
