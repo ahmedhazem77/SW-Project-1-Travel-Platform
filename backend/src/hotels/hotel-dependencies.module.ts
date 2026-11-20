@@ -8,6 +8,7 @@ import {
   HOTEL_PAYMENTS,
   HOTEL_NOTIFICATIONS,
 } from './hotel-dependencies';
+import type { ReviewPort } from './hotel-dependencies';
 import { ReviewsReadModule } from '../reviews/reviews-read.module';
 import { ReviewReadService } from '../reviews/review-read.service';
 const ports = [
@@ -23,7 +24,11 @@ const ports = [
   imports: [ReviewsReadModule],
   providers: [
     ...ports.map((provide) => ({ provide, useValue: null })),
-    { provide: HOTEL_REVIEWS, useExisting: ReviewReadService },
+    {
+      provide: HOTEL_REVIEWS,
+      inject: [ReviewReadService],
+      useFactory: (reviews: ReviewReadService): ReviewPort => reviews,
+    },
     HotelDependencies,
   ],
   exports: [...ports, HOTEL_REVIEWS, HotelDependencies],
