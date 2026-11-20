@@ -1,7 +1,7 @@
 /**
- * ReferenceLookupService: read-only city/country checks for other modules
- * (Member 3 binds validateDestination to HOTEL_REFERENCE), on data loaded by
- * the real seed from backend/data/reference.
+ * What Member 3 binds to HOTEL_REFERENCE, on data loaded by the real seed from
+ * backend/data/reference: ReferenceLookupService (read-only city/country
+ * checks, validateDestination) and CurrencyService.currency (minor-unit digits).
  */
 import { BadRequestException } from '@nestjs/common';
 import { MODULE_METADATA } from '@nestjs/common/constants';
@@ -10,6 +10,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { Model } from 'mongoose';
 import { Types } from 'mongoose';
+import type { ReferencePort } from '../../src/hotels/hotel-dependencies';
+import { CURRENCY_MINOR_UNITS } from '../../src/reference/currency';
+import { CurrencyService } from '../../src/reference/currency.service';
 import { ReferenceLookupService } from '../../src/reference/reference-lookup.service';
 import { ReferenceModule } from '../../src/reference/reference.module';
 import { City } from '../../src/reference/schemas/city.schema';
@@ -25,6 +28,7 @@ const UNKNOWN = '6735f0c2a1b2c3d4e5f60799';
 describe('ReferenceLookupService (e2e)', () => {
   let ctx: TestContext;
   let lookup: ReferenceLookupService;
+  let currencies: CurrencyService;
   let cities: Model<City>;
   let countries: Model<Country>;
   let ids: { cairo: string; paris: string; egypt: string; france: string };
@@ -33,6 +37,7 @@ describe('ReferenceLookupService (e2e)', () => {
     ctx = await createTestApp({ imports: [ReferenceSeedModule] });
     await ctx.app.get(ReferenceSeedService).seedAll(DATA_DIR);
     lookup = ctx.app.get(ReferenceLookupService);
+    currencies = ctx.app.get(CurrencyService);
     cities = ctx.app.get(getModelToken(City.name));
     countries = ctx.app.get(getModelToken(Country.name));
     const idOf = async (m: Model<City> | Model<Country>, code: string) =>
@@ -102,8 +107,44 @@ describe('ReferenceLookupService (e2e)', () => {
     expect([await cities.countDocuments(), await countries.countDocuments()]).toEqual(before);
   });
 
-  it('RL6 ReferenceModule exports ReferenceLookupService and imports nothing from hotels/', () => {
-    expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, ReferenceModule)).toContain(ReferenceLookupService);
+  // ---------------------------------------------------------------- currency(code)
+  it('RL7 every currency used by a seeded country has an ISO 4217 minor-units entry', async () => {
+    const used = (await countries.distinct('currency')) as string[];
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((c) => !Object.hasOwn(CURRENCY_MINOR_UNITS, c))).toEqual([]);
+    for (const code of used) expect(await currencies.currency(code)).toEqual({ code, minorUnitDigits: CURRENCY_MINOR_UNITS[code as keyof typeof CURRENCY_MINOR_UNITS] });
+  });
+
+  it.each([
+    ['JPY', { code: 'JPY', minorUnitDigits: 0 }],
+    ['EGP', { code: 'EGP', minorUnitDigits: 2 }],
+    ['  jpy ', { code: 'JPY', minorUnitDigits: 0 }],
+    ['egp', { code: 'EGP', minorUnitDigits: 2 }],
+  ])('RL8 currency(%j) -> %j', async (code, expected) => expect(await currencies.currency(code)).toEqual(expected));
+
+  it.each([
+    ['CHF', 'Currency CHF is not supported'],
+    ['usdx', 'Currency must be a 3-letter ISO 4217 code'],
+    ['', 'Currency must be a 3-letter ISO 4217 code'],
+    [42, 'Currency must be a 3-letter ISO 4217 code'],
+  ])('RL9 currency(%j) -> 400 %s', async (code, message) => {
+    const err = await currencies.currency(code).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).message).toBe(message);
+  });
+
+  it('RL10 the documented HOTEL_REFERENCE binding satisfies ReferencePort', async () => {
+    const port: ReferencePort = {
+      validateDestination: (cityId, countryId) => lookup.validateDestination(cityId, countryId),
+      currency: (code) => currencies.currency(code),
+    };
+    await expect(port.validateDestination(new Types.ObjectId(ids.cairo), new Types.ObjectId(ids.egypt))).resolves.toBeUndefined();
+    await expect(port.validateDestination(new Types.ObjectId(ids.paris), new Types.ObjectId(ids.egypt))).rejects.toBeInstanceOf(BadRequestException);
+    expect(await port.currency('EGP')).toEqual({ code: 'EGP', minorUnitDigits: 2 });
+  });
+
+  it('RL6 ReferenceModule exports ReferenceLookupService and CurrencyService, and imports nothing from hotels/', () => {
+    expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, ReferenceModule)).toEqual(expect.arrayContaining([ReferenceLookupService, CurrencyService]));
 
     // Follow every relative import from reference.module.ts.
     const seen = new Set<string>();
