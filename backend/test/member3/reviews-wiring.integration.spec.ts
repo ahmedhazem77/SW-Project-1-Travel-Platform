@@ -50,8 +50,15 @@ describe('Member 3 wiring to Member 6 reviews', () => {
     editedAt: null,
     createdAt: new Date(createdAt),
   });
-  it('binds the real review read service', () => {
-    expect(deps.readiness().reviews).toBe(true);
+  it('binds only the review port; the other peer ports stay fail-closed', () => {
+    expect(deps.readiness()).toEqual({
+      identity: false,
+      reference: false,
+      media: false,
+      reviews: true,
+      payments: false,
+      notifications: false,
+    });
   });
   it('rates a hotel without visible reviews as unrated', async () => {
     const id = new Types.ObjectId();
@@ -70,10 +77,11 @@ describe('Member 3 wiring to Member 6 reviews', () => {
   });
   it('lists only visible reviews, newest first, with the visible total', async () => {
     const hotel = new Types.ObjectId();
-    const older = review(hotel, 2, '2026-10-01T10:00:00Z');
+    // Inserted newest first so _id order is the opposite of createdAt order.
     const newer = review(hotel, 5, '2026-10-05T10:00:00Z');
+    const older = review(hotel, 2, '2026-10-01T10:00:00Z');
     const hidden = review(hotel, 1, '2026-10-09T10:00:00Z', true);
-    const [savedOlder, savedNewer] = await reviews.insertMany([older, newer, hidden]);
+    const [savedNewer, savedOlder] = await reviews.insertMany([newer, older, hidden]);
     const page1 = await deps.reviewList(hotel, 1, 10);
     expect(page1.total).toBe(2);
     expect(page1.items.map((item) => (item as { id: string }).id)).toEqual([

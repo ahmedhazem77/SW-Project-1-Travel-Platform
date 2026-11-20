@@ -43,9 +43,12 @@ export class HotelResponseDto {
   @ApiPropertyOptional({ type: RatingResponseDto }) rating?: RatingResponseDto;
   @ApiPropertyOptional({
     type: 'object',
-    additionalProperties: true,
+    properties: {
+      items: { type: 'array', items: { type: 'object' } },
+      total: { type: 'number', example: 2 },
+    },
     description:
-      'First page from Member 6 public review list; exact review DTO is a peer integration gate',
+      'First page of visible reviews from Member 6, newest first (ReviewDto items)',
   })
   reviews?: object;
   @ApiPropertyOptional({ type: [RoomResponseDto] }) rooms?: RoomResponseDto[];

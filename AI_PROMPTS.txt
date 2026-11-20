@@ -284,12 +284,12 @@ or fail-open stand-ins) were fixed in the skill.
 Date: 2026-11-20
 Student: Yassin Diab (Member 3)
 Tool: Claude Code (Claude)
-Related Requirements: HTL-23, HTL-24
+Related Requirements: HTL-24
 Prompt:
 Connect the hotels module to Member 6's review read service on a new
 integ/hotels-reviews branch from develop. Reuse the earlier trial review
 binding and its tests, keep the change to that one connection, and check it
-against local MongoDB.
+against in-memory MongoDB.
 
 How the output was used:
 HOTEL_REVIEWS now resolves to ReviewReadService through ReviewsReadModule. A
