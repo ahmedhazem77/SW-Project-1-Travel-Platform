@@ -1,10 +1,12 @@
 /**
  * Phase 6: flight e-ticket PDF (FLT-23). The passenger export (FLT-29) is Member 2's.
- * Member 2's branch isn't merged yet, so ETicketSource is replaced by a fake that
- * behaves like their FlightBookingsService.getETicket(id, actor): 404 if the
+ * ETicketSource is bound to Member 2's FlightBookingsService in the app; here it
+ * is replaced by a fake that behaves like their getETicket(id, actor): 404 if the
  * booking is missing or not the actor's, 409 if it isn't confirmed.
  */
 import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
+import { TicketsController } from '../../src/tickets/tickets.controller';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { Role } from '../../src/common/auth-placeholders';
@@ -239,8 +241,16 @@ describe('Flight e-ticket PDF (e2e)', () => {
       expect(calls).toHaveLength(0);
     });
 
-    it("T7 the JSON route GET /flight-bookings/:id/e-ticket is not served by Member 6 (it's Member 2's)", () =>
-      request(ctx.http).get(`/api/flight-bookings/${ids.roundTrip}/e-ticket`).set('x-user-id', A).expect(404));
+    // TicketsModule now imports Member 2's FlightBookingsModule, so their JSON
+    // route is registered in this app too; check Member 6's controller itself.
+    it("T7 the JSON route GET /flight-bookings/:id/e-ticket is not served by Member 6 (it's Member 2's)", () => {
+      const proto = TicketsController.prototype as unknown as Record<string, unknown>;
+      const paths = Object.getOwnPropertyNames(proto)
+        .filter((name) => name !== 'constructor')
+        .map((name) => Reflect.getMetadata(PATH_METADATA, proto[name] as object) as string | undefined)
+        .filter(Boolean);
+      expect(paths).toEqual(['flight-bookings/:id/e-ticket/pdf']);
+    });
   });
 
   // ---------------------------------------------------------------- TEMP default until Member 2 connects

@@ -47,8 +47,9 @@ Read the [merging guide](docs/MERGING.md) before you merge, update a branch from
   - `feature/<AREA>-<ID>-<name>` for features
   - `fix/<area>-<name>` for fixes
   - `integ/<consumer>-<provider>` for integration PRs
+  - `docs/<description>` for documentation, instructions and agent skills
   - `hotfix/<name>` for release fixes
-- Feature, fix and integration PRs target `develop`. Only the release PR
+- Feature, fix, integration and docs PRs target `develop`. Only the release PR
   targets `main`.
 - Never commit directly to `develop` or `main`. The team leader merges, one PR
   at a time, in the guide's dependency order, using "Create a merge commit".
@@ -58,6 +59,8 @@ Read the [merging guide](docs/MERGING.md) before you merge, update a branch from
 - Commit messages follow Conventional Commits, e.g. `feat(hotels): …`,
   `fix(auth): …`, `test(flights): …`, `docs: …`, `chore: …`.
 - A proposal or plan document is not permission to merge.
+- Run the `audit-M1` skill before you finalize a PR (see
+  [Auditing against the requirements](#auditing-against-the-requirements)).
 
 ## Working across modules
 
@@ -120,6 +123,26 @@ are listed in the merging guide.
   leader and rotate it right away.
 - Report what you actually ran and its output. Don't claim a check passed
   without running it.
+
+## Auditing against the requirements
+
+The `audit-M1` skill checks Milestone 1 work against the requirements workbook
+and the project description. It lives in `.agents/skills/audit-M1/`; agents
+without skill support should read `.agents/skills/audit-M1/SKILL.md` and follow
+it. Run it:
+
+- **before you finalize a PR**: before opening it, marking it ready for review,
+  or asking the team leader to merge it. Fix your own defects first, and put
+  anything left open in the PR description;
+- after merging `develop` into your branch, when the merge brings in changes to
+  modules you depend on;
+- before starting an `integ/` PR, to see which stand-ins are still unwired;
+- whenever someone asks whether work is complete, what is missing, or whether
+  it meets the requirements, for their own work, another member's, a PR or
+  specific requirement IDs.
+
+The audit reports first. Posting a PR comment needs the user's approval, and
+fixes happen only in the asking member's own modules.
 
 ## Rules for coding agents
 
