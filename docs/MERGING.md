@@ -400,6 +400,7 @@ it, and retarget it to `develop` after the parent merges.
    - `feature/<AREA>-<ID>-<name>` for features
    - `fix/<area>-<name>` for fixes
    - `integ/<consumer>-<provider>` for integration PRs
+   - `docs/<description>` for documentation, instructions and agent skills
    - `hotfix/<name>` for release fixes
 3. **Commit messages** use Conventional Commits:
    `feat(hotels): …`, `fix(auth): …`, `test(flights): …`, `docs: …`, `chore: …`.

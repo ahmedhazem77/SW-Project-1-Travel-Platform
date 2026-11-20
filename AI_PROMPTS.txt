@@ -263,3 +263,21 @@ list returns each guest's name and fails closed (503) if a name is missing.
 GET /api/hotels/:id/rooms/available now pages its results (default 10, max
 50). Swagger schemas and the Member 3 tests were updated and rerun.
 ------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: OpenCode (Claude)
+Related Requirements: all Milestone 1 rows (audit tooling)
+
+Prompt:
+Using the superpowers writing-skills skill, create a skill called audit-M1
+that any member can use to audit their own or others' work against the
+requirements and project description. Interview me first.
+
+How the output was used:
+After an interview on scope and behaviour, the skill was written to
+.agents/skills/audit-M1/ with the workbook and project description extracted
+into its references folder, each row tagged with its owner. It was tested
+with subagents before and after writing it, and the gaps those runs showed
+(posting without approval, skipped bonus rows, unclear verdicts for unwired
+or fail-open stand-ins) were fixed in the skill.
+------------------------------------------------
