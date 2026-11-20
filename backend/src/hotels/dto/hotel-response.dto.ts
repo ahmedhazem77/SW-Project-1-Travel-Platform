@@ -1,4 +1,10 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiProperty,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
+import { ReviewDto } from '../../reviews/dto/review.dto';
 import { TierDto } from './hotel.dto';
 export class PhotoResponseDto {
   @ApiProperty() id: string;
@@ -23,6 +29,7 @@ export class RoomResponseDto {
   })
   stayTotal?: number;
 }
+@ApiExtraModels(ReviewDto)
 export class HotelResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() name: string;
@@ -44,7 +51,10 @@ export class HotelResponseDto {
   @ApiPropertyOptional({
     type: 'object',
     properties: {
-      items: { type: 'array', items: { type: 'object' } },
+      items: {
+        type: 'array',
+        items: { $ref: getSchemaPath(ReviewDto) },
+      },
       total: { type: 'number', example: 2 },
     },
     description:
