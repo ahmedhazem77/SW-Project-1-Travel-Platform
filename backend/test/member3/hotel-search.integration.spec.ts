@@ -47,10 +47,9 @@ describe('reusable hotel search', () => {
         { nightlyPrice: price },
       );
   });
-  it('filters feasibility before price and pagination and preserves currency and rating semantics', async () => {
+  it('filters feasibility before price and pagination in the platform currency and preserves rating semantics', async () => {
     const result = await search.search({
       ...query(),
-      currency: 'EGP',
       minPrice: 20,
       maxPrice: 20,
       sort: 'priceAsc',
@@ -63,24 +62,19 @@ describe('reusable hotel search', () => {
     f.summaries.set(seed.hotelId.toString(), { average: 4.5, count: 2 });
     expect((await search.search({ ...query(), minRating: 4 })).total).toBe(1);
     await expect(
-      search.search({ ...query(), sort: 'priceAsc' }),
+      search.search({ ...query(), minPrice: 30, maxPrice: 20 }),
     ).rejects.toMatchObject({ status: 400 });
     const another = await seedInventory(f, [6]);
-    await f.tx.hotels.updateOne(
-      { _id: another.hotelId },
-      { countryId, currency: 'JPY' },
-    );
-    expect(
-      (
-        await search.search({
-          ...query(),
-          guests: 1,
-          roomCount: 1,
-          currency: 'EGP',
-          sort: 'priceAsc',
-        })
-      ).total,
-    ).toBe(1);
+    await f.tx.hotels.updateOne({ _id: another.hotelId }, { countryId });
+    const byPrice = await search.search({
+      ...query(),
+      guests: 1,
+      roomCount: 1,
+      sort: 'priceAsc',
+    });
+    expect(byPrice.total).toBe(2);
+    const prices = byPrice.items.map((i) => i.matchingNightlyPrice);
+    expect(prices).toEqual(prices.toSorted((a, b) => a - b));
     const all = await search.search({
       ...query(),
       guests: 1,
@@ -99,7 +93,6 @@ describe('reusable hotel search', () => {
       page: 2,
     });
     expect(second.items[0].rating.average).toBeNull();
-    expect(second.items[0].currency).toBe('JPY');
   });
   it('requires whole-stay availability and reclaims overdue holds consistently', async () => {
     const bookings = f.module.get(HotelBookingsService);

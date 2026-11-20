@@ -17,6 +17,8 @@ import {
 import { integer, invalid, localDateAt, refundTier } from './hotel-rules';
 import type { HotelRecord } from './schemas/hotel.schema';
 import { RoomsService } from '../rooms/rooms.service';
+import { platformCurrency } from '../flights/flight-rules';
+import { DEFAULT_PAGE_LIMIT } from '../common/dto/pagination-query.dto';
 export function hotelView(h: HotelRecord) {
   return {
     id: h._id.toString(),
@@ -48,11 +50,6 @@ export class HotelsService {
     if (input.timeZone !== undefined)
       localDateAt(this.tx.clock.now(), input.timeZone);
     if (input.tiers) refundTier(input.tiers, 0);
-    if (input.currency) {
-      const c = await this.deps.currency(input.currency);
-      if (c.code !== input.currency || integer(c.minorUnitDigits) > 3)
-        invalid('Invalid currency metadata');
-    }
     const { photoIds, ...values } = input;
     if (photoIds === undefined) return values;
     const photos = photoIds.length
@@ -63,7 +60,7 @@ export class HotelsService {
       photos.some(
         (p, i) =>
           p.id !== photoIds[i] ||
-          !['image/jpeg', 'image/png', 'image/webp'].includes(p.mime) ||
+          !['image/jpeg', 'image/png'].includes(p.mime) ||
           !Number.isSafeInteger(p.bytes) ||
           p.bytes <= 0 ||
           p.bytes > 5 * 1024 * 1024,
@@ -79,8 +76,15 @@ export class HotelsService {
       new Types.ObjectId(input.cityId),
       new Types.ObjectId(input.countryId),
     );
+    const currency = platformCurrency(),
+      c = await this.deps.currency(currency);
+    if (c.code !== currency || integer(c.minorUnitDigits) > 3)
+      invalid('Invalid currency metadata');
     return hotelView(
-      await this.tx.hotels.create(await this.profile(actor, input)),
+      await this.tx.hotels.create({
+        ...(await this.profile(actor, input)),
+        currency,
+      }),
     );
   }
   async update(actor: Actor, id: Types.ObjectId, value: UpdateHotelDto) {
@@ -112,12 +116,6 @@ export class HotelsService {
         throw new ConflictException(
           'Destination changed during validation; retry',
         );
-      if (
-        input.currency &&
-        input.currency !== h.currency &&
-        (await this.tx.rooms.exists({ hotelId: id }).session(session))
-      )
-        throw new ConflictException('Currency cannot change while rooms exist');
       Object.assign(h, profile);
       if (input.tiers || input.checkInTime || input.checkOutTime)
         h.policyVersion++;
@@ -152,7 +150,7 @@ export class HotelsService {
       .orFail(new NotFoundException('Hotel not found'));
     if (!h.active) throw new NotFoundException('Hotel not found');
     const summary = (await this.deps.summaries([id])).get(id.toString())!;
-    const reviews = await this.deps.reviewList(id, 1, 20);
+    const reviews = await this.deps.reviewList(id, 1, DEFAULT_PAGE_LIMIT);
     const rooms =
       dates.start !== undefined && dates.end !== undefined
         ? await this.rooms.available(id, { start: dates.start, end: dates.end })

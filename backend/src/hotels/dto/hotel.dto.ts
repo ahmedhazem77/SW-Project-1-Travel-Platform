@@ -78,7 +78,6 @@ export class CreateHotelDto extends HotelPoliciesDto {
   @IsString({ each: true })
   amenities: string[];
   @ApiProperty({ example: 'Africa/Cairo' }) @IsString() timeZone: string;
-  @ApiProperty({ example: 'EGP' }) @Matches(/^[A-Z]{3}$/) currency: string;
 }
 export class UpdateHotelDto extends PartialType(CreateHotelDto) {}
 export function validateInput<T extends object>(

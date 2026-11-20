@@ -1,3 +1,4 @@
+import { platformCurrency } from '../../src/flights/flight-rules';
 import { Types } from 'mongoose';
 import { createMember3Fixture } from './member3-fixture';
 import { HotelsService } from '../../src/hotels/hotels.service';
@@ -41,11 +42,11 @@ describe('hotel and room inventory editing', () => {
       starClass: 4,
       amenities: [],
       timeZone: 'Africa/Cairo',
-      currency: 'EGP',
       checkInTime: '14:00',
       checkOutTime: '12:00',
       tiers: [],
     });
+    expect(hotel.currency).toBe(platformCurrency());
     hotelId = new Types.ObjectId(hotel.id);
     f.assignments.set(moderator.userId.toString(), hotel.id);
     const room = await rooms.create(moderator, hotelId, {
@@ -96,11 +97,12 @@ describe('hotel and room inventory editing', () => {
       }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      hotels.update(moderator, hotelId, {
-        photoIds: ['a.jpg', 'b.png', 'c.webp'],
-      }),
+      hotels.update(moderator, hotelId, { photoIds: ['c.webp'] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      hotels.update(moderator, hotelId, { photoIds: ['a.jpg', 'b.png'] }),
     ).resolves.toMatchObject({
-      photos: [{ id: 'a.jpg' }, { id: 'b.png' }, { id: 'c.webp' }],
+      photos: [{ id: 'a.jpg' }, { id: 'b.png' }],
     });
     f.mediaOwners.set('theirs.jpg', new Types.ObjectId().toString());
     await expect(
@@ -117,7 +119,6 @@ describe('hotel and room inventory editing', () => {
         starClass: 4,
         amenities: [],
         timeZone: 'Africa/Cairo',
-        currency: 'EGP',
         checkInTime: '14:00',
         checkOutTime: '12:00',
         tiers: [],

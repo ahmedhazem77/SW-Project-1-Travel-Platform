@@ -30,7 +30,6 @@ describe('hotel HTTP and Swagger contract', () => {
     starClass: 4,
     amenities: [],
     timeZone: 'Africa/Cairo',
-    currency: 'EGP',
     checkInTime: '14:00',
     checkOutTime: '12:00',
     tiers: [],

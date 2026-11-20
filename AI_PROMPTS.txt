@@ -230,3 +230,21 @@ all rulings and the pending real peer gates. User approved a 366-night
 request limit while retaining longer stored availability ranges.
 No credentials or card information were included in prompts.
 ------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: OpenCode (Claude)
+Related Requirements: PAY-04, GEN-05, GEN-08, HTL-01, HTL-11, HTL-12
+
+Prompt:
+Read the official requirements workbook and project description, and ensure
+my PR covers all required implementation details.
+
+How the output was used:
+The audit found three mismatches in the hotel module. Hotels now use the
+single platform currency (PLATFORM_CURRENCY, shared with flights) instead of a
+per-hotel currency, so hotel search no longer needs a currency parameter for
+price filters and sorting. Hotel lists default to 10 per page with the shared
+pagination limits, and hotel photos accept only JPG and PNG. Tests were
+updated and the Member 3 suite was rerun. Adapter wiring stays for the
+separate integ/ PRs described in docs/MERGING.md.
+------------------------------------------------

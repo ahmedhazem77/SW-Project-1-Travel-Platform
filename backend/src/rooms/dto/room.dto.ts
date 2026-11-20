@@ -27,7 +27,7 @@ export class CreateRoomDto {
   occupancy: number;
   @ApiProperty({
     minimum: 1,
-    description: 'Integer minor units in the hotel currency',
+    description: 'Integer minor units in the platform currency (PAY-04)',
     example: 10000,
   })
   @IsInt()

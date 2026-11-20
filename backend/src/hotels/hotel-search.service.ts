@@ -16,7 +16,6 @@ export interface HotelSearchInput {
   checkOut: string;
   guests: number;
   roomCount: number;
-  currency?: string;
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;
@@ -85,14 +84,6 @@ export class HotelSearchService {
       q.minPrice > q.maxPrice
     )
       invalid('Invalid price bounds');
-    if (
-      (q.sort.startsWith('price') ||
-        q.minPrice !== undefined ||
-        q.maxPrice !== undefined) &&
-      !q.currency
-    )
-      invalid('Currency is required for monetary filtering or sorting');
-    if (q.currency) await this.deps.currency(q.currency);
     if (q.cityId && q.countryId)
       await this.deps.destination(
         new Types.ObjectId(q.cityId),
@@ -103,7 +94,6 @@ export class HotelSearchService {
         active: true,
         ...(q.cityId ? { cityId: q.cityId } : {}),
         ...(q.countryId ? { countryId: q.countryId } : {}),
-        ...(q.currency ? { currency: q.currency } : {}),
       })
       .lean();
     const candidates = hotels.filter(

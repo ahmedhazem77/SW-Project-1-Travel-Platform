@@ -22,7 +22,7 @@ This covers Hotels, Rooms and Hotel Bookings only. Isolated local tests do not v
 | Hotel assignment | Member 1 + 3 | Own hotel succeeds; substituted hotel denied | Adapter tested with real assignment service on integration branch |
 | Provider deactivation | Members 1 + 3 + 4 | Hide search/new holds; retain confirmed stays and original pending deadlines; notify affected parties | Pending |
 | Reference data | Member 6 + 3 | Official ID mapping, city/country relationship, supported currencies/exponents | Adapter tested on integration branch |
-| Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG/WebP, five photos, shared 5 MB interpretation | Adapter over Member 6 `MediaLookupService` tested on integration branch; needs joint upload-to-attach check via `POST /api/media/images` |
+| Validated images | Member 6 + 3 | Trusted upload IDs, ownership, JPG/PNG only (GEN-08), five photos, shared 5 MB interpretation | Adapter over Member 6 `MediaLookupService` tested on integration branch; needs joint upload-to-attach check via `POST /api/media/images` |
 | Policy acceptance | Member 4 + 3 | Display saved snapshot and delegate timestamped acceptance | Pending |
 | Stripe test payments | Member 4 + 3 | Verified webhook success, failures/retries, original amount/currency/deadline, no card storage | Pending |
 | Late/duplicate charges | Member 4 + 3 | Isolated payment-vs-expiry race test passes; real compensation still needed: compensation without reviving expired inventory or accepting duplicate payment records | Pending |
@@ -38,14 +38,14 @@ Use actual returned IDs from the official reference records and API responses. E
 
 Bookings, searches, dated details, room availability and calendar requests accept at most 366 nights. Oversized requests return 400 before dates are expanded. Stored moderator availability ranges may span longer periods.
 
-- [ ] Authenticate as a real administrator. Create a hotel using `POST /api/hotels`, official city/country IDs, a supported currency, IANA zone, check-in/out times and cancellation tiers (HTL-01).
+- [ ] Authenticate as a real administrator. Create a hotel using `POST /api/hotels`, official city/country IDs, IANA zone (prices use the platform currency `PLATFORM_CURRENCY`, PAY-04), check-in/out times and cancellation tiers (HTL-01).
 - [ ] As the assigned hotel moderator, edit the profile and policies. A different hotel must be denied (HTL-01, ACC-11).
 - [ ] Create individual rooms through `POST /api/hotels/:id/rooms`. Duplicate numbers, nonpositive capacity/price and fractional prices fail (HTL-03).
 - [ ] Add bookable dates through `POST /api/hotels/:id/rooms/:roomId/availability`, e.g. `{ "kind": "bookable", "start": "2026-12-01", "end": "2027-01-01" }`. Record the returned range ID (HTL-04).
 - [ ] `GET` that room availability resource lists editable ranges. `PATCH` with `rangeId`, `kind`, `start`, `end` replaces one; `{ "rangeId": "<returned ID>", "remove": true }` removes it. This additional read route makes editing usable without database access.
 - [ ] Verify blocked ranges, adjacent bookable ranges and rejection of edits/deactivation/deletion affecting unexpired pending or confirmed reservations. Never-reserved rooms alone can be deleted (HTL-05/06).
 - [ ] Browse public details and `GET /api/hotels/search` using destination, dates, guests and room count. A hotel needs a feasible room selection for every night (HTL-02/11/12).
-- [ ] Verify inclusive price bounds, rating filters, pagination and stable sorting. Money filtering/sorting requires a currency. `matchingNightlyPrice` is the cheapest room participating in a feasible selection, not a reservation total.
+- [ ] Verify inclusive price bounds, rating filters, pagination and stable sorting. Default page size is 10 (GEN-05). All prices are in the platform currency (PAY-04). `matchingNightlyPrice` is the cheapest room participating in a feasible selection, not a reservation total.
 - [ ] `GET /api/hotels/:id/rooms/available` shows type, beds, occupancy, nightly price and stay total. Checkout is exclusive; searching does not hold inventory (HTL-15).
 - [ ] As a traveler, create an atomic 10-minute hold using `POST /api/hotel-bookings`, an `Idempotency-Key` header, and the body below. Repeating identical normalized input/key returns the same reservation (HTL-16/18).
 

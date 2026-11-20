@@ -6,11 +6,14 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  Matches,
   Max,
   Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  DEFAULT_PAGE_LIMIT,
+  MAX_PAGE_LIMIT,
+} from '../../common/dto/pagination-query.dto';
 export class PageDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @Type(() => Number)
@@ -18,12 +21,16 @@ export class PageDto {
   @Min(1)
   @Max(Number.MAX_SAFE_INTEGER)
   page = 1;
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({
+    default: DEFAULT_PAGE_LIMIT,
+    minimum: 1,
+    maximum: MAX_PAGE_LIMIT,
+  })
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(100)
-  limit = 20;
+  @Max(MAX_PAGE_LIMIT)
+  limit = DEFAULT_PAGE_LIMIT;
 }
 export class RoomDatesDto {
   @ApiProperty({ format: 'date' }) @IsString() checkIn: string;
@@ -63,13 +70,6 @@ export class HotelSearchDto extends PageDto {
   @Min(1)
   @Max(Number.MAX_SAFE_INTEGER)
   roomCount = 1;
-  @ApiPropertyOptional({
-    example: 'EGP',
-    description: 'Required for price filters or price sorting',
-  })
-  @IsOptional()
-  @Matches(/^[A-Z]{3}$/)
-  currency?: string;
   @ApiPropertyOptional({
     minimum: 0,
     description: 'Inclusive integer minor units',
