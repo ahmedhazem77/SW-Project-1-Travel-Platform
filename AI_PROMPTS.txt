@@ -129,6 +129,29 @@ in docs/member2-flights.md.
 ------------------------------------------------
 
 ------------------------------------------------
+Date: 2026-11-20
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-01, FLT-03, FLT-23, FLT-26, GEN-13, ACC-12, ACC-15
+
+Prompt:
+Prove through real HTTP requests that the flight login binding in AppModule and
+the airline moderator assignments work (integ/flights-auth), and check what
+Member 1 can bind today for the upcoming-flight check and airline existence.
+
+How the output was used:
+Wrote tests that use the real AppModule, real cookies, sessions, users and
+assignment records in a local MongoDB. They check travelers and their own
+bookings, airline moderators and their own airline, hotel moderators, and
+missing, expired, suspended, deactivated and must-change-password accounts. I
+broke the binding on purpose twice and the tests failed both times. No
+production code was changed. Admin provisioning still answers 501 (Member 1's
+stub), so users were seeded as records; the PR says so. The handoff tests show
+that hasUpcomingConfirmedBookings is ready and that AirlinesService.findById is
+the existence check that also accepts inactive airlines.
+------------------------------------------------
+
+------------------------------------------------
 Date: 2026-11-19
 Student: Mohannd (Member 2)
 Tool: Claude Sonnet 5.5
