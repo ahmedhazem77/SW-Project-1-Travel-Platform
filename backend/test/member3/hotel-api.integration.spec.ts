@@ -247,7 +247,7 @@ describe('hotel HTTP and Swagger contract', () => {
       .expect(200);
     expect(result.body.tiers[0].refundPercent).toBe(50.5);
   });
-  it('fails closed with actual default dependencies even with a cookie-shaped header', async () => {
+  it('fails closed on unbound identity and serves unrated hotel details through Member 6 reviews', async () => {
     const module = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(f.uri),
@@ -266,9 +266,10 @@ describe('hotel HTTP and Swagger contract', () => {
         .get('/api/hotel-bookings')
         .set('Cookie', 'session=forged')
         .expect(503);
-      await request(app.getHttpServer())
+      const detail = await request(app.getHttpServer())
         .get('/api/hotels/' + seed.hotelId)
-        .expect(503);
+        .expect(200);
+      expect(detail.body.rating).toEqual({ average: null, count: 0 });
     } finally {
       await app.close();
     }

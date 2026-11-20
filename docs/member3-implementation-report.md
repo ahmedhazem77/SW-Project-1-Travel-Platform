@@ -110,4 +110,9 @@ Built and verified on a throwaway branch that merges Member 3 with `feature/PAY-
 - Member 6's own suite (`npm run test:blog`) could not be run here: its fixture downloads a MongoDB binary that is not cached offline. Not verified by Member 3.
 - Joint tests with real Stripe, refund progress and receiver deduplication across restarts (Member 4), real cookie login end to end over HTTP (Member 1), real review writes using `reviewEligibility` (Member 6).
 
+## Reviews connection (integ/hotels-reviews, HTL-24)
+
+- `HOTEL_REVIEWS` → `ReviewReadService` through `ReviewsReadModule` (`useExisting`); the other ports stay stand-ins on this branch. The port matches the provider's exports (`summaries`, `list`).
+- Tests: `reviews-wiring.integration.spec.ts` (real provider, in-memory MongoDB) covers the readiness flag, unrated and rated summaries in one call, and newest-first lists that exclude hidden reviews. `hotel-api.integration.spec.ts` now expects `GET /api/hotels/:id` to return 200 with an unrated rating, while identity stays fail-closed (503).
+
 Final review (integration branch): no Critical findings. Addressed: all seven supported currency exponents are now tested. Accepted: `Intl` cannot throw for the regex-validated three-letter codes, so no extra guard; the adapter's fake execution context fails closed (500) if Member 1's guard starts reading other context members. Not covered by any test: a real signed-cookie HTTP request through `cookie-parser` (listed above as pending joint verification with Member 1).

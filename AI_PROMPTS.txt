@@ -297,3 +297,21 @@ with subagents before and after writing it, and the gaps those runs showed
 (posting without approval, skipped bonus rows, unclear verdicts for unwired
 or fail-open stand-ins) were fixed in the skill.
 ------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: Claude Code (Claude)
+Related Requirements: HTL-24
+Prompt:
+Connect the hotels module to Member 6's review read service on a new
+integ/hotels-reviews branch from develop. Reuse the earlier trial review
+binding and its tests, keep the change to that one connection, and check it
+against in-memory MongoDB.
+
+How the output was used:
+HOTEL_REVIEWS now resolves to ReviewReadService through ReviewsReadModule. A
+new integration spec covers the readiness flag, unrated and rated summaries,
+and newest-first lists without hidden reviews. The hotel detail test was
+updated: identity stays fail-closed, and the detail page now returns an
+unrated rating instead of 503. Member 6 still owns the review, eligibility
+and media work.
+------------------------------------------------
