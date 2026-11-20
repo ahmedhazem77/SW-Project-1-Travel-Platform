@@ -50,7 +50,7 @@ Public and read-only. Lists are paginated (`page`, `limit` up to 50), searchable
 
 The supported currencies are the distinct `currency` values of Countries.csv: **AED, EGP, EUR, GBP, JPY, SAR, USD** (France and Germany share EUR). Two ways to check one:
 
-- **In a service:** `CurrencyService.isSupportedCurrency(code)` (`backend/src/reference/currency.service.ts`, exported by `ReferenceModule`). It reads the seeded countries and ignores case and spaces. `supportedCurrencies()` returns the list.
+- **In a service:** `CurrencyService.isSupportedCurrency(code)` (`backend/src/reference/currency.service.ts`, exported by `ReferenceModule`). It reads the seeded countries and ignores case and spaces. `supportedCurrencies()` returns the list. `currency(code)` returns `{ code, minorUnitDigits }` (see the HOTEL_REFERENCE binding below).
 - **In a DTO:** `@IsIn(SUPPORTED_CURRENCIES)` from `backend/src/reference/currency.ts`, after a `@Transform` that trims and uppercases the value. A test fails if this constant ever differs from Countries.csv.
 
 ## City/country lookup (for other modules)
@@ -75,22 +75,43 @@ The supported currencies are the distinct `currency` values of Countries.csv: **
 
 When both the city and the country are missing, the reason is `city_not_found`.
 
-Member 3 binds it to `HOTEL_REFERENCE` in `hotel-dependencies.module.ts` (their file). `ReferencePort` also needs `currency(code)` returning `{ code, minorUnitDigits }`, which Reference does not provide yet:
+### HOTEL_REFERENCE binding (Member 3)
+
+Member 3's `ReferencePort` has two methods, both provided by `ReferenceModule`:
+
+- `validateDestination(cityId: Types.ObjectId, countryId: Types.ObjectId): Promise<void>` on `ReferenceLookupService` (above).
+- `currency(code: unknown): Promise<{ code: string; minorUnitDigits: number }>` on `CurrencyService`. Case and surrounding spaces are ignored. Minor-unit digits come from the fixed ISO 4217 table `CURRENCY_MINOR_UNITS` in `backend/src/reference/currency.ts`: AED 2, EGP 2, EUR 2, GBP 2, **JPY 0**, SAR 2, USD 2. The CSVs are unchanged.
+
+| `currency(code)` input | Result |
+|---|---|
+| `'EGP'`, `'egp'`, `' egp '` | `{ code: 'EGP', minorUnitDigits: 2 }` |
+| `'JPY'` | `{ code: 'JPY', minorUnitDigits: 0 }` |
+| Not 3 letters, or not a string | 400 `Currency must be a 3-letter ISO 4217 code` |
+| 3 letters, but no seeded country uses it or no table entry (e.g. `CHF`) | 400 `Currency CHF is not supported` |
+
+A test fails if a currency used by a seeded country has no entry in the table.
+
+Binding in `hotel-dependencies.module.ts` (Member 3's file):
 
 ```ts
-// hotel-dependencies.module.ts
+import { ReferenceModule } from '../reference/reference.module';
+import { ReferenceLookupService } from '../reference/reference-lookup.service';
+import { CurrencyService } from '../reference/currency.service';
+
 imports: [ReviewsReadModule, ReferenceModule],
 providers: [
   {
     provide: HOTEL_REFERENCE,
-    inject: [ReferenceLookupService],
-    useFactory: (lookup: ReferenceLookupService): ReferencePort => ({
+    inject: [ReferenceLookupService, CurrencyService],
+    useFactory: (lookup: ReferenceLookupService, currencies: CurrencyService): ReferencePort => ({
       validateDestination: (cityId, countryId) => lookup.validateDestination(cityId, countryId),
-      currency: ..., // still needed: ReferencePort.currency(code) -> { code, minorUnitDigits }
+      currency: (code) => currencies.currency(code),
     }),
   },
 ],
 ```
+
+Remove `HOTEL_REFERENCE` from the `ports` list that is bound to `null`.
 
 ## Image uploads
 
