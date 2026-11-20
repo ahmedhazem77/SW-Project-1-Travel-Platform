@@ -53,6 +53,45 @@ The supported currencies are the distinct `currency` values of Countries.csv: **
 - **In a service:** `CurrencyService.isSupportedCurrency(code)` (`backend/src/reference/currency.service.ts`, exported by `ReferenceModule`). It reads the seeded countries and ignores case and spaces. `supportedCurrencies()` returns the list.
 - **In a DTO:** `@IsIn(SUPPORTED_CURRENCIES)` from `backend/src/reference/currency.ts`, after a `@Transform` that trims and uppercases the value. A test fails if this constant ever differs from Countries.csv.
 
+## City/country lookup (for other modules)
+
+`ReferenceLookupService` (`backend/src/reference/reference-lookup.service.ts`), exported by `ReferenceModule`. Read-only: it reads the `cities` and `countries` collections with at most one query each and never writes. Other modules use it instead of querying those collections.
+
+**Input.** `cityId` and `countryId` are each a `ReferenceId`, either a 24-hex string or a mongoose `Types.ObjectId`. `validateDestination` takes ObjectIds only, to match Member 3's port.
+
+| Method | Returns |
+|---|---|
+| `lookupCityInCountry(cityId, countryId): Promise<CityCountryResult>` | Never throws on bad input. `{ ok: true, city: { id, code, name }, country: { id, code, name, currency } }` or `{ ok: false, reason }` |
+| `assertCityInCountry(cityId, countryId): Promise<{ city, country }>` | The match, or `400 BadRequestException` with the message below |
+| `validateDestination(cityId: Types.ObjectId, countryId: Types.ObjectId): Promise<void>` | Member 3's `ReferencePort.validateDestination`. Resolves on a match, otherwise the same 400 |
+
+| Case | `reason` | 400 message |
+|---|---|---|
+| City is in the country (e.g. Cairo + Egypt) | `ok: true` | — |
+| Either id is not a 24-hex string or ObjectId | `invalid_id` | `cityId and countryId must be valid ObjectIds` |
+| No city with that id | `city_not_found` | `City not found` |
+| No country with that id | `country_not_found` | `Country not found` |
+| Both exist, but the city belongs to another country (e.g. Paris + Egypt) | `city_not_in_country` | `City does not belong to the selected country` |
+
+When both the city and the country are missing, the reason is `city_not_found`.
+
+Member 3 binds it to `HOTEL_REFERENCE` in `hotel-dependencies.module.ts` (their file). `ReferencePort` also needs `currency(code)` returning `{ code, minorUnitDigits }`, which Reference does not provide yet:
+
+```ts
+// hotel-dependencies.module.ts
+imports: [ReviewsReadModule, ReferenceModule],
+providers: [
+  {
+    provide: HOTEL_REFERENCE,
+    inject: [ReferenceLookupService],
+    useFactory: (lookup: ReferenceLookupService): ReferencePort => ({
+      validateDestination: (cityId, countryId) => lookup.validateDestination(cityId, countryId),
+      currency: ..., // still needed: ReferencePort.currency(code) -> { code, minorUnitDigits }
+    }),
+  },
+],
+```
+
 ## Image uploads
 
 - Stored under `UPLOADS_DIR` with random file names and served at `GET /api/media/{filename}`. The URL in each post's `images[].url` opens in a browser.
