@@ -10,6 +10,8 @@ import {
 } from '../../src/hotels/hotel-dependencies';
 import type { Actor } from '../../src/hotels/hotel-dependencies';
 import { MediaAsset } from '../../src/media/schemas/media-asset.schema';
+import { MediaService } from '../../src/media/media.service';
+import type { StorageService } from '../../src/media/storage/storage.service';
 
 describe('hotel photos through the real media lookup', () => {
   let f: Awaited<ReturnType<typeof createMember3Fixture>>;
@@ -151,5 +153,67 @@ describe('hotel photos through the real media lookup', () => {
       hotels.update(moderator, hotelId, { photoIds: six.slice(0, 5) }),
     ).resolves.toMatchObject({ photos: expect.any(Array) });
     expect(await photosOf()).toEqual(six.slice(0, 5));
+  });
+  it('attaches what the real upload service stored, by uploader and type', async () => {
+    const stored: string[] = [];
+    const storage = {
+      save: async (_buffer: Buffer, extension: string) => {
+        const name = `${new Types.ObjectId().toHexString()}-0000-0000-0000.${extension}`;
+        stored.push(name);
+        return name;
+      },
+      delete: async () => {},
+      open: async () => null,
+    } as unknown as StorageService;
+    const media = new MediaService(storage, assets);
+    const file = (name: string, mimetype: string, head: number[]) => {
+      const buffer = Buffer.concat([Buffer.from(head), Buffer.alloc(64)]);
+      return {
+        originalname: name,
+        mimetype,
+        size: buffer.length,
+        buffer,
+      } as Express.Multer.File;
+    };
+    const jpeg = file('a.jpg', 'image/jpeg', [0xff, 0xd8, 0xff]),
+      png = file(
+        'b.png',
+        'image/png',
+        [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      ),
+      webp = file('c.webp', 'image/webp', [
+        ...Buffer.from('RIFF'),
+        0,
+        0,
+        0,
+        0,
+        ...Buffer.from('WEBP'),
+      ]);
+    const [uJpeg, uPng, uWebp] = await media.saveImages(
+      [jpeg, png, webp],
+      moderator.userId,
+    );
+    await expect(
+      hotels.update(moderator, hotelId, { photoIds: [uPng.id, uJpeg.id] }),
+    ).resolves.toMatchObject({
+      photos: [
+        { id: uPng.id, url: uPng.url },
+        { id: uJpeg.id, url: uJpeg.url },
+      ],
+    });
+    await expect(
+      hotels.update(moderator, hotelId, { photoIds: [uWebp.id] }),
+    ).rejects.toMatchObject({ status: 400 });
+    const [other] = await media.saveImages([jpeg], new Types.ObjectId());
+    await expect(
+      hotels.update(moderator, hotelId, { photoIds: [other.id] }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      hotels.create(admin, profile([other.id, uWebp.id])),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      hotels.create(admin, profile([other.id])),
+    ).resolves.toMatchObject({ photos: [{ id: other.id }] });
+    expect(stored).toHaveLength(4);
   });
 });

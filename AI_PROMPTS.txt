@@ -284,7 +284,7 @@ or fail-open stand-ins) were fixed in the skill.
 Date: 2026-11-20
 Student: Yassin Diab (Member 3)
 Tool: Claude Code
-Related Requirements: HTL-24, GEN-08
+Related Requirements: HTL-01, GEN-08
 
 Prompt:
 Own integ/hotels-media. Create the worktree from develop at 3fe9917, reuse the
