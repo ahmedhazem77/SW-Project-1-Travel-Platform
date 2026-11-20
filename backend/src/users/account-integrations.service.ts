@@ -1,29 +1,43 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { CurrencyService } from '../reference/currency.service';
+import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  FLIGHT_BOOKING_CHECK,
+  HOTEL_BOOKING_CHECK,
+} from '../integrations/integration.ports';
+import type { UpcomingBookingsPort } from '../integrations/integration.ports';
 
-/**
- * Calls into other members' modules. Booking checks fail closed until the
- * owners expose them (Member 2 flights, Member 3 hotels).
- */
+type CurrencyProvider = {
+  getSupportedCurrencies(): Promise<string[]>;
+};
+
 @Injectable()
 export class AccountIntegrationsService {
-  constructor(private readonly currencies: CurrencyService) {}
+  constructor(
+    @Inject(FLIGHT_BOOKING_CHECK) private readonly flights: UpcomingBookingsPort | null,
+    @Inject(HOTEL_BOOKING_CHECK) private readonly hotels: UpcomingBookingsPort | null,
+    @Inject('REFERENCE_CURRENCIES') private readonly currencies?: CurrencyProvider | null,
+  ) {}
 
-  // TODO(Member 2): FlightBookingsService.hasUpcomingConfirmedBookings(userId)
-  async hasUpcomingConfirmedFlightBookings(_userId: string): Promise<boolean> {
-    throw new ServiceUnavailableException(
-      'TODO(Member 2): flight upcoming-booking check is not available yet',
-    );
+  hasUpcomingConfirmedFlightBookings(userId: string): Promise<boolean> {
+    return this.check(this.flights, 'flight', userId);
   }
 
-  // TODO(Member 3): HotelBookingsService.hasUpcomingConfirmedBookings(userId)
-  async hasUpcomingConfirmedHotelBookings(_userId: string): Promise<boolean> {
-    throw new ServiceUnavailableException(
-      'TODO(Member 3): hotel upcoming-booking check is not available yet',
-    );
+  hasUpcomingConfirmedHotelBookings(userId: string): Promise<boolean> {
+    return this.check(this.hotels, 'hotel', userId);
   }
 
-  async getSupportedCurrencies(): Promise<string[]> {
-    return this.currencies.supportedCurrencies();
+  // Currencies listed in Countries.csv (Member 6's reference data)
+  getSupportedCurrencies(): Promise<string[]> {
+    if (!this.currencies) {
+      throw new ServiceUnavailableException('Currency list unavailable');
+    }
+    return this.currencies.getSupportedCurrencies();
+  }
+
+  // An unavailable provider is an error, never "no bookings"
+  private check(port: UpcomingBookingsPort | null, name: string, userId: string) {
+    if (!port) {
+      throw new ServiceUnavailableException(`Booking check unavailable: ${name}`);
+    }
+    return port.hasUpcomingConfirmedBookings(userId);
   }
 }

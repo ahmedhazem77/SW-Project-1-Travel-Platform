@@ -8,6 +8,13 @@ import { ContentType } from './enums/content-type.enum';
 import { ReportAction } from './enums/report-action.enum';
 import { QueryBookingsDto } from './dto/query-bookings.dto';
 import { QueryReportsDto } from './dto/query-reports.dto';
+import { Inject, Logger } from '@nestjs/common';
+import {
+  ADMIN_NOTIFICATIONS,
+  AIRLINE_ADMIN,
+  HOTEL_ADMIN,
+} from '../integrations/integration.ports';
+import type { NotificationPort, ProviderAdminPort } from '../integrations/integration.ports';
 
 export type ProviderStatus = 'active' | 'inactive';
 

@@ -30,7 +30,6 @@ import { TicketsModule } from './tickets/tickets.module';
 import { ReferenceModule } from './reference/reference.module';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Types } from 'mongoose';
-
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import type { AuthUser } from './auth/auth.types';
 
@@ -128,7 +127,7 @@ providers: [
 
         const user = request.user;
 
-        if (!user || !/^[a-f\d]{24}$/i.test(user.userId)) {
+        if (!user || !/^[a-f\d]{24}$/i.test(user.userId.toString())) {
           throw new UnauthorizedException('Invalid authenticated user');
         }
 
