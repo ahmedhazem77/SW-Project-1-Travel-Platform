@@ -137,6 +137,11 @@ describe('Flight authentication and airline assignment through the production Ap
     await mongo?.stop();
   });
 
+  // Every test that checks "unchanged" starts from the same airline A baseline.
+  beforeEach(async () => {
+    await airlineModel.updateOne({ _id: airlineA }, { $set: { 'baggagePolicy.extraBagPriceMinor': 4000 } });
+  });
+
   // ------------------------------------------------------------ travelers
 
   it('an authenticated traveler books a flight; the booking belongs to the cookie\'s user', async () => {
@@ -244,10 +249,15 @@ describe('Flight authentication and airline assignment through the production Ap
   it('missing, expired, revoked and logged-out sessions are 401', async () => {
     await request(server).put(`/api/airlines/${airlineA}/baggage-policy`).send(baggage(9)).expect(401);
 
-    // expired access token
+    // expired access token: a real session id and user, re-signed with an expiry in the past, so
+    // only the token's own expiry can produce the 401
     const jwt = app.get(JwtService);
-    const old = await jwt.signAsync({ sub: travelerId, sid: new Types.ObjectId().toHexString() }, { expiresIn: '-10s' });
-    await request(server).get('/api/flight-bookings').set('Cookie', `access_token=${old}`).expect(401);
+    const live = await request(server).post('/api/auth/login').send({ email: email('sara'), password: PASSWORD }).expect(200);
+    const liveToken = (live.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('access_token='))!.split(';')[0].slice('access_token='.length);
+    await request(server).get('/api/flight-bookings').set('Cookie', `access_token=${liveToken}`).expect(200);
+    const claims = jwt.decode(liveToken) as { sub: string; sid: string };
+    const expired = await jwt.signAsync({ sub: claims.sub, sid: claims.sid }, { expiresIn: '-10s' });
+    await request(server).get('/api/flight-bookings').set('Cookie', `access_token=${expired}`).expect(401);
 
     // expired session record behind a valid token
     const { id, agent } = await signedIn('expiring', Role.TRAVELER);
@@ -261,10 +271,9 @@ describe('Flight authentication and airline assignment through the production Ap
     await second.agent.get('/api/flight-bookings').expect(401);
 
     // logout, then the old cookie
-    const id3 = await seedUser('loggedout', Role.TRAVELER);
+    await seedUser('loggedout', Role.TRAVELER);
     const res = await request(server).post('/api/auth/login').send({ email: email('loggedout'), password: PASSWORD }).expect(200);
     const access = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('access_token='))!.split(';')[0];
-    expect(id3).toBeDefined();
     await request(server).get('/api/flight-bookings').set('Cookie', access).expect(200);
     await request(server).post('/api/auth/logout').set('Cookie', res.headers['set-cookie']).expect(200);
     await request(server).get('/api/flight-bookings').set('Cookie', access).expect(401);
