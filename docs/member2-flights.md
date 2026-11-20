@@ -34,6 +34,16 @@ The worker hands the saved actions to both receivers. Action ids are stable
 
 Per `docs/MERGING.md` this is done in `integ/flights-*` PRs after all six branches are on `develop`.
 
+**Status of `integ/flights-payments`.** `flight-dependencies.module.ts` now imports
+`PaymentReceiversModule` and binds both tokens with `useExisting`, as above. Notifications reach
+`BookingNotificationsReceiver`; `expiry-intent-cancellation` reaches `BookingPaymentsReceiver`.
+`refund-request` is **held on purpose** (`REFUND_PAYMENT_CHECKED_BY_PROVIDER = false` in
+`flight-dependencies.ts`): the action stays `pending` and is retried, while the booking stays cancelled.
+Reason: `RefundsService.requestRefund` refunds any successful payment id it is given and does not check
+that the payment's booking, user and currency match the action. Member 4 needs to add that check; then
+set the constant to `true`. A delivery failure never fails the original request: the status change and the
+action are saved in one transaction and the worker delivers later.
+
 **`integ/flights-payments` (reviewer: Member 4).** Member 4 suggested binding these two directly
 in `src/flights/flight-dependencies.module.ts`:
 

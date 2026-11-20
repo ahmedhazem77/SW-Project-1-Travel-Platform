@@ -579,7 +579,8 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return { holdsReleased, pendingBookingsExpired, confirmedBookingsCancelled };
   }
 
-  // FLT-05: keep the booking copies in step and tell confirmed passengers.
+  // FLT-05: keep the booking copies in step and tell confirmed passengers. The id names the
+  // flight and its revision, so each leg of a round trip and each change is its own notification.
   async onScheduleChanged(flight: FlightDocument, _previous: PreviousSchedule): Promise<void> {
     await this.bookingModel.updateMany(
       {
@@ -593,7 +594,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       .find({ 'legs.flightId': flight._id, status: FlightBookingStatus.CONFIRMED } as QueryFilter<FlightBooking>, { _id: 1 })
       .lean();
     for (const { _id } of confirmed) {
-      const action = this.action(_id, 'schedule-change-notification', `:${flight.scheduleRevision}`);
+      const action = this.action(_id, 'schedule-change-notification', `:${flight._id}:${flight.scheduleRevision}`);
       await this.bookingModel.updateOne(
         { _id, 'actions.id': { $ne: action.id } },
         { $push: { actions: action } },
