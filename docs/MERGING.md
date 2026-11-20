@@ -328,7 +328,8 @@ Once every branch is on `develop`, replace them **one connection per PR**.
 | Hotels → auth | `HOTEL_IDENTITY` to the real auth adapter (`JwtAuthGuard`, roles, moderator assignment) | 3 | 1 |
 | Hotels → reference | `HOTEL_REFERENCE` to Member 6's country, city and currency services | 3 | 6 |
 | Hotels → reviews | `HOTEL_REVIEWS` to Member 6's `ReviewReadService` | 3 | 6 |
-| Hotels → payments and notifications | `HOTEL_PAYMENTS` and `HOTEL_NOTIFICATIONS` to Member 4's receivers | 3 | 4 |
+| Hotels → notifications | `integ/hotels-notifications` binds only `HOTEL_NOTIFICATIONS` to `BookingNotificationsReceiver`. Confirmation and cancellation notices can ship without the refund change. | 3 | 4 |
+| Hotels → payments | `integ/hotels-payments` binds `HOTEL_PAYMENTS` to `BookingPaymentsReceiver` after [#14](https://github.com/ahmedhazem77/SW-Project-1-Travel-Platform/issues/14) is fixed on `develop`. Until then, leave the payment port unbound. | 3 | 4 |
 | Hotels → media | `HOTEL_MEDIA` to Member 6's media lookup, once it exists | 3 | 6 |
 | Flights → auth, payments, notifications | Replace Member 2's `flight-dependencies` stand-ins | 2 | 1, 4 |
 | Blog/reviews/media → auth | Replace `common/auth-placeholders` with real auth | 6 | 1 |
@@ -509,7 +510,8 @@ tick items there, not here. This is the template the issue was created from.
 - [ ] integ/hotels-auth
 - [ ] integ/hotels-reference
 - [ ] integ/hotels-reviews
-- [ ] integ/hotels-payments (payments + notifications)
+- [ ] integ/hotels-notifications
+- [ ] integ/hotels-payments
 - [ ] integ/hotels-media
 - [ ] integ/flights-auth / integ/flights-payments
 - [ ] integ/blog-auth
