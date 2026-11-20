@@ -34,8 +34,11 @@ The worker hands the saved actions to both receivers. Action ids are stable
 
 Per `docs/MERGING.md` this is done in `integ/flights-*` PRs after all six branches are on `develop`.
 
-**Status of `integ/flights-payments`.** `flight-dependencies.module.ts` now imports
-`PaymentReceiversModule` and binds both tokens with `useExisting`, as above. Notifications reach
+**Status of `integ/flights-payments`.** `AppModule` imports `PaymentReceiversModule` and binds both tokens with
+`useExisting` (next to `FLIGHT_IDENTITY`), instead of the form above in `flight-dependencies.module.ts`: that module is
+loaded by every host that includes flights (tickets, itineraries, the blog test apps), and importing the receivers there
+makes all of them need `STRIPE_SECRET_KEY` (7 blog e2e suites failed to start). The lookup is lazy, so the binding
+works from `AppModule`. Notifications reach
 `BookingNotificationsReceiver`; `expiry-intent-cancellation` reaches `BookingPaymentsReceiver`.
 `refund-request` is **held on purpose** (`REFUND_PAYMENT_CHECKED_BY_PROVIDER = false` in
 `flight-dependencies.ts`): the action stays `pending` and is retried, while the booking stays cancelled.

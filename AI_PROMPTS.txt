@@ -160,7 +160,8 @@ local MongoDB without touching Stripe.
 
 How the output was used:
 Bound FLIGHT_PAYMENTS and FLIGHT_NOTIFICATIONS to Member 4's existing receivers
-with useExisting. Traced an action from the booking change, through the saved
+with useExisting in AppModule (a first try in the flight module made every test
+app that includes flights need the Stripe key, which a review caught). Traced an action from the booking change, through the saved
 action and the worker, to the receiver. Found that Member 4's refund code does
 not check that the payment belongs to the booking, user and currency of the
 action, so refund requests stay held (pending, retried) until Member 4 adds

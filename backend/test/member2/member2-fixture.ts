@@ -1,12 +1,10 @@
 import { ForbiddenException, Module, UnauthorizedException } from '@nestjs/common';
 import type { ExecutionContext, Provider } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
 import { createRequire } from 'node:module';
 import { Types } from 'mongoose';
-import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
 import { FlightBookingsModule } from '../../src/flight-bookings/flight-bookings.module';
 import {
   FLIGHT_IDENTITY,
@@ -74,22 +72,13 @@ export async function createFlightModule(
   if (adapters.identity) providers.push({ provide: FLIGHT_IDENTITY, useValue: adapters.identity });
   if (adapters.payments) providers.push({ provide: FLIGHT_PAYMENTS, useValue: adapters.payments });
   if (adapters.notifications) providers.push({ provide: FLIGHT_NOTIFICATIONS, useValue: adapters.notifications });
-  // The flight module loads Member 4's receivers, and StripeService reads its key with
-  // getOrThrow. A dummy key is enough: these tests never reach Stripe.
-  process.env.STRIPE_SECRET_KEY ??= 'sk_test_dummy_not_real';
   return Test.createTestingModule({
     imports: [
-      ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
       MongooseModule.forRoot(uri),
       FlightBookingsModule,
       ...(providers.length
         ? [{ module: TestAdaptersModule, global: true, providers: providers as Provider[], exports: providers.map((p) => p.provide) }]
         : []),
     ],
-  })
-    // Member 4's notification and refund controllers (loaded with the receivers) use Member 1's
-    // guard. These tests never call them, so a guard that refuses everything is enough.
-    .overrideGuard(JwtAuthGuard)
-    .useValue({ canActivate: () => false })
-    .compile();
+  }).compile();
 }

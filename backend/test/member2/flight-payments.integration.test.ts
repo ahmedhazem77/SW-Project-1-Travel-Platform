@@ -1,32 +1,28 @@
 /**
  * integ/flights-payments: flight booking actions reach Member 4's real receivers.
  *
- * Real: the flight module, FlightDependenciesModule's own bindings, Member 4's
- * PaymentReceiversModule (BookingPaymentsReceiver, BookingNotificationsReceiver,
- * RefundsService, NotificationsService) on an isolated in-memory MongoDB.
- * Stubbed: Stripe I/O only (StripeService), and the identity port, which these
- * tests use only to set up airlines and flights (it is not under test here).
- * No real key is used and nothing is charged or refunded.
+ * Real: the production AppModule with its FLIGHT_PAYMENTS / FLIGHT_NOTIFICATIONS /
+ * FLIGHT_IDENTITY bindings, Member 4's receivers (BookingPaymentsReceiver,
+ * BookingNotificationsReceiver, RefundsService, NotificationsService), and real moderator
+ * assignment records, on an isolated in-memory MongoDB.
+ * Stubbed: Stripe I/O only (StripeService). No real key is used and nothing is charged
+ * or refunded. Actions are delivered by calling FlightActionsService.deliverPending(), the
+ * same method the worker calls (the worker itself is off when NODE_ENV=test).
  */
-import { ConfigModule } from '@nestjs/config';
-import { getModelToken, MongooseModule } from '@nestjs/mongoose';
-import { Global, Module } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import type { Model } from 'mongoose';
-import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
+import { ModeratorAssignmentsService } from '../../src/admin/moderator-assignments.service';
+import { AppModule } from '../../src/app.module';
+import { ProviderType } from '../../src/enums/provider-type.enum';
 import { AirlinesService } from '../../src/airlines/airlines.service';
 import { FlightActionsService } from '../../src/flight-bookings/flight-actions.service';
-import { FlightBookingsModule } from '../../src/flight-bookings/flight-bookings.module';
 import { FlightBookingsService } from '../../src/flight-bookings/flight-bookings.service';
 import { FlightHoldsService } from '../../src/flight-bookings/flight-holds.service';
 import { FlightBooking } from '../../src/flight-bookings/schemas/flight-booking.schema';
-import {
-  FLIGHT_IDENTITY,
-  FLIGHT_NOTIFICATIONS,
-  FLIGHT_PAYMENTS,
-} from '../../src/flights/flight-dependencies';
+import { FLIGHT_NOTIFICATIONS, FLIGHT_PAYMENTS } from '../../src/flights/flight-dependencies';
 import type { FlightActor } from '../../src/flights/flight-dependencies';
 import { FlightsService } from '../../src/flights/flights.service';
 import { Airport } from '../../src/flights/schemas/airport.schema';
@@ -39,24 +35,16 @@ import { BookingPaymentsReceiver } from '../../src/payments/receivers/booking-pa
 import { Payment, PaymentStatus } from '../../src/payments/schemas/payment.schema';
 import { StripeService } from '../../src/payments/stripe/stripe.service';
 import { Refund, RefundStatus } from '../../src/refunds/schemas/refund.schema';
-import { startMongo, TestIdentity } from './member2-fixture';
+import { startMongo } from './member2-fixture';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-
-// Test only: the identity port is needed to create airlines and flights.
-const identity = new TestIdentity();
-@Global()
-@Module({
-  providers: [{ provide: FLIGHT_IDENTITY, useValue: identity }],
-  exports: [FLIGHT_IDENTITY],
-})
-class SetupIdentityModule {}
 
 describe('Flight actions reach Member 4 receivers (real bindings, in-memory MongoDB)', () => {
   let mongo: Awaited<ReturnType<typeof startMongo>>;
   let moduleRef: TestingModule;
 
+  let assignments: ModeratorAssignmentsService;
   let airlines: AirlinesService;
   let flights: FlightsService;
   let holds: FlightHoldsService;
@@ -96,24 +84,20 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
   let keySeq = 0;
 
   beforeAll(async () => {
-    process.env.STRIPE_SECRET_KEY = 'sk_test_dummy_not_real'; // StripeService reads it with getOrThrow
     mongo = await startMongo();
-    moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
-        MongooseModule.forRoot(mongo.getUri('flight_payments')),
-        SetupIdentityModule,
-        FlightBookingsModule,
-      ],
-    })
-      .overrideGuard(JwtAuthGuard) // Member 4's controllers need Member 1's guard; never called here
-      .useValue({ canActivate: () => false })
+    Object.assign(process.env, {
+      MONGODB_URI: mongo.getUri('flight_payments'),
+      JWT_ACCESS_SECRET: 'integration-test-secret',
+      STRIPE_SECRET_KEY: 'sk_test_dummy_not_real', // StripeService reads it with getOrThrow; Stripe is stubbed below
+    });
+    moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(StripeService)
       .useValue(stripeStub)
       .compile();
     await moduleRef.init();
 
     const any = { strict: false } as const;
+    assignments = moduleRef.get(ModeratorAssignmentsService, any);
     airlines = moduleRef.get(AirlinesService, any);
     flights = moduleRef.get(FlightsService, any);
     holds = moduleRef.get(FlightHoldsService, any);
@@ -150,7 +134,7 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     const airline = await airlines.create({ name: `Pay Air ${airlineSeq}`, code: `P${airlineSeq}` });
     airlineId = String(airline._id);
     moderator = { userId: new Types.ObjectId(), role: 'airline_moderator' };
-    identity.assignments.set(String(moderator.userId), airlineId);
+    await assignments.create(String(moderator.userId), ProviderType.AIRLINE, airlineId); // real assignment record
     await airlines.putCancellationPolicy(
       airlineId,
       { tiers: [{ daysBeforeDeparture: 14, refundPercent: 90 }, { daysBeforeDeparture: 3, refundPercent: 50 }] },
@@ -454,9 +438,12 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect(stripeCalls.refunds).toEqual([{ paymentIntentId: payment.stripePaymentIntentId, amountMinor: 22500 }]);
   });
 
-  // BLOCKER for Member 4 (see PR). `it.failing` passes while the receiver is unsafe and
-  // starts failing when Member 4 adds the check: then flip REFUND_PAYMENT_CHECKED_BY_PROVIDER.
-  it.failing('Member 4 receiver must reject a refund whose payment belongs to another booking, user or currency', async () => {
+  // BLOCKER for Member 4 (reported on the PR). This documents what the receiver does TODAY:
+  // it refunds a successful payment that belongs to another booking, another user and another
+  // currency, using only the payment id. That is why FlightDependencies holds refund requests.
+  // When Member 4 adds the check this test fails: then delete it, add a rejection test, and set
+  // REFUND_PAYMENT_CHECKED_BY_PROVIDER to true.
+  it('KNOWN BLOCKER: Member 4 receiver refunds a payment of another booking, user and currency', async () => {
     const flight = await newFlight();
     const { user, booking } = await paidBooking([String(flight._id)]);
     const other = traveler();
@@ -470,16 +457,19 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
       status: PaymentStatus.SUCCEEDED,
     });
     const receiver = moduleRef.get(BookingPaymentsReceiver, { strict: false });
-    await expect(
-      receiver.deliver({
-        id: `flight:${booking._id}:refund-request`,
-        bookingId: String(booking._id),
-        userId: String(user.userId),
-        kind: 'refund-request',
-        paymentId: String(foreign._id),
-        amountMinor: 22500,
-        currency: booking.currency,
-      }),
-    ).rejects.toBeDefined();
+    await receiver.deliver({
+      id: `flight:${booking._id}:refund-request`,
+      bookingId: String(booking._id),
+      userId: String(user.userId),
+      kind: 'refund-request',
+      paymentId: String(foreign._id),
+      amountMinor: 22500,
+      currency: booking.currency,
+    });
+    const refund = await refundModel.findOne({ paymentId: foreign._id });
+    expect(refund).not.toBeNull(); // accepted, although nothing matches the booking
+    expect(String(refund!.userId)).toBe(String(other.userId));
+    expect(refund!.currency).toBe('EUR');
+    expect(stripeCalls.refunds).toEqual([{ paymentIntentId: foreign.stripePaymentIntentId, amountMinor: 22500 }]);
   });
 });
