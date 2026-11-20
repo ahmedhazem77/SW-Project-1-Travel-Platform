@@ -1,5 +1,6 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { jest } from '@jest/globals';
 import { Role } from '../../enums/role.enum';
 import { RolesGuard } from './roles.guard';
 
@@ -13,7 +14,14 @@ describe('RolesGuard (role-based access)', () => {
 
   const guardRequiring = (roles: Role[] | undefined) =>
     new RolesGuard({
-      getAllAndOverride: jest.fn().mockReturnValue(roles),
+      getAllAndOverride: jest
+        .fn<
+          (
+            metadataKey: string,
+            targets: Function[],
+          ) => Role[] | undefined
+        >()
+        .mockReturnValue(roles),
     } as unknown as Reflector);
 
   it('allows a user whose role is listed', () => {
