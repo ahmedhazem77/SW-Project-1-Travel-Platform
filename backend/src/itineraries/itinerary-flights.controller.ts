@@ -47,7 +47,7 @@ export class ItineraryFlightsController {
     requirement: 'ITN-26',
     summary: 'Search flights from an itinerary',
     description:
-      'Checks itinerary ownership, derives itinerary dates, and reuses the Flights module search service. Supply a destination airport until a city-to-airport reference is available.',
+      'Checks itinerary ownership, derives dates and a destination airport from the first itinerary-day city, validates an optional destination override against that city, and reuses the Flights module search service.',
     response: FlightSearchResponseDto,
     params: ['id'],
     serviceUnavailable: true,
@@ -87,10 +87,13 @@ export class ItineraryFlightsController {
       await this.itinerariesService.getFlightSearchContext(
         itineraryId,
         userId,
+        query.destination,
       );
-    if (!query.destination) {
+    const destination =
+      query.destination ?? itineraryContext.destinationAirport;
+    if (!destination) {
       throw new BadRequestException(
-        `destination airport is required because the itinerary city (${itineraryContext.destinationCityId}) cannot be mapped to airport city data`,
+        `No destination airport is available for itinerary city (${itineraryContext.destinationCityId})`,
       );
     }
 
@@ -99,7 +102,7 @@ export class ItineraryFlightsController {
       new FlightSearchQueryDto(),
       query,
       {
-        destination: query.destination,
+        destination,
         departureDate:
           query.departureDate ??
           itineraryContext.departureDate,

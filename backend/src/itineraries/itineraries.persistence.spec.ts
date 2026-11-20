@@ -16,6 +16,9 @@ import { ItinerariesService } from './itineraries.service';
 import { ExchangeRatesService } from './exchange-rates.service';
 import { MediaService } from '../media/media.service';
 import { UsersService } from '../users/users.service';
+import { Country, CountrySchema } from '../reference/schemas/country.schema';
+import { City, CitySchema } from '../reference/schemas/city.schema';
+import { AirportsService } from '../flights/airports.service';
 
 import {
   Itinerary,
@@ -33,6 +36,8 @@ describe('Itineraries MongoDB persistence', () => {
   let moduleRef: TestingModule;
   let service: ItinerariesService;
   let itineraryModel: Model<Itinerary>;
+  let countryModel: Model<Country>;
+  let cityModel: Model<City>;
 
   beforeAll(async () => {
     // Start a temporary MongoDB database
@@ -47,6 +52,8 @@ describe('Itineraries MongoDB persistence', () => {
             name: Itinerary.name,
             schema: ItinerarySchema,
           },
+          { name: Country.name, schema: CountrySchema },
+          { name: City.name, schema: CitySchema },
         ]),
       ],
       providers: [
@@ -69,6 +76,10 @@ describe('Itineraries MongoDB persistence', () => {
             }),
           },
         },
+        {
+          provide: AirportsService,
+          useValue: {},
+        },
       ],
     }).compile();
 
@@ -77,6 +88,12 @@ describe('Itineraries MongoDB persistence', () => {
     itineraryModel = moduleRef.get<Model<Itinerary>>(
       getModelToken(Itinerary.name),
     );
+    countryModel = moduleRef.get<Model<Country>>(
+      getModelToken(Country.name),
+    );
+    cityModel = moduleRef.get<Model<City>>(
+      getModelToken(City.name),
+    );
   }, 120000);
 
   afterAll(async () => {
@@ -84,16 +101,31 @@ describe('Itineraries MongoDB persistence', () => {
     await mongoServer?.stop();
   });
 
+  async function createReferenceCity() {
+    const country = await countryModel.create({
+      code: `TC${new Types.ObjectId().toString().toUpperCase()}`,
+      name: 'Test Country',
+      currency: 'EUR',
+    });
+    const city = await cityModel.create({
+      code: `city-${new Types.ObjectId().toString()}`,
+      name: 'Test City',
+      countryCode: country.code,
+      country: country._id,
+    });
+    return { country, city };
+  }
+
   it('should persist itinerary, day, activity and budget', async () => {
     const userId = new Types.ObjectId().toString();
-    const cityId = new Types.ObjectId().toString();
+    const { country, city } = await createReferenceCity();
 
     // 1. Create an itinerary
     const created = await service.create(
   {
     title: 'Italy Trip',
     startDate: '2026-12-10',
-    countryIds: [new Types.ObjectId().toString()],
+    countryIds: [country._id.toString()],
   },
   userId,
 );
@@ -104,7 +136,7 @@ describe('Itineraries MongoDB persistence', () => {
     await service.addDay(
       itineraryId,
       userId,
-      { cityId },
+      { cityId: city._id.toString() },
     );
 
     // Reload the itinerary from MongoDB
@@ -182,16 +214,18 @@ describe('Itineraries MongoDB persistence', () => {
 
   it('should persist the transport mode on a new expense', async () => {
     const userId = new Types.ObjectId().toString();
-    const cityId = new Types.ObjectId().toString();
+    const { country, city } = await createReferenceCity();
     const created = await service.create(
       {
         title: 'Rail trip',
         startDate: '2026-12-10',
-        countryIds: [new Types.ObjectId().toString()],
+        countryIds: [country._id.toString()],
       },
       userId,
     );
-    await service.addDay(created._id.toString(), userId, { cityId });
+    await service.addDay(created._id.toString(), userId, {
+      cityId: city._id.toString(),
+    });
     const itineraryWithDay = await itineraryModel
       .findById(created._id)
       .exec();

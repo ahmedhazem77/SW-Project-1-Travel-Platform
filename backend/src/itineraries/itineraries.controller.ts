@@ -54,7 +54,7 @@ export class ItinerariesController {
     requirement: 'ITN-21',
     summary: 'Search public itineraries',
     description:
-      'Searches public itineraries by title keyword and supports country ID, city ID, duration, and pagination filters. Country/city name keywords require the reference-data integration.',
+      'Searches public itineraries by title, country, or city keyword and supports country ID, city ID, duration, and pagination filters.',
     response: PublicItinerarySearchResponseDto,
     authenticated: false,
   })
@@ -62,7 +62,8 @@ export class ItinerariesController {
     name: 'search',
     required: false,
     type: String,
-    description: 'Case-insensitive keyword matched against itinerary title.',
+    description:
+      'Case-insensitive keyword matched against itinerary title, country name/code, or itinerary city name/code.',
   })
   @ApiQuery({
     name: 'countryId',

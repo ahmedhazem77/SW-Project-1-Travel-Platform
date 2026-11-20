@@ -15,6 +15,9 @@ import { ItinerariesService } from './itineraries.service';
 import { ExchangeRatesService } from './exchange-rates.service';
 import { MediaService } from '../media/media.service';
 import { UsersService } from '../users/users.service';
+import { Country } from '../reference/schemas/country.schema';
+import { City } from '../reference/schemas/city.schema';
+import { AirportsService } from '../flights/airports.service';
 import { UserStatus } from '../enums/user-status.enum';
 import { AddTransportCostDto } from './dto/add-transport-cost.dto';
 import {
@@ -39,6 +42,17 @@ describe('ItinerariesService', () => {
   const findMock = jest.fn<(...args: unknown[]) => unknown>();
   const countDocumentsMock = jest.fn<(...args: unknown[]) => unknown>();
   const distinctMock = jest.fn<(...args: unknown[]) => unknown>();
+  const referenceCountryId = new Types.ObjectId();
+  const referenceFindMock = jest.fn<
+    (filter: Record<string, unknown>) => unknown
+  >();
+  const cityFindByIdMock = jest.fn<(...args: unknown[]) => unknown>();
+
+  const referenceQuery = (value: unknown) => ({
+    select: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockReturnThis(),
+    exec: resolvedMock(value),
+  });
 
   type ItineraryModelInstance = object & {
     save: typeof saveMock;
@@ -69,6 +83,20 @@ describe('ItinerariesService', () => {
       preferredCurrency: 'EUR',
       status: UserStatus.ACTIVE,
     });
+    referenceFindMock.mockImplementation((filter) => {
+      const ids = (
+        filter._id as { $in?: Types.ObjectId[] } | undefined
+      )?.$in;
+      if (!ids) {
+        return referenceQuery([]);
+      }
+      return referenceQuery(
+        ids.map((id) => ({
+          _id: id,
+          country: referenceCountryId,
+        })),
+      );
+    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -76,6 +104,21 @@ describe('ItinerariesService', () => {
         {
           provide: getModelToken(Itinerary.name),
           useValue: itineraryModelMock,
+        },
+        {
+          provide: getModelToken(Country.name),
+          useValue: { find: referenceFindMock },
+        },
+        {
+          provide: getModelToken(City.name),
+          useValue: {
+            find: referenceFindMock,
+            findById: cityFindByIdMock,
+          },
+        },
+        {
+          provide: AirportsService,
+          useValue: {},
         },
         {
           provide: ExchangeRatesService,
@@ -166,6 +209,77 @@ describe('ItinerariesService', () => {
     expect(result).toEqual(savedItinerary);
   });
 
+  it('rejects itinerary creation when a selected country is unknown', async () => {
+    referenceFindMock.mockReturnValue(referenceQuery([]));
+
+    await expect(
+      service.create(
+        {
+          title: 'Unknown country trip',
+          startDate: '2026-12-10',
+          countryIds: [new Types.ObjectId().toString()],
+        },
+        new Types.ObjectId().toString(),
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(itineraryModelMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a day city outside the itinerary countries', async () => {
+    const userId = new Types.ObjectId().toString();
+    const itineraryId = new Types.ObjectId().toString();
+    const cityId = new Types.ObjectId().toString();
+    const itinerary = {
+      ownerId: new Types.ObjectId(userId),
+      countryIds: [referenceCountryId],
+      days: [],
+      save: resolvedMock(undefined),
+    };
+    findByIdMock.mockReturnValue({
+      exec: resolvedMock(itinerary),
+    });
+    referenceFindMock.mockImplementation((filter) => {
+      const ids = (
+        filter._id as { $in?: Types.ObjectId[] } | undefined
+      )?.$in;
+      return referenceQuery(
+        ids?.map((id) => ({
+          _id: id,
+          country: new Types.ObjectId(),
+        })) ?? [],
+      );
+    });
+
+    await expect(
+      service.addDay(itineraryId, userId, { cityId }),
+    ).rejects.toThrow(BadRequestException);
+    expect(itinerary.days).toHaveLength(0);
+    expect(itinerary.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a country update that would orphan an existing day city', async () => {
+    const userId = new Types.ObjectId().toString();
+    const itineraryId = new Types.ObjectId().toString();
+    const cityId = new Types.ObjectId();
+    const itinerary = {
+      ownerId: new Types.ObjectId(userId),
+      countryIds: [referenceCountryId],
+      days: [{ cityId, order: 1 }],
+      save: resolvedMock(undefined),
+    };
+    findByIdMock.mockReturnValue({
+      exec: resolvedMock(itinerary),
+    });
+
+    await expect(
+      service.update(itineraryId, userId, {
+        countryIds: [new Types.ObjectId().toString()],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(itinerary.countryIds).toEqual([referenceCountryId]);
+    expect(itinerary.save).not.toHaveBeenCalled();
+  });
+
   it('should reject access to another user itinerary', async () => {
     const userId = new Types.ObjectId().toString();
     const otherUserId = new Types.ObjectId();
@@ -195,6 +309,7 @@ describe('ItinerariesService', () => {
         { order: 1, cityId: new Types.ObjectId() },
         { order: 2, cityId: new Types.ObjectId() },
       ],
+      countryIds: [referenceCountryId],
       save: resolvedMock(undefined),
     };
 
@@ -231,6 +346,7 @@ describe('ItinerariesService', () => {
           budgets: [],
         },
       ],
+      countryIds: [referenceCountryId],
       save: resolvedMock(undefined),
     };
 
@@ -800,13 +916,52 @@ describe('ItinerariesService', () => {
     expect(findMock).toHaveBeenCalledWith(
       expect.objectContaining({
         visibility: ItineraryVisibility.PUBLIC,
-        title: { $regex: 'Rome', $options: 'i' },
+        $or: [{ title: { $regex: 'Rome', $options: 'i' } }],
         countryIds: countryId,
         'days.cityId': cityId,
         $expr: expect.objectContaining({ $and: expect.any(Array) }),
       }),
     );
     expect(result.pagination.total).toBe(0);
+  });
+
+  it('matches public-search keywords against country and city names', async () => {
+    const countryId = new Types.ObjectId();
+    const cityId = new Types.ObjectId();
+    referenceFindMock.mockReturnValue(
+      referenceQuery([{ _id: countryId }, { _id: cityId }]),
+    );
+    distinctMock.mockReturnValue({
+      exec: resolvedMock([]),
+    });
+    findMock.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      exec: resolvedMock([]),
+    });
+    countDocumentsMock.mockReturnValue({
+      exec: resolvedMock(0),
+    });
+
+    await service.searchPublicItineraries({
+      search: 'Rome',
+      page: 1,
+      limit: 10,
+    });
+
+    expect(distinctMock).toHaveBeenCalledWith(
+      'ownerId',
+      expect.objectContaining({
+        $or: [
+          { title: { $regex: 'Rome', $options: 'i' } },
+          { countryIds: { $in: [countryId, cityId] } },
+          { 'days.cityId': { $in: [countryId, cityId] } },
+        ],
+      }),
+    );
   });
 
   it('excludes public search results owned by deactivated users', async () => {

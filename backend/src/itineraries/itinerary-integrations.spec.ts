@@ -38,11 +38,34 @@ describe('Itinerary provider-search integrations', () => {
       ],
       transportCosts: [],
     };
+    const airport = {
+      id: new Types.ObjectId().toString(),
+      iataCode: 'FCO',
+      name: 'Rome Fiumicino',
+      city: 'Rome',
+      country: 'Italy',
+      timezone: 'Europe/Rome',
+    };
     const service = new ItinerariesService(
       {} as never,
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {
+        findById: jest.fn<() => unknown>().mockReturnValue({
+          select: jest.fn<() => unknown>().mockReturnThis(),
+          lean: jest.fn<() => unknown>().mockReturnThis(),
+          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+            name: 'Rome',
+            code: 'rome',
+          }),
+        }),
+      } as never,
+      {
+        list: jest.fn<() => Promise<unknown>>()
+          .mockResolvedValue({ items: [airport] }),
+      } as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue(itinerary as never);
 
@@ -57,6 +80,158 @@ describe('Itinerary provider-search integrations', () => {
       checkIn: '2026-12-10',
       checkOut: '2026-12-12',
     });
+  });
+
+  it('resolves a valid destination airport from the itinerary city', async () => {
+    const cityId = new Types.ObjectId();
+    const airportId = new Types.ObjectId();
+    const service = new ItinerariesService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        findById: jest.fn<() => unknown>().mockReturnValue({
+          select: jest.fn<() => unknown>().mockReturnThis(),
+          lean: jest.fn<() => unknown>().mockReturnThis(),
+          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+            name: 'Rome',
+            code: 'rome',
+          }),
+        }),
+      } as never,
+      {
+        list: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          items: [{
+            id: airportId.toString(),
+            iataCode: 'FCO',
+            name: 'Rome Fiumicino',
+            city: 'Rome',
+            country: 'Italy',
+            timezone: 'Europe/Rome',
+          }],
+        }),
+        resolve: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          _id: airportId,
+          iataCode: 'FCO',
+          name: 'Rome Fiumicino',
+          city: 'Rome',
+          country: 'Italy',
+          timezone: 'Europe/Rome',
+        }),
+      } as never,
+    );
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ownerId: new Types.ObjectId(userId),
+      startDate: new Date('2026-12-10T00:00:00.000Z'),
+      days: [{ order: 1, cityId, activities: [], budgets: [] }],
+      transportCosts: [],
+    } as never);
+
+    await expect(
+      service.getFlightSearchContext(itineraryId, userId, 'FCO'),
+    ).resolves.toEqual({
+      destinationCityId: cityId.toString(),
+      destinationAirport: 'FCO',
+      departureDate: '2026-12-10',
+      returnDate: '2026-12-10',
+    });
+  });
+
+  it('rejects a destination airport outside the itinerary city', async () => {
+    const cityId = new Types.ObjectId();
+    const service = new ItinerariesService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        findById: jest.fn<() => unknown>().mockReturnValue({
+          select: jest.fn<() => unknown>().mockReturnThis(),
+          lean: jest.fn<() => unknown>().mockReturnThis(),
+          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+            name: 'Rome',
+            code: 'rome',
+          }),
+        }),
+      } as never,
+      {
+        list: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          items: [{
+            id: new Types.ObjectId().toString(),
+            iataCode: 'FCO',
+            name: 'Rome Fiumicino',
+            city: 'Rome',
+          }],
+        }),
+        resolve: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          _id: new Types.ObjectId(),
+          iataCode: 'LHR',
+          city: 'London',
+        }),
+      } as never,
+    );
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ownerId: new Types.ObjectId(userId),
+      startDate: new Date('2026-12-10T00:00:00.000Z'),
+      days: [{ order: 1, cityId, activities: [], budgets: [] }],
+      transportCosts: [],
+    } as never);
+
+    await expect(
+      service.getFlightSearchContext(itineraryId, userId, 'LHR'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('requires an airport choice when the itinerary city has multiple airports', async () => {
+    const cityId = new Types.ObjectId();
+    const service = new ItinerariesService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {
+        findById: jest.fn<() => unknown>().mockReturnValue({
+          select: jest.fn<() => unknown>().mockReturnThis(),
+          lean: jest.fn<() => unknown>().mockReturnThis(),
+          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+            name: 'Rome',
+            code: 'rome',
+          }),
+        }),
+      } as never,
+      {
+        list: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          items: [
+            {
+              id: new Types.ObjectId().toString(),
+              iataCode: 'CIA',
+              name: 'Rome Ciampino',
+              city: 'Rome',
+            },
+            {
+              id: new Types.ObjectId().toString(),
+              iataCode: 'FCO',
+              name: 'Rome Fiumicino',
+              city: 'Rome',
+            },
+          ],
+        }),
+      } as never,
+    );
+    jest.spyOn(service, 'findOne').mockResolvedValue({
+      ownerId: new Types.ObjectId(userId),
+      startDate: new Date('2026-12-10T00:00:00.000Z'),
+      days: [{ order: 1, cityId, activities: [], budgets: [] }],
+      transportCosts: [],
+    } as never);
+
+    await expect(
+      service.getFlightSearchContext(itineraryId, userId),
+    ).rejects.toThrow(/Multiple airports/);
   });
 
   it('reuses hotel search while forcing derived group dates and preserving guest/room preferences', async () => {
@@ -161,6 +336,7 @@ describe('Itinerary provider-search integrations', () => {
         jest.fn<ItinerariesService['getFlightSearchContext']>()
           .mockResolvedValue({
             destinationCityId: new Types.ObjectId().toString(),
+            destinationAirport: 'LHR',
             departureDate: '2026-12-10',
             returnDate: '2026-12-13',
           }),
@@ -216,6 +392,7 @@ describe('Itinerary provider-search integrations', () => {
         jest.fn<ItinerariesService['getFlightSearchContext']>()
           .mockResolvedValue({
             destinationCityId: new Types.ObjectId().toString(),
+            destinationAirport: '',
             departureDate: '2026-12-10',
             returnDate: '2026-12-13',
           }),

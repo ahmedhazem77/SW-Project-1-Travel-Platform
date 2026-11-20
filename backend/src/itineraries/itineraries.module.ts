@@ -23,6 +23,7 @@ import { ItineraryHotelsController } from './itinerary-hotels.controller';
 
 import { MediaModule } from '../media/media.module';
 import { UsersModule } from '../users/users.module';
+import { ReferenceModule } from '../reference/reference.module';
 import {
   ExchangeRate,
   ExchangeRateSchema,
@@ -38,6 +39,7 @@ import {
     HotelsModule,
     MediaModule,
     UsersModule,
+    ReferenceModule,
   ],
   controllers: [
     ItinerariesController,

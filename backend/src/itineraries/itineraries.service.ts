@@ -40,6 +40,9 @@ import { UsersService } from '../users/users.service';
 import { FindMyItinerariesDto } from './dto/find-my-itineraries.dto';
 import { CityGroupSummary } from './interfaces/budget-summary.interface';
 import { UserStatus } from '../enums/user-status.enum';
+import { Country } from '../reference/schemas/country.schema';
+import { City } from '../reference/schemas/city.schema';
+import { AirportsService } from '../flights/airports.service';
 
 function currencyDecimals(currency: string): number {
   return new Intl.NumberFormat('en', {
@@ -69,6 +72,11 @@ export class ItinerariesService {
     private readonly exchangeRatesService: ExchangeRatesService,
     private readonly mediaService: MediaService,
     private readonly usersService: UsersService,
+    @InjectModel(Country.name)
+    private readonly countryModel: Model<Country>,
+    @InjectModel(City.name)
+    private readonly cityModel: Model<City>,
+    private readonly airportsService: AirportsService,
   ) {}
 
 
@@ -76,6 +84,7 @@ export class ItinerariesService {
     dto: CreateItineraryDto,
     userId: string,
   ): Promise<ItineraryDocument> {
+    await this.validateCountryIds(dto.countryIds);
     const itinerary = new this.itineraryModel({
       title: dto.title,
       startDate: new Date(dto.startDate),
@@ -228,6 +237,7 @@ export class ItinerariesService {
   async getFlightSearchContext(
     itineraryId: string,
     userId: string,
+    destinationAirport?: string,
   ) {
     const itinerary = await this.findOne(itineraryId, userId);
     const orderedDays = [...itinerary.days].sort(
@@ -240,16 +250,77 @@ export class ItinerariesService {
         'Add at least one itinerary day before searching for flights',
       );
     }
-    const dateForOrder = (order: number) => {
-      const date = new Date(itinerary.startDate);
-      date.setUTCHours(0, 0, 0, 0);
-      date.setUTCDate(date.getUTCDate() + order - 1);
-      return date.toISOString().slice(0, 10);
-    };
+    const city = await this.cityModel
+      .findById(firstDay.cityId)
+      .select('name code')
+      .lean()
+      .exec();
+    if (!city) {
+      throw new BadRequestException(
+        'The itinerary first-day city is not in reference data',
+      );
+    }
+    const searchByCity = async (q: string) =>
+      this.airportsService.list({
+        q,
+        page: 1,
+        limit: 100,
+      });
+    const [byName, byCode] = await Promise.all([
+      searchByCity(city.name),
+      searchByCity(city.code),
+    ]);
+    const normalizedCityNames = new Set(
+      [city.name, city.code].map((value) =>
+        value.trim().toLocaleLowerCase(),
+      ),
+    );
+    const cityAirports = [
+      ...byName.items,
+      ...byCode.items,
+    ].filter(
+      (airport, index, airports) =>
+        !!airport.city &&
+        normalizedCityNames.has(airport.city.trim().toLocaleLowerCase()) &&
+        airports.findIndex((entry) => entry.id === airport.id) === index,
+    );
+    if (cityAirports.length === 0) {
+      throw new BadRequestException(
+        `No airport is mapped to itinerary city "${city.name}"`,
+      );
+    }
+    if (!destinationAirport && cityAirports.length > 1) {
+      throw new BadRequestException(
+        `Multiple airports are mapped to itinerary city "${city.name}"; provide a destination airport`,
+      );
+    }
+    let resolvedDestination = cityAirports[0];
+    if (destinationAirport) {
+      const airport = await this.airportsService.resolve(
+        destinationAirport,
+      );
+      if (
+        !airport.city ||
+        !normalizedCityNames.has(airport.city.trim().toLocaleLowerCase())
+      ) {
+        throw new BadRequestException(
+          'Destination airport must be in the itinerary first-day city',
+        );
+      }
+      resolvedDestination = {
+        id: String(airport._id),
+        iataCode: airport.iataCode,
+        name: airport.name,
+        city: airport.city,
+        country: airport.country,
+        timezone: airport.timezone,
+      };
+    }
     return {
       destinationCityId: firstDay.cityId.toString(),
-      departureDate: dateForOrder(firstDay.order),
-      returnDate: dateForOrder(lastDay.order),
+      destinationAirport: resolvedDestination.iataCode,
+      departureDate: dateForDayOrder(itinerary.startDate, firstDay.order),
+      returnDate: dateForDayOrder(itinerary.startDate, lastDay.order),
     };
   }
 
@@ -266,6 +337,16 @@ export class ItinerariesService {
     }
     // Reuse the existing ownership check.
     const itinerary = await this.findOne(itineraryId, userId);
+    const newCountryIds =
+      dto.countryIds?.map((id) => new Types.ObjectId(id)) ??
+      itinerary.countryIds;
+    if (dto.countryIds !== undefined) {
+      await this.validateCountryIds(dto.countryIds);
+      await this.validateCityIdsInCountries(
+        itinerary.days.map((day) => day.cityId.toString()),
+        newCountryIds,
+      );
+    }
     if (dto.title !== undefined) {
       itinerary.title = dto.title;
     }
@@ -273,9 +354,7 @@ export class ItinerariesService {
       itinerary.startDate = new Date(dto.startDate);
     }
     if (dto.countryIds !== undefined) {
-      itinerary.countryIds = dto.countryIds.map(
-        (id) => new Types.ObjectId(id),
-      );
+      itinerary.countryIds = newCountryIds;
     }
     if (dto.visibility !== undefined) {
       itinerary.visibility = dto.visibility;
@@ -304,6 +383,10 @@ export class ItinerariesService {
   ): Promise<ItineraryDocument> {
     // Check that the itinerary exists and belongs to the user
     const itinerary = await this.findOne(itineraryId, userId);
+    await this.validateCityIdsInCountries(
+      [dto.cityId],
+      itinerary.countryIds,
+    );
     // Determine the position of the new day
 
 const nextOrder = itinerary.days.length + 1;
@@ -352,6 +435,10 @@ itinerary.days.push({
     // 5. Update the city if a new one was provided
 
 if (dto.cityId !== undefined) {
+  await this.validateCityIdsInCountries(
+    [dto.cityId],
+    itinerary.countryIds,
+  );
   day.cityId = new Types.ObjectId(dto.cityId);
 }
 
@@ -1404,13 +1491,6 @@ if (dto.notes !== undefined) {
 
 const filter: Record<string, unknown> & {
   visibility: ItineraryVisibility;
-  title?: {
-    $regex: string;
-    $options: string;
-  };
-  countryIds?: Types.ObjectId;
-  'days.cityId'?: Types.ObjectId;
-  $expr?: Record<string, unknown>;
 } = {
   visibility: ItineraryVisibility.PUBLIC,
 };
@@ -1423,10 +1503,37 @@ const filter: Record<string, unknown> & {
         /[.*+?^${}()|[\]\\]/g,
         '\\$&',
       );
-      filter.title = {
-        $regex: escapedSearch,
-        $options: 'i',
-      };
+      const nameMatcher = new RegExp(escapedSearch, 'i');
+      const [countries, cities] = await Promise.all([
+        this.countryModel
+          .find({
+            $or: [{ name: nameMatcher }, { code: nameMatcher }],
+          })
+          .select('_id')
+          .lean()
+          .exec(),
+        this.cityModel
+          .find({
+            $or: [{ name: nameMatcher }, { code: nameMatcher }],
+          })
+          .select('_id')
+          .lean()
+          .exec(),
+      ]);
+      const keywordMatches: Record<string, unknown>[] = [
+        { title: { $regex: escapedSearch, $options: 'i' } },
+      ];
+      if (countries.length) {
+        keywordMatches.push({
+          countryIds: { $in: countries.map((country) => country._id) },
+        });
+      }
+      if (cities.length) {
+        keywordMatches.push({
+          'days.cityId': { $in: cities.map((city) => city._id) },
+        });
+      }
+      filter.$or = keywordMatches;
     }
     if (dto.countryId) {
       filter.countryIds = new Types.ObjectId(dto.countryId);
@@ -1653,6 +1760,52 @@ const filter: Record<string, unknown> & {
         return null;
       }
       throw error;
+    }
+  }
+
+  private async validateCountryIds(countryIds: string[]): Promise<void> {
+    if (countryIds.length === 0) {
+      throw new BadRequestException(
+        'At least one itinerary country is required',
+      );
+    }
+    const ids = countryIds.map((id) => new Types.ObjectId(id));
+    const countries = await this.countryModel
+      .find({ _id: { $in: ids } })
+      .select('_id')
+      .lean()
+      .exec();
+    if (countries.length !== ids.length) {
+      throw new BadRequestException(
+        'One or more selected countries do not exist',
+      );
+    }
+  }
+
+  private async validateCityIdsInCountries(
+    cityIds: string[],
+    countryIds: Types.ObjectId[],
+  ): Promise<void> {
+    const ids = Array.from(new Set(cityIds)).map(
+      (id) => new Types.ObjectId(id),
+    );
+    const cities = await this.cityModel
+      .find({ _id: { $in: ids } })
+      .select('_id country')
+      .lean()
+      .exec();
+    if (
+      cities.length !== ids.length ||
+      cities.some(
+        (city) =>
+          !countryIds.some(
+            (countryId) => countryId.toString() === city.country.toString(),
+          ),
+      )
+    ) {
+      throw new BadRequestException(
+        'Each itinerary city must exist and belong to a selected country',
+      );
     }
   }
 }
