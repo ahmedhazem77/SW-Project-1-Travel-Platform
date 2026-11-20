@@ -47,8 +47,9 @@ Read the [merging guide](docs/MERGING.md) before you merge, update a branch from
   - `feature/<AREA>-<ID>-<name>` for features
   - `fix/<area>-<name>` for fixes
   - `integ/<consumer>-<provider>` for integration PRs
+  - `docs/<description>` for documentation, instructions and agent skills
   - `hotfix/<name>` for release fixes
-- Feature, fix and integration PRs target `develop`. Only the release PR
+- Feature, fix, integration and docs PRs target `develop`. Only the release PR
   targets `main`.
 - Never commit directly to `develop` or `main`. The team leader merges, one PR
   at a time, in the guide's dependency order, using "Create a merge commit".
