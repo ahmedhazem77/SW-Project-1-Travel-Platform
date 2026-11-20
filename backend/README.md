@@ -25,6 +25,8 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+Member 6 (blog, comments, likes, reports, hotel reviews, e-ticket PDF, media, reference data): setup, seed command and rules in [docs/member6.md](../docs/member6.md).
+
 ## Project setup
 
 ```bash
