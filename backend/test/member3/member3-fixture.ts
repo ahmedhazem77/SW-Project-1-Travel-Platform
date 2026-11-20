@@ -56,6 +56,8 @@ export async function createMember3Fixture(
       if (assignments.get(a.userId.toString()) !== h.toString())
         throw new ForbiddenException('Not assigned');
     },
+    guestNames: async (ids: Types.ObjectId[]) =>
+      new Map(ids.map((id) => [id.toString(), 'Guest ' + id.toString()])),
   });
   builder.overrideProvider(HOTEL_REFERENCE).useValue({
     validateDestination: async () => {},

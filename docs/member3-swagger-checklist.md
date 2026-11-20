@@ -18,7 +18,7 @@ This covers Hotels, Rooms and Hotel Bookings only. Isolated local tests do not v
 
 | Gate | Owner | Required evidence | State |
 | --- | --- | --- | --- |
-| Cookie identity, roles, suspension | Member 1 + 3 | Real sessions; disabled accounts denied; agreed IDs and roles | Adapter built and tested on integration branch; needs Member 1 fixes (IdentityService export, `import type`) and joint HTTP test |
+| Cookie identity, roles, suspension | Member 1 + 3 | Real sessions; disabled accounts denied; agreed IDs and roles; `guestNames(userIds)` returns each user's display name for HTL-22 | Adapter built and tested on integration branch; needs Member 1 fixes (IdentityService export, `import type`) and joint HTTP test |
 | Hotel assignment | Member 1 + 3 | Own hotel succeeds; substituted hotel denied | Adapter tested with real assignment service on integration branch |
 | Provider deactivation | Members 1 + 3 + 4 | Hide search/new holds; retain confirmed stays and original pending deadlines; notify affected parties | Pending |
 | Reference data | Member 6 + 3 | Official ID mapping, city/country relationship, supported currencies/exponents | Adapter tested on integration branch |
@@ -46,7 +46,7 @@ Bookings, searches, dated details, room availability and calendar requests accep
 - [ ] Verify blocked ranges, adjacent bookable ranges and rejection of edits/deactivation/deletion affecting unexpired pending or confirmed reservations. Never-reserved rooms alone can be deleted (HTL-05/06).
 - [ ] Browse public details and `GET /api/hotels/search` using destination, dates, guests and room count. A hotel needs a feasible room selection for every night (HTL-02/11/12).
 - [ ] Verify inclusive price bounds, rating filters, pagination and stable sorting. Default page size is 10 (GEN-05). All prices are in the platform currency (PAY-04). `matchingNightlyPrice` is the cheapest room participating in a feasible selection, not a reservation total.
-- [ ] `GET /api/hotels/:id/rooms/available` shows type, beds, occupancy, nightly price and stay total. Checkout is exclusive; searching does not hold inventory (HTL-15).
+- [ ] `GET /api/hotels/:id/rooms/available` shows type, beds, occupancy, nightly price and stay total, paginated with `page`/`limit` (default 10, GEN-05). Checkout is exclusive; searching does not hold inventory (HTL-15).
 - [ ] As a traveler, create an atomic 10-minute hold using `POST /api/hotel-bookings`, an `Idempotency-Key` header, and the body below. Repeating identical normalized input/key returns the same reservation (HTL-16/18).
 
 ```json
@@ -64,7 +64,7 @@ Bookings, searches, dated details, room availability and calendar requests accep
 - [ ] Use Member 4's policy and payment endpoints. Policy acceptance refers to the stored booking snapshot, even after a live price/policy change. Payment failure may retry only until the original hold deadline (PAY-01/02).
 - [ ] Real verified Stripe success calls `BookingLifecycleService.confirmPayment`. `paymentId` means Payments' stable record ID. One confirmation produces one reference and durable notification action; there is no public hotel-confirmation route (HTL-17).
 - [ ] Race payment and expiry; at deadline equality confirmation is too late. A late charge requires Member 4 compensation and cannot recover replaced inventory. Background sweeps run every 30 seconds and dependent reads/writes also reconcile overdue holds.
-- [ ] Inspect owned reservations and details. Another traveler is denied; assigned moderators can view their hotel's reservations; admins may inspect individual bookings (HTL-20/22).
+- [ ] Inspect owned reservations and details. Another traveler is denied; assigned moderators can view their hotel's reservations with guest name, dates and status, paginated (default 10); admins may inspect individual bookings (HTL-20/22).
 - [ ] Inspect `GET /api/hotels/:id/availability?checkIn=...&checkOut=...`: Held is distinct from Available; Booked includes references. Completed stays retain historical calendar visibility (HTL-08).
 - [ ] Before check-in, obtain `GET /api/hotel-bookings/:id/cancellation-quote`, review its refund, then `POST /api/hotel-bookings/:id/cancel` with `{ "quoteId": "<returned UUID>", "confirm": true }`. A changed quote is rejected (HTL-21).
 - [ ] Verify whole-reservation release, one positive refund request, no refund request for zero amount, and repeat cancellation preserving replacement inventory.

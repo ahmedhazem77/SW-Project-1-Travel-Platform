@@ -73,6 +73,25 @@ describe('hotel HTTP and Swagger contract', () => {
       })
       .expect(200);
     await http.get('/api/hotels/' + seed.hotelId).expect(200);
+    const dates = { checkIn: '2026-12-01', checkOut: '2026-12-03' };
+    const firstPage = await http
+      .get(`/api/hotels/${seed.hotelId}/rooms/available`)
+      .query(dates)
+      .expect(200);
+    expect(firstPage.body).toMatchObject({ total: 4, page: 1, limit: 10 });
+    expect(firstPage.body.items).toHaveLength(4);
+    const secondPage = await http
+      .get(`/api/hotels/${seed.hotelId}/rooms/available`)
+      .query({ ...dates, page: 2, limit: 3 })
+      .expect(200);
+    expect(secondPage.body).toMatchObject({ total: 4, page: 2, limit: 3 });
+    expect(secondPage.body.items.map((r: { id: string }) => r.id)).toEqual([
+      seed.rooms[3].id,
+    ]);
+    await http
+      .get(`/api/hotels/${seed.hotelId}/rooms/available`)
+      .query({ ...dates, limit: 51 })
+      .expect(400);
     await http.get('/api/hotel-bookings').expect(401);
     f.setActor(seed.actor);
     await http.post('/api/hotels').send(profile()).expect(403);
@@ -85,7 +104,17 @@ describe('hotel HTTP and Swagger contract', () => {
     f.setActor({ userId: new Types.ObjectId(), role: 'traveler' });
     await http.get('/api/hotel-bookings/' + booking.body.id).expect(404);
     f.setActor(seed.moderator);
-    await http.get(`/api/hotels/${seed.hotelId}/reservations`).expect(200);
+    const reservations = await http
+      .get(`/api/hotels/${seed.hotelId}/reservations`)
+      .expect(200);
+    expect(reservations.body).toMatchObject({ total: 1, page: 1, limit: 10 });
+    expect(reservations.body.items[0]).toMatchObject({
+      id: booking.body.id,
+      guestName: 'Guest ' + seed.actor.userId.toString(),
+      checkIn: '2026-12-01',
+      checkOut: '2026-12-03',
+      status: 'pending',
+    });
     f.setActor({ userId: new Types.ObjectId(), role: 'hotel_moderator' });
     await http.get(`/api/hotels/${seed.hotelId}/reservations`).expect(403);
     f.setActor({ userId: new Types.ObjectId(), role: 'admin' });
@@ -153,6 +182,12 @@ describe('hotel HTTP and Swagger contract', () => {
     );
     expect(doc.components?.schemas?.BookingResponseDto).toHaveProperty(
       'properties.status',
+    );
+    expect(doc.components?.schemas?.HotelReservationDto).toHaveProperty(
+      'properties.guestName',
+    );
+    expect(doc.components?.schemas?.AvailableRoomsPageDto).toHaveProperty(
+      'properties.items',
     );
     const schemas = doc.components?.schemas as Record<string, any>;
     expect(schemas.BookingTermsResponseDto.properties).toHaveProperty('rooms');

@@ -14,6 +14,9 @@ export interface Actor {
 export interface IdentityPort {
   authenticate(request: Request): Promise<Actor>;
   assertHotelAssignment(actor: Actor, hotelId: Types.ObjectId): Promise<void>;
+  guestNames(
+    userIds: readonly Types.ObjectId[],
+  ): Promise<ReadonlyMap<string, string>>;
 }
 export interface ReferencePort {
   validateDestination(
@@ -93,6 +96,17 @@ export class HotelDependencies {
       actor,
       hotelId,
     );
+  }
+  async guestNames(userIds: readonly Types.ObjectId[]) {
+    const identity = required(this.identity, 'identity');
+    if (!userIds.length) return new Map<string, string>();
+    const names = await identity.guestNames(userIds);
+    for (const id of userIds) {
+      const name = names.get(id.toString());
+      if (typeof name !== 'string' || !name.trim())
+        throw new ServiceUnavailableException('Guest identity is unavailable');
+    }
+    return names;
   }
   async destination(cityId: Types.ObjectId, countryId: Types.ObjectId) {
     await required(this.reference, 'reference').validateDestination(

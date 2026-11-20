@@ -111,7 +111,18 @@ export class HotelBookingsService {
         .skip((q.page - 1) * q.limit)
         .limit(q.limit)
         .lean();
-    return { items: rows.map(bookingView), total };
+    const names = await this.deps.guestNames([
+      ...new Map(rows.map((b) => [b.ownerId.toString(), b.ownerId])).values(),
+    ]);
+    return {
+      items: rows.map((b) => ({
+        ...bookingView(b),
+        guestName: names.get(b.ownerId.toString())!,
+      })),
+      total,
+      page: q.page,
+      limit: q.limit,
+    };
   }
   async create(
     actor: Actor,

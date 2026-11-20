@@ -18,6 +18,7 @@ import {
   daysBetween,
 } from '../hotels/hotel-rules';
 import type { DateRange } from '../hotels/hotel.types';
+import { AvailableRoomsDto } from '../hotels/dto/hotel-search.dto';
 import { isBookable } from './room-availability';
 import { CreateRoomDto, UpdateRoomDto, AvailabilityDto } from './dto/room.dto';
 import type { RoomRecord } from './schemas/room.schema';
@@ -279,6 +280,19 @@ export class RoomsService {
         ...roomView(r),
         stayTotal: stayTotal([r.nightlyPrice], nights.length),
       }));
+  }
+  async availablePage(hotelId: Types.ObjectId, value: AvailableRoomsDto) {
+    const q = validateInput(AvailableRoomsDto, value);
+    const rooms = await this.available(hotelId, {
+      start: q.checkIn,
+      end: q.checkOut,
+    });
+    return {
+      items: rooms.slice((q.page - 1) * q.limit, q.page * q.limit),
+      total: rooms.length,
+      page: q.page,
+      limit: q.limit,
+    };
   }
   async calendar(actor: Actor, hotelId: Types.ObjectId, range: DateRange) {
     await this.deps.assertModerator(actor, hotelId);

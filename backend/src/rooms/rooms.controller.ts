@@ -20,9 +20,13 @@ import {
 } from '@nestjs/swagger';
 import { RoomsService } from './rooms.service';
 import { CreateRoomDto, UpdateRoomDto, AvailabilityDto } from './dto/room.dto';
-import { RoomDatesDto } from '../hotels/dto/hotel-search.dto';
+import {
+  AvailableRoomsDto,
+  RoomDatesDto,
+} from '../hotels/dto/hotel-search.dto';
 import {
   RoomResponseDto,
+  AvailableRoomsPageDto,
   CalendarCellDto,
   AvailabilityResponseDto,
 } from '../hotels/dto/hotel-response.dto';
@@ -46,12 +50,9 @@ export class RoomsController {
   constructor(private readonly rooms: RoomsService) {}
   @Get('rooms/available')
   @ApiOperation({ summary: 'HTL-15: Public full-stay room availability' })
-  @ApiOkResponse({ type: [RoomResponseDto] })
-  available(@Param('id') id: string, @Query() q: RoomDatesDto) {
-    return this.rooms.available(objectId(id), {
-      start: q.checkIn,
-      end: q.checkOut,
-    });
+  @ApiOkResponse({ type: AvailableRoomsPageDto })
+  available(@Param('id') id: string, @Query() q: AvailableRoomsDto) {
+    return this.rooms.availablePage(objectId(id), q);
   }
   @Post('rooms')
   @UseGuards(HotelAccessGuard)

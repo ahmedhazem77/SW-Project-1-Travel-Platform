@@ -36,6 +36,10 @@ export class RoomDatesDto {
   @ApiProperty({ format: 'date' }) @IsString() checkIn: string;
   @ApiProperty({ format: 'date' }) @IsString() checkOut: string;
 }
+export class AvailableRoomsDto extends PageDto {
+  @ApiProperty({ format: 'date' }) @IsString() checkIn: string;
+  @ApiProperty({ format: 'date' }) @IsString() checkOut: string;
+}
 export class HotelDetailsDto {
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()

@@ -154,9 +154,21 @@ export class GroupedBookingsDto {
   })
   groupCounts: object;
 }
+export class HotelReservationDto extends BookingResponseDto {
+  @ApiProperty({ description: 'Name of the guest who booked (HTL-22)' })
+  guestName: string;
+}
 export class HotelReservationsDto {
-  @ApiProperty({ type: [BookingResponseDto] }) items: BookingResponseDto[];
+  @ApiProperty({ type: [HotelReservationDto] }) items: HotelReservationDto[];
   @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
+}
+export class AvailableRoomsPageDto {
+  @ApiProperty({ type: [RoomResponseDto] }) items: RoomResponseDto[];
+  @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
 }
 export class CalendarCellDto {
   @ApiProperty() roomId: string;

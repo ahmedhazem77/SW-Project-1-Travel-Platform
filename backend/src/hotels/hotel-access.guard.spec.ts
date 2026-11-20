@@ -29,6 +29,7 @@ describe('hotel trust boundaries', () => {
         assertHotelAssignment: async (_actor, hotel) => {
           if (!hotel.equals(hotelA)) throw new ForbiddenException();
         },
+        guestNames: async () => new Map(),
       },
       null,
       null,
@@ -54,6 +55,7 @@ describe('hotel trust boundaries', () => {
           throw new ForbiddenException('Account suspended');
         },
         assertHotelAssignment: async () => {},
+        guestNames: async () => new Map(),
       },
       null,
       null,

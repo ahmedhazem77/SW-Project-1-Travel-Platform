@@ -248,3 +248,18 @@ pagination limits, and hotel photos accept only JPG and PNG. Tests were
 updated and the Member 3 suite was rerun. Adapter wiring stays for the
 separate integ/ PRs described in docs/MERGING.md.
 ------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: OpenCode (Claude)
+Related Requirements: HTL-22, GEN-05, HTL-15
+
+Prompt:
+Audit only my own work against the requirements, then fix the guest name on
+moderator reservations and the unpaginated available-rooms list.
+
+How the output was used:
+The identity port gained guestNames(userIds), so the moderator reservation
+list returns each guest's name and fails closed (503) if a name is missing.
+GET /api/hotels/:id/rooms/available now pages its results (default 10, max
+50). Swagger schemas and the Member 3 tests were updated and rerun.
+------------------------------------------------
