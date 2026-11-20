@@ -39,7 +39,7 @@ With `NODE_ENV=production` the app refuses to start while this guard is in use. 
 | DELETE /admin/content/:type/:id | GEN-10 | ⏳ | **Member 1**: same, `AdminModerationAdapter.deleteContent` |
 | (audit of moderation) | GEN-07 | ⏳ | Member 1's `audit_logs` becomes the only trail once their stubs call me; my temporary `moderation_audit_logs` is dropped then (no double logging) |
 | (notifications: new comment on your post, moderation) | BLG-05, GEN-10 | ⏳ | **Ready, waiting on Member 4's merge.** Their `CommunityNotificationsSender` is checked against my port (see "Ready to connect" below); console only until then |
-| POST /hotel-bookings/:id/review | HTL-23 | ⏳ | **Member 3**: branch merged + `checkOut` in `reviewEligibility` (temporary adapter now) |
+| POST /hotel-bookings/:id/review | HTL-23 | ✅ | Eligibility from Member 3's `BookingLifecycleService.reviewEligibility` (`integ/reviews-hotels`) |
 | PATCH /reviews/:id | HTL-23 | ✅ | |
 | DELETE /reviews/:id | HTL-23 | ✅ | |
 | GET /hotels/:id/reviews | HTL-24 | ⏳ | Member 3: branch merged (temporary hotel lookup now) |
@@ -91,8 +91,7 @@ No other file changes: comments and moderation already use the `NotificationSend
 |---|---|---|
 | Test-header auth (`x-user-id`, `x-user-role`) | `src/common/auth-placeholders.ts` | Member 1's `JwtAuthGuard` / `RolesGuard` (`integ/blog-auth`) |
 | Author names read from the raw `users` collection | `src/common/user-directory.ts` | Member 1's `UsersService` |
-| Review eligibility read from the raw `hotelBookings` collection | `src/reviews/member3.ports.ts` (`RawHotelBookingEligibility`) | Member 3's `reviewEligibility`, once it also returns `checkOut` (requested) |
-| Hotel existence read from the raw `hotels` collection | `src/reviews/member3.ports.ts` (`RawHotelDirectory`) | A Member 3 service |
+| Hotel existence read from the raw `hotels` collection | `src/reviews/member3.ports.ts` (`RawHotelDirectory`) | Member 3's `HotelsService.exists(hotelId)` (requested; `integ/reviews-hotels`) |
 | Moderation audit in `moderation_audit_logs` | `src/reports/audit/audit-logger.ts` | Member 1's `audit_logs` (written by their admin service) |
 | E-ticket source returns 503 | `src/tickets/member2.ports.ts` | Member 2's `FlightBookingsService.getETicket` |
 | Notifications logged to the console | `src/reports/notifications/notification-sender.module.ts` | Member 4's `CommunityNotificationsSender` |
