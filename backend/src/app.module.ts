@@ -8,6 +8,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
+import { AuditModule } from './admin/audit.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
@@ -23,6 +24,26 @@ import { BudgetsModule } from './budgets/budgets.module';
 import { BlogModule } from './blog/blog.module';
 import { CommentsModule } from './comments/comments.module';
 import { ReportsModule } from './reports/reports.module';
+import { MediaModule } from './media/media.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { TicketsModule } from './tickets/tickets.module';
+import { ReferenceModule } from './reference/reference.module';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { Types } from 'mongoose';
+
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import type { AuthUser } from './auth/auth.types';
+
+import { ModeratorAssignmentsService } from './admin/moderator-assignments.service';
+import { ProviderType } from './enums/provider-type.enum';
+import { Role } from './enums/role.enum';
+
+import { FLIGHT_IDENTITY } from './flights/flight-dependencies';
+import type {
+  FlightActor,
+  FlightIdentityPort,
+  FlightRole,
+} from './flights/flight-dependencies';
 
 @Module({
   imports: [
@@ -40,9 +61,8 @@ import { ReportsModule } from './reports/reports.module';
     }),
 
     AuthModule,
-
     UsersModule,
-
+    AuditModule,
     AdminModule,
 
     AirlinesModule,
@@ -74,9 +94,90 @@ import { ReportsModule } from './reports/reports.module';
     CommentsModule,
 
     ReportsModule,
+
+    MediaModule,
+
+    ReviewsModule,
+
+    TicketsModule,
+
+    ReferenceModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  
+providers: [
+  AppService,
+  {
+    provide: FLIGHT_IDENTITY,
+    inject: [JwtAuthGuard, ModeratorAssignmentsService],
+
+    useFactory: (
+      jwtGuard: JwtAuthGuard,
+      assignments: ModeratorAssignmentsService,
+    ): FlightIdentityPort => ({
+      async authenticate(context): Promise<FlightActor> {
+        const allowed = await jwtGuard.canActivate(context);
+
+        if (!allowed) {
+          throw new UnauthorizedException('Authentication required');
+        }
+
+        const request = context.switchToHttp().getRequest<{
+          user?: AuthUser;
+        }>();
+
+        const user = request.user;
+
+        if (!user || !/^[a-f\d]{24}$/i.test(user.userId)) {
+          throw new UnauthorizedException('Invalid authenticated user');
+        }
+
+        const flightRoles: Partial<Record<Role, FlightRole>> = {
+          [Role.TRAVELER]: 'traveler',
+          [Role.AIRLINE_MODERATOR]: 'airline_moderator',
+          [Role.ADMIN]: 'admin',
+        };
+
+        const role = flightRoles[user.role];
+
+        if (!role) {
+          throw new ForbiddenException(
+            'This account cannot access flight operations',
+          );
+        }
+
+        return {
+          userId: new Types.ObjectId(user.userId),
+          role,
+        };
+      },
+
+      async assertAirlineAssignment(
+        actor: FlightActor,
+        airlineId: Types.ObjectId,
+      ): Promise<void> {
+        if (actor.role !== 'airline_moderator') {
+          throw new ForbiddenException(
+            'Airline moderator required',
+          );
+        }
+
+        const assigned = await assignments.isAssigned(
+          actor.userId.toString(),
+          ProviderType.AIRLINE,
+          airlineId.toString(),
+        );
+
+        if (!assigned) {
+          throw new ForbiddenException(
+            'You can only manage your assigned airline',
+          );
+        }
+      },
+    }),
+  },
+],
+
 })
 export class AppModule {}
 
