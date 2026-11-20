@@ -8,7 +8,10 @@ import { join } from 'node:path';
 import type { Connection } from 'mongoose';
 import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import { AuthModule } from '../../src/auth/auth.module';
+import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
 import { BlogModule } from '../../src/blog/blog.module';
 import { CommentsModule } from '../../src/comments/comments.module';
 import { MediaModule } from '../../src/media/media.module';
@@ -17,6 +20,8 @@ import { ReportsModule } from '../../src/reports/reports.module';
 import { ReviewsModule } from '../../src/reviews/reviews.module';
 import { TicketsModule } from '../../src/tickets/tickets.module';
 import { ReferenceModule } from '../../src/reference/reference.module';
+import { OptionalJwtAuthGuard } from '../../src/common/auth-placeholders';
+import { TestHeaderJwtAuthGuard, TestHeaderOptionalAuthGuard } from './test-auth.guards';
 
 /** Notifications captured instead of logged, so tests can assert on them. */
 export interface SentNotification {
@@ -24,6 +29,9 @@ export interface SentNotification {
   type: string;
   data: Record<string, unknown>;
 }
+
+/** JWT secret used only by the real-auth suite's in-memory app. */
+export const TEST_JWT_SECRET = 'blog-e2e-test-secret';
 
 /** Test-header users from the Swagger checklists. */
 export const A = '507f1f77bcf86cd799439011';
@@ -41,13 +49,21 @@ export interface TestContext {
 /**
  * Starts the blog/comments/media modules against a NEW, empty in-memory MongoDB
  * replica set (transactions need a replica set) and a NEW temporary uploads folder.
- * Mirrors main.ts: global prefix /api. Call close() in afterAll.
+ * Mirrors main.ts: global prefix /api and cookie-parser. Call close() in afterAll.
+ *
+ * Auth: by default Member 1's JwtAuthGuard and the OptionalJwtAuthGuard are
+ * replaced (overrideGuard) by the test-header guards in ./test-auth.guards, so
+ * suites act as any user with as(). Member 1's RolesGuard stays real.
+ * With `realAuth: true` the real AuthModule is imported instead and nothing is
+ * overridden: log in through POST /api/auth/login (see real-auth.e2e-spec.ts).
  */
 export async function createTestApp(
   options: {
     overrides?: { provide: unknown; useValue: unknown }[];
     /** Extra modules, e.g. ReferenceSeedModule to run the real seed in a test. */
     imports?: Type<unknown>[];
+    /** Use Member 1's real AuthModule and cookie login instead of the test headers. */
+    realAuth?: boolean;
   } = {},
 ): Promise<TestContext> {
   const replSet = await MongoMemoryReplSet.create({
@@ -59,7 +75,11 @@ export async function createTestApp(
   const notifications: SentNotification[] = [];
   let builder = Test.createTestingModule({
     imports: [
-      ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+      ConfigModule.forRoot({
+        isGlobal: true,
+        ignoreEnvFile: true,
+        load: [() => ({ JWT_ACCESS_SECRET: TEST_JWT_SECRET, COOKIE_SECURE: 'false' })],
+      }),
       MongooseModule.forRoot(replSet.getUri('blog-e2e')),
       MediaModule,
       BlogModule,
@@ -68,6 +88,7 @@ export async function createTestApp(
       ReportsModule,
       TicketsModule,
       ReferenceModule,
+      ...(options.realAuth ? [AuthModule] : []),
       ...(options.imports ?? []),
     ],
   })
@@ -77,6 +98,13 @@ export async function createTestApp(
         notifications.push({ userId: userId.toString(), type, data });
       },
     });
+  if (!options.realAuth) {
+    builder = builder
+      .overrideGuard(JwtAuthGuard)
+      .useValue(new TestHeaderJwtAuthGuard())
+      .overrideGuard(OptionalJwtAuthGuard)
+      .useValue(new TestHeaderOptionalAuthGuard());
+  }
   for (const o of options.overrides ?? []) {
     builder = builder.overrideProvider(o.provide).useValue(o.useValue);
   }
@@ -86,6 +114,7 @@ export async function createTestApp(
     const moduleRef = await builder.compile();
     app = moduleRef.createNestApplication({ logger: false });
     app.setGlobalPrefix('api');
+    app.use(cookieParser());
     await app.init();
   } catch (err) {
     // Startup failed (e.g. the production check): close the half-created
@@ -117,7 +146,7 @@ export async function createTestApp(
   };
 }
 
-/** Adds the TEMP test-auth headers. */
+/** Adds the test-header auth (read by ./test-auth.guards; 'user' means traveler). */
 export function as<T extends request.Test>(req: T, userId: string, role?: string): T {
   req.set('x-user-id', userId);
   if (role) req.set('x-user-role', role);
