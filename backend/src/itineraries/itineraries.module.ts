@@ -22,15 +22,22 @@ import { HotelsModule } from '../hotels/hotels.module';
 import { ItineraryHotelsController } from './itinerary-hotels.controller';
 
 import { MediaModule } from '../media/media.module';
+import { UsersModule } from '../users/users.module';
+import {
+  ExchangeRate,
+  ExchangeRateSchema,
+} from './schemas/exchange-rate.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
+      { name: ExchangeRate.name, schema: ExchangeRateSchema },
     ]),
     FlightsModule,
     HotelsModule,
     MediaModule,
+    UsersModule,
   ],
   controllers: [
     ItinerariesController,

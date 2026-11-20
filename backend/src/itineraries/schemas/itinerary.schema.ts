@@ -37,13 +37,22 @@ export class Itinerary {
     type: String,
     required: true,
     trim: true,
+    minlength: 1,
+    maxlength: 100,
   })
   title!: string;
 
   @Prop({
     type: [MongooseSchema.Types.ObjectId],
     ref: 'Country',
-    default: [],
+    required: true,
+    validate: {
+      validator: (ids: Types.ObjectId[]) =>
+        Array.isArray(ids) &&
+        ids.length > 0 &&
+        new Set(ids.map((id) => id.toString())).size === ids.length,
+      message: 'At least one unique country must be selected',
+    },
   })
   countryIds!: Types.ObjectId[];
 
@@ -93,12 +102,15 @@ export class Itinerary {
 export const ItinerarySchema =
   SchemaFactory.createForClass(Itinerary);
 
+// Optimize public itinerary retrieval
 ItinerarySchema.index({
   visibility: 1,
   createdAt: -1,
   _id: -1,
 });
 
+// Calculate each itinerary day's date from its order
+// and the itinerary start date.
 ItinerarySchema.set('toJSON', {
   virtuals: true,
 

@@ -6,6 +6,11 @@ import { Schema as MongooseSchema, Types } from 'mongoose';
 export class TransportCost {
   @Prop({
     type: MongooseSchema.Types.ObjectId,
+  })
+  dayId?: Types.ObjectId;
+
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
     ref: 'City',
     required: true,
   })
@@ -17,6 +22,14 @@ export class TransportCost {
     required: true,
   })
   toCityId!: Types.ObjectId;
+
+  @Prop({
+    type: String,
+    trim: true,
+    minlength: 1,
+    maxlength: 50,
+  })
+  mode?: string;
 
   @Prop({
     type: String,

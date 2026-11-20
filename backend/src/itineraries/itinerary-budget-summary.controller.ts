@@ -9,7 +9,6 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiOperation,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
@@ -18,8 +17,12 @@ import type { Request } from 'express';
 
 import { ItinerariesService } from './itineraries.service';
 
-import { ItinerariesLocalTestGuard } from
-  './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiItineraryOperation } from './itinerary-swagger.decorator';
+import {
+  BudgetSummaryResponseDto,
+  ConvertedBudgetResponseDto,
+} from './dto/itinerary-response.dto';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -29,15 +32,20 @@ type AuthenticatedRequest = Request & {
 
 @ApiTags('Itinerary Budget Summary')
 @Controller('itineraries/:id/budget-summary')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 export class ItineraryBudgetSummaryController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
   ) {}
 
   @Get()
-  @ApiOperation({
-    summary: 'Calculate itinerary budget summary',
+  @ApiItineraryOperation({
+    requirement: 'ITN-14, ITN-18',
+    summary: 'Get an itinerary budget summary',
+    description:
+      'Returns aggregate and per-day totals by original currency, including activity and transport costs.',
+    response: BudgetSummaryResponseDto,
+    params: ['id'],
   })
   getBudgetSummary(
     @Param('id') itineraryId: string,
@@ -50,15 +58,21 @@ export class ItineraryBudgetSummaryController {
   }
 
   @Get('converted')
-  @ApiOperation({
-    summary: 'Convert itinerary budget to selected currency',
+  @ApiItineraryOperation({
+    requirement: 'ITN-18',
+    summary: 'Get the converted itinerary budget',
+    description:
+      'Converts aggregate, per-day, and per-category amounts to the requested or preferred currency and includes the exchange-rate date.',
+    response: ConvertedBudgetResponseDto,
+    params: ['id'],
+    serviceUnavailable: true,
   })
   @ApiQuery({
     name: 'currency',
-    required: true,
+    required: false,
     type: String,
     example: 'USD',
-    description: 'Target ISO currency code',
+    description: 'Target ISO currency code; defaults to the authenticated user preferred currency',
   })
   getConvertedBudget(
     @Param('id') itineraryId: string,

@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -23,8 +22,9 @@ import { AddDayDto } from './dto/add-day.dto';
 import { UpdateDayDto } from './dto/update-day.dto';
 import { ReorderDaysDto } from './dto/reorder-days.dto';
 
-import { ItinerariesLocalTestGuard } from
-  './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiItineraryOperation } from './itinerary-swagger.decorator';
+import { ItineraryResponseDto } from './dto/itinerary-response.dto';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -34,15 +34,21 @@ type AuthenticatedRequest = Request & {
 
 @ApiTags('Itinerary Days')
 @Controller('itineraries/:id/days')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 export class ItineraryDaysController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
   ) {}
 
   @Post()
-  @ApiOperation({
-    summary: 'Add a day to an itinerary',
+  @ApiItineraryOperation({
+    requirement: 'ITN-05',
+    summary: 'Add an itinerary day',
+    description: 'Adds a day with a validated city ID to an owned itinerary.',
+    request: AddDayDto,
+    response: ItineraryResponseDto,
+    successStatus: 201,
+    params: ['id'],
   })
   addDay(
     @Param('id') itineraryId: string,
@@ -57,8 +63,13 @@ export class ItineraryDaysController {
   }
 
   @Patch('reorder')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-08',
     summary: 'Reorder itinerary days',
+    description: 'Reorders every itinerary day without changing day data.',
+    request: ReorderDaysDto,
+    response: ItineraryResponseDto,
+    params: ['id'],
   })
   reorderDays(
     @Param('id') itineraryId: string,
@@ -73,8 +84,13 @@ export class ItineraryDaysController {
   }
 
   @Patch(':dayId')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-05',
     summary: 'Update an itinerary day',
+    description: 'Updates the city or notes of an owned itinerary day.',
+    request: UpdateDayDto,
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId'],
   })
   updateDay(
     @Param('id') itineraryId: string,
@@ -91,8 +107,14 @@ export class ItineraryDaysController {
   }
 
   @Delete(':dayId')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-07',
     summary: 'Delete an itinerary day',
+    description:
+      'Deletes a day only when no transport expense is assigned to it; remaining days are renumbered.',
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId'],
+    conflict: true,
   })
   deleteDay(
     @Param('id') itineraryId: string,

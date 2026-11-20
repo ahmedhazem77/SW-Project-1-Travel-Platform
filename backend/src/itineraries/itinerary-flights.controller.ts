@@ -5,12 +5,12 @@ import {
   Param,
   Query,
   Req,
+  BadRequestException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiOkResponse,
-  ApiOperation,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -19,10 +19,13 @@ import { FlightSearchService } from '../flights/flight-search.service';
 import {
   FlightSearchQueryDto,
   FlightSearchResponseDto,
+  TripType,
 } from '../flights/dto/flight-search.dto';
 
 import { ItinerariesService } from './itineraries.service';
-import { ItinerariesLocalTestGuard } from './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ItineraryFlightSearchDto } from './dto/itinerary-flight-search.dto';
+import { ApiItineraryOperation } from './itinerary-swagger.decorator';
 
 type AuthenticatedRequest = Request & {
   user?: {
@@ -32,7 +35,7 @@ type AuthenticatedRequest = Request & {
 
 @ApiTags('Itineraries')
 @Controller('itineraries')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 export class ItineraryFlightsController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
@@ -40,15 +43,33 @@ export class ItineraryFlightsController {
   ) {}
 
   @Get(':id/flights')
-  @ApiOperation({
-    summary: 'ITN-26: Search flights from an itinerary',
+  @ApiItineraryOperation({
+    requirement: 'ITN-26',
+    summary: 'Search flights from an itinerary',
     description:
-      'Checks itinerary ownership and reuses the Flights module search service.',
+      'Checks itinerary ownership, derives itinerary dates, and reuses the Flights module search service. Supply a destination airport until a city-to-airport reference is available.',
+    response: FlightSearchResponseDto,
+    params: ['id'],
+    serviceUnavailable: true,
   })
-  @ApiOkResponse({ type: FlightSearchResponseDto })
+  @ApiQuery({ name: 'origin', required: true, type: String })
+  @ApiQuery({ name: 'destination', required: false, type: String })
+  @ApiQuery({ name: 'tripType', required: false, enum: TripType })
+  @ApiQuery({ name: 'departureDate', required: false, type: String })
+  @ApiQuery({ name: 'returnDate', required: false, type: String })
+  @ApiQuery({ name: 'adults', required: false, type: Number })
+  @ApiQuery({ name: 'children', required: false, type: Number })
+  @ApiQuery({ name: 'infants', required: false, type: Number })
+  @ApiQuery({ name: 'cabinClass', required: false, type: String })
+  @ApiQuery({ name: 'minPrice', required: false, type: Number })
+  @ApiQuery({ name: 'maxPrice', required: false, type: Number })
+  @ApiQuery({ name: 'sortBy', required: false, type: String })
+  @ApiQuery({ name: 'sortOrder', required: false, type: String })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   async searchFlights(
     @Param('id') itineraryId: string,
-    @Query() query: FlightSearchQueryDto,
+    @Query() query: ItineraryFlightSearchDto,
     @Req() request: AuthenticatedRequest,
   ): Promise<FlightSearchResponseDto> {
     const userId = request.user?.userId;
@@ -56,11 +77,39 @@ export class ItineraryFlightsController {
     if (!userId) {
       throw new UnauthorizedException('Authentication required');
     }
+    if (!query.origin) {
+      throw new BadRequestException(
+        'An origin airport is required',
+      );
+    }
 
-    // Verify that the itinerary belongs to this user.
-    await this.itinerariesService.findOne(itineraryId, userId);
+    const itineraryContext =
+      await this.itinerariesService.getFlightSearchContext(
+        itineraryId,
+        userId,
+      );
+    if (!query.destination) {
+      throw new BadRequestException(
+        `destination airport is required because the itinerary city (${itineraryContext.destinationCityId}) cannot be mapped to airport city data`,
+      );
+    }
 
-    // Reuse Member 2's flight-search implementation.
-    return this.flightSearchService.search(query);
+    const tripType = query.tripType ?? TripType.ONE_WAY;
+    const searchQuery = Object.assign(
+      new FlightSearchQueryDto(),
+      query,
+      {
+        destination: query.destination,
+        departureDate:
+          query.departureDate ??
+          itineraryContext.departureDate,
+        returnDate:
+          tripType === TripType.ROUND_TRIP
+            ? query.returnDate ?? itineraryContext.returnDate
+            : query.returnDate,
+        tripType,
+      },
+    );
+    return this.flightSearchService.search(searchQuery);
   }
 }

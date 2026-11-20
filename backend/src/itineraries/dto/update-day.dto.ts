@@ -1,5 +1,10 @@
 
-import { IsMongoId, IsOptional } from 'class-validator';
+import {
+  IsMongoId,
+  IsOptional,
+  IsString,
+} from 'class-validator';
+
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateDayDto {
@@ -10,4 +15,12 @@ export class UpdateDayDto {
   @IsOptional()
   @IsMongoId()
   cityId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Updated notes for this itinerary day',
+    example: 'Visit the Colosseum in the morning',
+  })
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }

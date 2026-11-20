@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -22,8 +21,9 @@ import { ItinerariesService } from './itineraries.service';
 import { AddTransportCostDto } from './dto/add-transport-cost.dto';
 import { UpdateTransportCostDto } from './dto/update-transport-cost.dto';
 
-import { ItinerariesLocalTestGuard } from
-  './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiItineraryOperation } from './itinerary-swagger.decorator';
+import { ItineraryResponseDto } from './dto/itinerary-response.dto';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -33,15 +33,22 @@ type AuthenticatedRequest = Request & {
 
 @ApiTags('Itinerary Transportation')
 @Controller('itineraries/:id/transport-costs')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 export class ItineraryTransportController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
   ) {}
 
   @Post()
-  @ApiOperation({
-    summary: 'Add an intercity transportation cost',
+  @ApiItineraryOperation({
+    requirement: 'ITN-16',
+    summary: 'Add an intercity transport expense',
+    description:
+      'Adds a transport expense with a required itinerary day ID and transport mode.',
+    request: AddTransportCostDto,
+    response: ItineraryResponseDto,
+    successStatus: 201,
+    params: ['id'],
   })
   addTransportCost(
     @Param('id') itineraryId: string,
@@ -56,8 +63,13 @@ export class ItineraryTransportController {
   }
 
   @Patch(':transportId')
-  @ApiOperation({
-    summary: 'Update an intercity transportation cost',
+  @ApiItineraryOperation({
+    requirement: 'ITN-16',
+    summary: 'Update an intercity transport expense',
+    description: 'Updates an owned transport expense.',
+    request: UpdateTransportCostDto,
+    response: ItineraryResponseDto,
+    params: ['id', 'transportId'],
   })
   updateTransportCost(
     @Param('id') itineraryId: string,
@@ -74,8 +86,12 @@ export class ItineraryTransportController {
   }
 
   @Delete(':transportId')
-  @ApiOperation({
-    summary: 'Delete an intercity transportation cost',
+  @ApiItineraryOperation({
+    requirement: 'ITN-16',
+    summary: 'Delete an intercity transport expense',
+    description: 'Deletes an owned transport expense.',
+    response: ItineraryResponseDto,
+    params: ['id', 'transportId'],
   })
   deleteTransportCost(
     @Param('id') itineraryId: string,

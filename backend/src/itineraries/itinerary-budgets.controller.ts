@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -22,8 +21,9 @@ import { ItinerariesService } from './itineraries.service';
 import { AddBudgetEntryDto } from './dto/add-budget-entry.dto';
 import { UpdateBudgetEntryDto } from './dto/update-budget-entry.dto';
 
-import { ItinerariesLocalTestGuard } from
-  './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiItineraryOperation } from './itinerary-swagger.decorator';
+import { ItineraryResponseDto } from './dto/itinerary-response.dto';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -33,15 +33,21 @@ type AuthenticatedRequest = Request & {
 
 @ApiTags('Itinerary Budgets')
 @Controller('itineraries/:id/days/:dayId/budgets')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 export class ItineraryBudgetsController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
   ) {}
 
   @Post()
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-14',
     summary: 'Add a budget entry to an itinerary day',
+    description: 'Adds a validated category expense to an owned day.',
+    request: AddBudgetEntryDto,
+    response: ItineraryResponseDto,
+    successStatus: 201,
+    params: ['id', 'dayId'],
   })
   addBudget(
     @Param('id') itineraryId: string,
@@ -58,8 +64,13 @@ export class ItineraryBudgetsController {
   }
 
   @Patch(':budgetId')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-14',
     summary: 'Update an itinerary budget entry',
+    description: 'Updates a budget entry belonging to the authenticated owner.',
+    request: UpdateBudgetEntryDto,
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId', 'budgetId'],
   })
   updateBudget(
     @Param('id') itineraryId: string,
@@ -78,8 +89,12 @@ export class ItineraryBudgetsController {
   }
 
   @Delete(':budgetId')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-14',
     summary: 'Delete an itinerary budget entry',
+    description: 'Deletes a budget entry belonging to the authenticated owner.',
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId', 'budgetId'],
   })
   deleteBudget(
     @Param('id') itineraryId: string,

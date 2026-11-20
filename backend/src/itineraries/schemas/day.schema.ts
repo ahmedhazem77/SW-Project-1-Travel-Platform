@@ -14,6 +14,8 @@ import {
 
 @Schema()
 export class ItineraryDay {
+  date?: string;
+
   @Prop({
     type: Number,
     required: true,
@@ -29,16 +31,23 @@ export class ItineraryDay {
   cityId!: Types.ObjectId;
 
   @Prop({
+    type: String,
+    trim: true,
+    default: '',
+  })
+  notes!: string;
+
+  @Prop({
     type: [ActivitySchema],
     default: [],
   })
   activities!: Activity[];
 
   @Prop({
-  type: [BudgetEntrySchema],
-  default: [],
-})
-budgets!: BudgetEntry[];
+    type: [BudgetEntrySchema],
+    default: [],
+  })
+  budgets!: BudgetEntry[];
 }
 
 export const ItineraryDaySchema =

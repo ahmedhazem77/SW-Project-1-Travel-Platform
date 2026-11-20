@@ -47,6 +47,29 @@ export class Activity {
     default: [],
   })
   images!: ActivityImage[];
+
+  @Prop({
+    type: String,
+    match: /^([01]\d|2[0-3]):[0-5]\d$/,
+  })
+  time?: string;
+
+  @Prop({
+    type: Number,
+    min: 0,
+    validate: {
+      validator: Number.isInteger,
+      message: 'Cost must be an integer',
+    },
+  })
+  costMinor?: number;
+
+  @Prop({
+    type: String,
+    uppercase: true,
+    match: /^[A-Z]{3}$/,
+  })
+  costCurrency?: string;
 }
 
 export const ActivitySchema =

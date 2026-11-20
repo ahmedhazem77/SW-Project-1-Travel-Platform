@@ -1,5 +1,6 @@
 
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -12,7 +13,8 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiOperation,
+  ApiConsumes,
+  ApiBody,
   ApiTags,
 } from '@nestjs/swagger';
 
@@ -24,9 +26,9 @@ import { AddActivityDto } from './dto/add-activity.dto';
 import { UpdateActivityDto } from './dto/update-activity.dto';
 
 import { ImageUpload } from '../media/media.decorators';
-
-import { ItinerariesLocalTestGuard } from
-  './guards/itineraries-local-test.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ApiItineraryOperation } from './itinerary-swagger.decorator';
+import { ItineraryResponseDto } from './dto/itinerary-response.dto';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -36,15 +38,22 @@ type AuthenticatedRequest = Request & {
 
 @ApiTags('Itinerary Activities')
 @Controller('itineraries/:id/days/:dayId/activities')
-@UseGuards(ItinerariesLocalTestGuard)
+@UseGuards(JwtAuthGuard)
 export class ItineraryActivitiesController {
   constructor(
     private readonly itinerariesService: ItinerariesService,
   ) {}
 
   @Post()
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-10',
     summary: 'Add an activity to an itinerary day',
+    description:
+      'Adds an activity with optional validated time and cost to an owned itinerary day.',
+    request: AddActivityDto,
+    response: ItineraryResponseDto,
+    successStatus: 201,
+    params: ['id', 'dayId'],
   })
   addActivity(
     @Param('id') itineraryId: string,
@@ -61,8 +70,13 @@ export class ItineraryActivitiesController {
   }
 
   @Patch(':activityId')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-10',
     summary: 'Update an itinerary activity',
+    description: 'Updates an activity belonging to the authenticated owner.',
+    request: UpdateActivityDto,
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId', 'activityId'],
   })
   updateActivity(
     @Param('id') itineraryId: string,
@@ -81,8 +95,12 @@ export class ItineraryActivitiesController {
   }
 
   @Delete(':activityId')
-  @ApiOperation({
+  @ApiItineraryOperation({
+    requirement: 'ITN-10',
     summary: 'Delete an itinerary activity',
+    description: 'Deletes an activity belonging to the authenticated owner.',
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId', 'activityId'],
   })
   deleteActivity(
     @Param('id') itineraryId: string,
@@ -99,11 +117,28 @@ export class ItineraryActivitiesController {
   }
 
   @Post(':activityId/images')
-  @ImageUpload('images', 10)
-  @ApiOperation({
-    summary: 'Upload images to an itinerary activity',
+  @ImageUpload('images', 5)
+  @ApiItineraryOperation({
+    requirement: 'ITN-12, GEN-08',
+    summary: 'Upload activity images',
     description:
-      'Uploads JPEG, PNG or WebP images using the shared MediaModule. Maximum 5 MB per file.',
+      'Upload JPG or PNG images for an itinerary activity. ' +
+      'Maximum 5 images per activity and 5 MB per image.',
+    response: ItineraryResponseDto,
+    successStatus: 201,
+    params: ['id', 'dayId', 'activityId'],
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        images: {
+          type: 'array',
+          items: { type: 'string', format: 'binary' },
+        },
+      },
+    },
   })
   uploadImages(
     @Param('id') itineraryId: string,
@@ -112,6 +147,37 @@ export class ItineraryActivitiesController {
     @UploadedFiles() files: Express.Multer.File[],
     @Req() req: AuthenticatedRequest,
   ) {
+    if (!files || files.length === 0) {
+      throw new BadRequestException(
+        'At least one image must be uploaded',
+      );
+    }
+
+    if (files.length > 5) {
+      throw new BadRequestException(
+        'Maximum 5 images per upload',
+      );
+    }
+
+    const allowedMimeTypes = [
+      'image/jpeg',
+      'image/png',
+    ];
+
+    for (const file of files) {
+      if (!allowedMimeTypes.includes(file.mimetype)) {
+        throw new BadRequestException(
+          'Only JPG and PNG images are allowed',
+        );
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        throw new BadRequestException(
+          'Each image must not exceed 5 MB',
+        );
+      }
+    }
+
     return this.itinerariesService.addActivityImages(
       itineraryId,
       dayId,
@@ -122,8 +188,12 @@ export class ItineraryActivitiesController {
   }
 
   @Delete(':activityId/images/:imageId')
-  @ApiOperation({
-    summary: 'Remove an image from an activity',
+  @ApiItineraryOperation({
+    requirement: 'ITN-12',
+    summary: 'Remove an activity image',
+    description: 'Removes one image from an owned activity.',
+    response: ItineraryResponseDto,
+    params: ['id', 'dayId', 'activityId', 'imageId'],
   })
   deleteImage(
     @Param('id') itineraryId: string,

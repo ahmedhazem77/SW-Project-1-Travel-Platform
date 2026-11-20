@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -31,14 +32,32 @@ import { SearchPublicItinerariesDto } from './dto/search-public-itineraries.dto'
 import { MediaService } from '../media/media.service';
 import {
   BudgetSummary,
+  BudgetCategoryTotals,
   CurrencyBudgetSummary,
+  ConvertedDayBudgetSummary,
 } from './interfaces/budget-summary.interface';
+import { UsersService } from '../users/users.service';
+import { FindMyItinerariesDto } from './dto/find-my-itineraries.dto';
+import { CityGroupSummary } from './interfaces/budget-summary.interface';
+import { UserStatus } from '../enums/user-status.enum';
 
 function currencyDecimals(currency: string): number {
   return new Intl.NumberFormat('en', {
     style: 'currency',
     currency,
   }).resolvedOptions().maximumFractionDigits ?? 2;
+}
+
+function dateForDayOrder(startDate: Date, order: number): string {
+  const date = new Date(startDate);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + order - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+export interface PublicAuthor {
+  id: string;
+  name: string;
 }
 
 @Injectable()
@@ -49,6 +68,7 @@ export class ItinerariesService {
     private readonly itineraryModel: Model<Itinerary>,
     private readonly exchangeRatesService: ExchangeRatesService,
     private readonly mediaService: MediaService,
+    private readonly usersService: UsersService,
   ) {}
 
 
@@ -70,16 +90,41 @@ export class ItinerariesService {
 
   async findMyItineraries(
     userId: string,
-  ): Promise<ItineraryDocument[]> {
-    return this.itineraryModel
-      .find({ ownerId: new Types.ObjectId(userId) })
-      .exec();
+    dto: FindMyItinerariesDto = {
+      page: 1,
+      limit: 10,
+    },
+  ) {
+    const page = dto.page ?? 1;
+    const limit = dto.limit ?? 10;
+    const filter = {
+      ownerId: new Types.ObjectId(userId),
+    };
+    const skip = (page - 1) * limit;
+    const [data, total] = await Promise.all([
+      this.itineraryModel
+        .find(filter)
+        .sort({ updatedAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .exec(),
+      this.itineraryModel.countDocuments(filter).exec(),
+    ]);
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async findOne(
     itineraryId: string,
     userId: string,
-  ): Promise<ItineraryDocument> {
+  ): Promise<ItineraryDocument & { cityGroups: CityGroupSummary[] }> {
     // Step 1: Validate the itinerary ID
     if (!Types.ObjectId.isValid(itineraryId)) {
       throw new BadRequestException('Invalid itinerary ID');
@@ -98,7 +143,114 @@ export class ItinerariesService {
         'You do not have access to this itinerary',
       );
     }
-    return itinerary;
+    return Object.assign(itinerary, {
+      cityGroups: this.calculateCityGroups(itinerary),
+    });
+  }
+
+  async getHotelSearchContext(
+    itineraryId: string,
+    userId: string,
+    selectedDayId?: string,
+    selectedCityId?: string,
+  ) {
+    const itinerary = await this.findOne(itineraryId, userId);
+    const orderedDays = [...itinerary.days].sort(
+      (a, b) => a.order - b.order,
+    );
+    if (!orderedDays.length) {
+      throw new BadRequestException(
+        'Add itinerary days before searching for hotels',
+      );
+    }
+
+    let selectedIndex = 0;
+    if (selectedDayId) {
+      if (!Types.ObjectId.isValid(selectedDayId)) {
+        throw new BadRequestException('Invalid itinerary day ID');
+      }
+      selectedIndex = orderedDays.findIndex(
+        (day) =>
+          String(
+            (day as typeof day & { _id: Types.ObjectId })._id,
+          ) === selectedDayId,
+      );
+      if (selectedIndex < 0) {
+        throw new NotFoundException(
+          'Itinerary day not found',
+        );
+      }
+    } else if (selectedCityId) {
+      selectedIndex = orderedDays.findIndex(
+        (day) => day.cityId.toString() === selectedCityId,
+      );
+      if (selectedIndex < 0) {
+        throw new BadRequestException(
+          'Selected city is not part of this itinerary',
+        );
+      }
+    }
+
+    const cityId = orderedDays[selectedIndex].cityId.toString();
+    let firstIndex = selectedIndex;
+    let lastIndex = selectedIndex;
+    while (
+      firstIndex > 0 &&
+      orderedDays[firstIndex - 1].cityId.toString() === cityId
+    ) {
+      firstIndex -= 1;
+    }
+    while (
+      lastIndex + 1 < orderedDays.length &&
+      orderedDays[lastIndex + 1].cityId.toString() === cityId
+    ) {
+      lastIndex += 1;
+    }
+
+    const dateForOrder = (order: number) => {
+      const date = new Date(itinerary.startDate);
+      date.setUTCHours(0, 0, 0, 0);
+      date.setUTCDate(date.getUTCDate() + order - 1);
+      return date.toISOString().slice(0, 10);
+    };
+    const checkOut = new Date(
+      `${dateForOrder(orderedDays[lastIndex].order)}T00:00:00.000Z`,
+    );
+    checkOut.setUTCDate(checkOut.getUTCDate() + 1);
+
+    return {
+      cityId,
+      checkIn: dateForOrder(orderedDays[firstIndex].order),
+      checkOut: checkOut.toISOString().slice(0, 10),
+    };
+  }
+
+  async getFlightSearchContext(
+    itineraryId: string,
+    userId: string,
+  ) {
+    const itinerary = await this.findOne(itineraryId, userId);
+    const orderedDays = [...itinerary.days].sort(
+      (a, b) => a.order - b.order,
+    );
+    const firstDay = orderedDays[0];
+    const lastDay = orderedDays[orderedDays.length - 1];
+    if (!firstDay || !lastDay) {
+      throw new BadRequestException(
+        'Add at least one itinerary day before searching for flights',
+      );
+    }
+    const dateForOrder = (order: number) => {
+      const date = new Date(itinerary.startDate);
+      date.setUTCHours(0, 0, 0, 0);
+      date.setUTCDate(date.getUTCDate() + order - 1);
+      return date.toISOString().slice(0, 10);
+    };
+    return {
+      destinationCityId: firstDay.cityId.toString(),
+      departureDate: dateForOrder(firstDay.order),
+      returnDate: dateForOrder(lastDay.order),
+    };
   }
 
   async update(
@@ -153,14 +305,23 @@ export class ItinerariesService {
     // Check that the itinerary exists and belongs to the user
     const itinerary = await this.findOne(itineraryId, userId);
     // Determine the position of the new day
-    const nextOrder = itinerary.days.length + 1;
-    // Add a new embedded day
-    itinerary.days.push({
-      order: nextOrder,
-      cityId: new Types.ObjectId(dto.cityId),
-      activities: [],
-      budgets: [],
-    });
+
+const nextOrder = itinerary.days.length + 1;
+
+if (nextOrder > 60) {
+  throw new BadRequestException(
+    'An itinerary cannot exceed 60 days',
+  );
+}
+
+itinerary.days.push({
+  order: nextOrder,
+  cityId: new Types.ObjectId(dto.cityId),
+  notes: dto.notes ?? '',
+  activities: [],
+  budgets: [],
+});
+
     // Save the updated itinerary document
     return itinerary.save();
   }
@@ -189,9 +350,15 @@ export class ItinerariesService {
       throw new NotFoundException('Day not found');
     }
     // 5. Update the city if a new one was provided
-    if (dto.cityId !== undefined) {
-      day.cityId = new Types.ObjectId(dto.cityId);
-    }
+
+if (dto.cityId !== undefined) {
+  day.cityId = new Types.ObjectId(dto.cityId);
+}
+
+if (dto.notes !== undefined) {
+  day.notes = dto.notes;
+}
+
     // 6. Save the updated itinerary
     return itinerary.save();
   }
@@ -210,6 +377,15 @@ export class ItinerariesService {
     );
     if (dayIndex === -1) {
       throw new NotFoundException('Day not found');
+    }
+    if (
+      itinerary.transportCosts.some(
+        (cost) => cost.dayId?.toString() === dayId,
+      )
+    ) {
+      throw new ConflictException(
+        'Reassign or delete transport costs before deleting this day',
+      );
     }
     const removedDay = itinerary.days[dayIndex];
     const filenames = removedDay.activities.flatMap((activity) =>
@@ -280,6 +456,11 @@ export class ItinerariesService {
     if (!Types.ObjectId.isValid(dayId)) {
       throw new BadRequestException('Invalid day ID');
     }
+    if (dto.costMinor !== undefined && !dto.costCurrency) {
+      throw new BadRequestException(
+        'costCurrency is required when costMinor is provided',
+      );
+    }
     // 2. Find the itinerary and verify ownership
     const itinerary = await this.findOne(itineraryId, userId);
     // 3. Find the day inside the itinerary
@@ -296,6 +477,9 @@ export class ItinerariesService {
     day.activities.push({
       title: dto.title,
       description: dto.description,
+      time: dto.time,
+      costMinor: dto.costMinor,
+      costCurrency: dto.costCurrency,
       attractionId: dto.attractionId
         ? new Types.ObjectId(dto.attractionId)
         : null,
@@ -341,11 +525,33 @@ export class ItinerariesService {
     if (!activity) {
       throw new NotFoundException('Activity not found');
     }
+    const effectiveCostMinor =
+      dto.costMinor !== undefined
+        ? dto.costMinor
+        : activity.costMinor;
+    const effectiveCostCurrency =
+      dto.costCurrency !== undefined
+        ? dto.costCurrency
+        : activity.costCurrency;
+    if (effectiveCostMinor !== undefined && !effectiveCostCurrency) {
+      throw new BadRequestException(
+        'costCurrency is required when costMinor is provided',
+      );
+    }
     if (dto.title !== undefined) {
       activity.title = dto.title;
     }
     if (dto.description !== undefined) {
       activity.description = dto.description;
+    }
+    if (dto.time !== undefined) {
+      activity.time = dto.time;
+    }
+    if (dto.costMinor !== undefined) {
+      activity.costMinor = dto.costMinor;
+    }
+    if (dto.costCurrency !== undefined) {
+      activity.costCurrency = dto.costCurrency;
     }
     if (dto.attractionId !== undefined) {
       activity.attractionId = new Types.ObjectId(
@@ -422,7 +628,7 @@ export class ItinerariesService {
       throw new BadRequestException('At least one image is required');
     }
     // Apply an activity-wide cap, not merely a per-request limit.
-    const MAX_ACTIVITY_IMAGES = 10;
+    const MAX_ACTIVITY_IMAGES = 5;
     if (activity.images.length + files.length > MAX_ACTIVITY_IMAGES) {
       throw new BadRequestException(
         `An activity can have at most ${MAX_ACTIVITY_IMAGES} images`,
@@ -643,6 +849,26 @@ export class ItinerariesService {
   ): Promise<ItineraryDocument> {
     // Verify the itinerary belongs to the user
     const itinerary = await this.findOne(itineraryId, userId);
+    if (!dto.dayId) {
+      throw new BadRequestException(
+        'dayId is required for a transport cost',
+      );
+    }
+    if (!Types.ObjectId.isValid(dto.dayId)) {
+      throw new BadRequestException('Invalid itinerary day ID');
+    }
+    const dayId = dto.dayId;
+    const dayExists = itinerary.days.some(
+      (day) =>
+        String(
+          (day as typeof day & { _id: Types.ObjectId })._id,
+        ) === dayId,
+    );
+    if (!dayExists) {
+      throw new NotFoundException(
+        'Itinerary day not found',
+      );
+    }
     // Departure and arrival should be different cities
     if (dto.fromCityId === dto.toCityId) {
       throw new BadRequestException(
@@ -651,8 +877,10 @@ export class ItinerariesService {
     }
     // Add the expense to the itinerary
     itinerary.transportCosts.push({
+      dayId: new Types.ObjectId(dayId),
       fromCityId: new Types.ObjectId(dto.fromCityId),
       toCityId: new Types.ObjectId(dto.toCityId),
+      mode: dto.mode,
       description: dto.description,
       amountMinor: dto.amountMinor,
       currency: dto.currency,
@@ -681,6 +909,25 @@ export class ItinerariesService {
     if (!transport) {
       throw new NotFoundException('Transport cost not found');
     }
+    if (dto.dayId !== undefined) {
+      if (!Types.ObjectId.isValid(dto.dayId)) {
+        throw new BadRequestException(
+          'Invalid itinerary day ID',
+        );
+      }
+      const dayExists = itinerary.days.some(
+        (day) =>
+          String(
+            (day as typeof day & { _id: Types.ObjectId })._id,
+          ) === dto.dayId,
+      );
+      if (!dayExists) {
+        throw new NotFoundException(
+          'Itinerary day not found',
+        );
+      }
+      transport.dayId = new Types.ObjectId(dto.dayId);
+    }
     // Validate the final route, including unchanged fields
     const fromCityId =
       dto.fromCityId ?? transport.fromCityId.toString();
@@ -705,6 +952,9 @@ export class ItinerariesService {
     }
     if (dto.currency !== undefined) {
       transport.currency = dto.currency;
+    }
+    if (dto.mode !== undefined) {
+      transport.mode = dto.mode;
     }
     return itinerary.save();
   }
@@ -733,17 +983,109 @@ export class ItinerariesService {
     return itinerary.save();
   }
 
+  private calculateCityGroups(
+    itinerary: ItineraryDocument,
+  ): CityGroupSummary[] {
+    const orderedDays = [...itinerary.days].sort(
+      (a, b) => a.order - b.order,
+    );
+    const groups: CityGroupSummary[] = [];
+
+    for (const day of orderedDays) {
+      if (!day.cityId) {
+        continue;
+      }
+      const cityId = day.cityId.toString();
+      const previous = groups[groups.length - 1];
+      if (previous && previous.cityId === cityId) {
+        previous.endDayOrder = day.order;
+        previous.dayCount += 1;
+      } else {
+        groups.push({
+          cityId,
+          startDayOrder: day.order,
+          endDayOrder: day.order,
+          dayCount: 1,
+          budgetSubtotal: [],
+        });
+      }
+
+      const subtotalMap = new Map<
+        string,
+        number
+      >();
+      const group =
+        groups[groups.length - 1];
+
+      for (const entry of day.budgets ?? []) {
+        subtotalMap.set(
+          entry.currency,
+          (subtotalMap.get(entry.currency) ?? 0) +
+            entry.amountMinor,
+        );
+      }
+      for (const activity of day.activities ?? []) {
+        if (
+          activity.costMinor !== undefined &&
+          activity.costCurrency
+        ) {
+          subtotalMap.set(
+            activity.costCurrency,
+            (subtotalMap.get(activity.costCurrency) ?? 0) +
+              activity.costMinor,
+          );
+        }
+      }
+      for (const transport of itinerary.transportCosts ?? []) {
+        if (
+          transport.dayId &&
+          transport.dayId.toString() ===
+            (day as typeof day & { _id: Types.ObjectId })._id.toString()
+        ) {
+          subtotalMap.set(
+            transport.currency,
+            (subtotalMap.get(transport.currency) ?? 0) +
+              transport.amountMinor,
+          );
+        }
+      }
+
+      const existingSubtotals =
+        new Map(
+          group.budgetSubtotal.map((item) => [
+            item.currency,
+            item.totalMinor,
+          ]),
+        );
+      for (const [currency, amount] of subtotalMap) {
+        existingSubtotals.set(
+          currency,
+          (existingSubtotals.get(currency) ?? 0) + amount,
+        );
+      }
+      group.budgetSubtotal = Array.from(
+        existingSubtotals,
+        ([currency, totalMinor]) => ({
+          currency,
+          totalMinor,
+        }),
+      );
+    }
+
+    return groups;
+  }
+
   async calculateBudget(
     itineraryId: string,
     userId: string,
   ): Promise<BudgetSummary> {
-    // 1. Find itinerary and verify ownership
     const itinerary = await this.findOne(itineraryId, userId);
-    // 2. Keep separate totals for each currency
     const totals = new Map<string, CurrencyBudgetSummary>();
-    // 3. Get or initialize a currency summary
-    const getSummary = (currency: string) => {
-      let summary = totals.get(currency);
+    const getSummary = (
+      map: Map<string, CurrencyBudgetSummary>,
+      currency: string,
+    ) => {
+      let summary = map.get(currency);
       if (!summary) {
         summary = {
           currency,
@@ -754,51 +1096,130 @@ export class ItinerariesService {
           intercityTransportationMinor: 0,
           totalMinor: 0,
         };
-        totals.set(currency, summary);
+        map.set(currency, summary);
       }
       return summary;
     };
-    // 4. Calculate all daily budget entries
+
+    const daySummaries = new Map<
+      string,
+      Map<string, CurrencyBudgetSummary>
+    >();
+
     for (const day of itinerary.days) {
+      const dayId = String(
+        (day as typeof day & { _id: Types.ObjectId })._id,
+      );
+      const dayTotals =
+        daySummaries.get(dayId) ??
+        new Map<string, CurrencyBudgetSummary>();
+      daySummaries.set(dayId, dayTotals);
+
       for (const entry of day.budgets) {
-        const summary = getSummary(entry.currency);
+        const summary = getSummary(
+          totals,
+          entry.currency,
+        );
+        const daySummary = getSummary(
+          dayTotals,
+          entry.currency,
+        );
         switch (entry.category) {
           case 'food':
             summary.foodMinor += entry.amountMinor;
+            daySummary.foodMinor += entry.amountMinor;
             break;
           case 'accommodation':
             summary.accommodationMinor += entry.amountMinor;
+            daySummary.accommodationMinor += entry.amountMinor;
             break;
           case 'local_transportation':
             summary.localTransportationMinor += entry.amountMinor;
+            daySummary.localTransportationMinor += entry.amountMinor;
             break;
           case 'activities':
             summary.activitiesMinor += entry.amountMinor;
+            daySummary.activitiesMinor += entry.amountMinor;
             break;
         }
         summary.totalMinor += entry.amountMinor;
+        daySummary.totalMinor += entry.amountMinor;
+      }
+
+      for (const activity of day.activities ?? []) {
+        if (
+          activity.costMinor !== undefined &&
+          activity.costCurrency
+        ) {
+          const summary = getSummary(
+            totals,
+            activity.costCurrency,
+          );
+          const daySummary = getSummary(
+            dayTotals,
+            activity.costCurrency,
+          );
+          summary.activitiesMinor += activity.costMinor;
+          summary.totalMinor += activity.costMinor;
+          daySummary.activitiesMinor += activity.costMinor;
+          daySummary.totalMinor += activity.costMinor;
+        }
       }
     }
-    // 5. Add intercity transport expenses
+
     for (const transport of itinerary.transportCosts) {
-      const summary = getSummary(transport.currency);
+      const summary = getSummary(totals, transport.currency);
       summary.intercityTransportationMinor +=
         transport.amountMinor;
       summary.totalMinor += transport.amountMinor;
+
+      if (transport.dayId) {
+        const dayId = transport.dayId.toString();
+        const dayTotals =
+          daySummaries.get(dayId) ??
+          new Map<string, CurrencyBudgetSummary>();
+        daySummaries.set(dayId, dayTotals);
+        const daySummary = getSummary(
+          dayTotals,
+          transport.currency,
+        );
+        daySummary.intercityTransportationMinor +=
+          transport.amountMinor;
+        daySummary.totalMinor += transport.amountMinor;
+      }
     }
-    // 6. Return the calculated summary
+
     return {
       itineraryId,
       currencies: Array.from(totals.values()),
+      days: itinerary.days.map((day) => {
+        const dayId = String(
+          (day as typeof day & { _id: Types.ObjectId })._id,
+        );
+        return {
+          dayId,
+          order: day.order,
+          currencies: Array.from(
+            (daySummaries.get(dayId) ??
+              new Map<string, CurrencyBudgetSummary>())
+              .values(),
+          ),
+        };
+      }),
     };
   }
 
   async calculateConvertedBudget(
     itineraryId: string,
     userId: string,
-    targetCurrency: string,
+    targetCurrency?: string,
   ) {
-    const target = targetCurrency.toUpperCase();
+    let requestedCurrency = targetCurrency;
+    if (!requestedCurrency) {
+      const user = await this.usersService.findById(userId);
+      requestedCurrency = user.preferredCurrency;
+    }
+    const target = requestedCurrency.toUpperCase();
     // 1. Validate the requested currency
     if (!/^[A-Z]{3}$/.test(target)) {
       throw new BadRequestException(
@@ -868,6 +1289,82 @@ export class ItinerariesService {
         convertedMinor,
       };
     });
+    const categoryKeys: (keyof BudgetCategoryTotals)[] = [
+      'foodMinor',
+      'accommodationMinor',
+      'localTransportationMinor',
+      'activitiesMinor',
+      'intercityTransportationMinor',
+    ];
+    const emptyCategories = (): BudgetCategoryTotals => ({
+      foodMinor: 0,
+      accommodationMinor: 0,
+      localTransportationMinor: 0,
+      activitiesMinor: 0,
+      intercityTransportationMinor: 0,
+    });
+    const convertMinor = (
+      amountMinor: number,
+      sourceCurrency: string,
+    ): number => {
+      if (amountMinor === 0 || sourceCurrency === target) {
+        return amountMinor;
+      }
+      let sourceDecimals: number;
+      try {
+        sourceDecimals = currencyDecimals(sourceCurrency);
+      } catch {
+        throw new BadRequestException(
+          `Unsupported currency: ${sourceCurrency}`,
+        );
+      }
+      const rate = exchangeData?.rates[sourceCurrency];
+      if (
+        typeof rate !== 'number' ||
+        !Number.isFinite(rate) ||
+        rate <= 0
+      ) {
+        throw new ServiceUnavailableException(
+          `Missing exchange rate for ${sourceCurrency}`,
+        );
+      }
+      const convertedMinor = Math.round(
+        (amountMinor / 10 ** sourceDecimals / rate) *
+          10 ** targetDecimals,
+      );
+      if (!Number.isSafeInteger(convertedMinor)) {
+        throw new BadRequestException(
+          'Converted amount exceeds supported range',
+        );
+      }
+      return convertedMinor;
+    };
+    const categoryTotals = emptyCategories();
+    const days: ConvertedDayBudgetSummary[] = budget.days.map((day) => {
+      const categories = emptyCategories();
+      let totalMinor = 0;
+      for (const currencySummary of day.currencies) {
+        totalMinor += convertMinor(
+          currencySummary.totalMinor,
+          currencySummary.currency,
+        );
+        for (const category of categoryKeys) {
+          categories[category] += convertMinor(
+            currencySummary[category],
+            currencySummary.currency,
+          );
+        }
+      }
+      for (const category of categoryKeys) {
+        categoryTotals[category] += categories[category];
+      }
+      return {
+        dayId: day.dayId,
+        order: day.order,
+        totalMinor,
+        categories,
+      };
+    });
     // 5. Sum all converted expenses
     const totalMinor = breakdown.reduce(
       (sum, entry) => sum + entry.convertedMinor,
@@ -883,6 +1380,8 @@ export class ItinerariesService {
       targetCurrency: target,
       totalMinor,
       breakdown,
+      categoryTotals,
+      days,
       rateDate: exchangeData?.date ?? null,
     };
   }
@@ -892,16 +1391,30 @@ export class ItinerariesService {
   ) {
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 10;
+    if (
+      dto.minDays !== undefined &&
+      dto.maxDays !== undefined &&
+      dto.minDays > dto.maxDays
+    ) {
+      throw new BadRequestException(
+        'minDays must not exceed maxDays',
+      );
+    }
     // 1. Only search public itineraries
-    const filter: {
-      visibility: ItineraryVisibility;
-      title?: {
-        $regex: string;
-        $options: string;
-      };
-    } = {
-      visibility: ItineraryVisibility.PUBLIC,
-    };
+
+const filter: Record<string, unknown> & {
+  visibility: ItineraryVisibility;
+  title?: {
+    $regex: string;
+    $options: string;
+  };
+  countryIds?: Types.ObjectId;
+  'days.cityId'?: Types.ObjectId;
+  $expr?: Record<string, unknown>;
+} = {
+  visibility: ItineraryVisibility.PUBLIC,
+};
+
     // 2. Search by title if a search term is provided
     if (dto.search?.trim()) {
       const searchTerm = dto.search.trim();
@@ -915,6 +1428,55 @@ export class ItinerariesService {
         $options: 'i',
       };
     }
+    if (dto.countryId) {
+      filter.countryIds = new Types.ObjectId(dto.countryId);
+    }
+    if (dto.cityId) {
+      filter['days.cityId'] = new Types.ObjectId(dto.cityId);
+    }
+    if (dto.minDays !== undefined || dto.maxDays !== undefined) {
+      const sizeExpr: Record<string, unknown> = {
+        $size: '$days',
+      };
+      if (dto.minDays !== undefined && dto.maxDays !== undefined) {
+        filter.$expr = {
+          $and: [
+            { $gte: [sizeExpr, dto.minDays] },
+            { $lte: [sizeExpr, dto.maxDays] },
+          ],
+        };
+      } else if (dto.minDays !== undefined) {
+        filter.$expr = { $gte: [sizeExpr, dto.minDays] };
+      } else {
+        filter.$expr = {
+          $lte: [sizeExpr, dto.maxDays],
+        };
+      }
+    }
+    const ownerIds: Types.ObjectId[] = await this.itineraryModel
+      .distinct('ownerId', filter)
+      .exec();
+    const authors = await Promise.all(
+      ownerIds.map(async (ownerId) => ({
+        ownerId,
+        author: await this.findPublicAuthor(ownerId.toString()),
+      })),
+    );
+    const authorByOwnerId = new Map(
+      authors
+        .filter(
+          (
+            entry,
+          ): entry is { ownerId: Types.ObjectId; author: PublicAuthor } =>
+            entry.author !== null,
+        )
+        .map(({ ownerId, author }) => [ownerId.toString(), author]),
+    );
+    filter.ownerId = {
+      $in: authors
+        .filter((entry) => entry.author !== null)
+        .map((entry) => entry.ownerId),
+    };
     // 3. Calculate pagination
     const skip = (page - 1) * limit;
     // 4. Fetch matching itineraries and total count
@@ -937,6 +1499,7 @@ export class ItinerariesService {
     const data = itineraries.map((itinerary) => ({
       _id: itinerary._id,
       ownerId: itinerary.ownerId,
+      author: authorByOwnerId.get(itinerary.ownerId.toString())!,
       title: itinerary.title,
       countryIds: itinerary.countryIds,
       startDate: itinerary.startDate,
@@ -981,6 +1544,9 @@ export class ItinerariesService {
         'Public itinerary not found',
       );
     }
+    if (!(await this.findPublicAuthor(source.ownerId.toString()))) {
+      throw new NotFoundException('Public itinerary not found');
+    }
     // 3. Copy days, activities, images and budgets
     const copiedDays = source.days.map((day) => ({
       order: day.order,
@@ -988,6 +1554,9 @@ export class ItinerariesService {
       activities: day.activities.map((activity) => ({
         title: activity.title,
         description: activity.description,
+        time: activity.time,
+        costMinor: activity.costMinor,
+        costCurrency: activity.costCurrency,
         attractionId: activity.attractionId ?? null,
         images: activity.images.map((image) => ({
           url: image.url,
@@ -1007,8 +1576,10 @@ export class ItinerariesService {
     // 4. Copy intercity transportation costs
     const copiedTransportCosts =
       source.transportCosts.map((transport) => ({
+        dayId: transport.dayId,
         fromCityId: transport.fromCityId,
         toCityId: transport.toCityId,
+        mode: transport.mode,
         description: transport.description,
         amountMinor: transport.amountMinor,
         currency: transport.currency,
@@ -1032,7 +1603,7 @@ export class ItinerariesService {
 
   async findPublicItinerary(
     itineraryId: string,
-  ): Promise<ItineraryDocument> {
+  ) {
     if (!Types.ObjectId.isValid(itineraryId)) {
       throw new BadRequestException('Invalid itinerary ID');
     }
@@ -1045,6 +1616,43 @@ export class ItinerariesService {
     if (!itinerary) {
       throw new NotFoundException('Public itinerary not found');
     }
-    return itinerary;
+    const author = await this.findPublicAuthor(
+      itinerary.ownerId.toString(),
+    );
+    if (!author) {
+      throw new NotFoundException('Public itinerary not found');
+    }
+    const plain =
+      typeof itinerary.toObject === 'function'
+        ? itinerary.toObject()
+        : itinerary;
+    const startDate = new Date(plain.startDate);
+    const days = plain.days.map((day) => ({
+      ...day,
+      date: Number.isInteger(day.order) && day.order > 0
+        ? dateForDayOrder(startDate, day.order)
+        : undefined,
+    }));
+    return Object.assign(plain, {
+      author,
+      days,
+      cityGroups: this.calculateCityGroups(itinerary),
+    });
+  }
+
+  private async findPublicAuthor(
+    ownerId: string,
+  ): Promise<PublicAuthor | null> {
+    try {
+      const owner = await this.usersService.findById(ownerId);
+      return owner.status === UserStatus.DEACTIVATED
+        ? null
+        : { id: ownerId, name: owner.name };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return null;
+      }
+      throw error;
+    }
   }
 }
