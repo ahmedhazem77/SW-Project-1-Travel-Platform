@@ -303,8 +303,8 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     // Member 4's receiver does not check payment <-> booking/user/currency, so the
     // refund is not handed over yet. It stays pending and nothing reaches Stripe.
     const after = await actionOf(booking._id, 'refund-request');
-    expect(after.status).toBe('pending');
-    expect(after.attempts).toBeGreaterThanOrEqual(1);
+    expect(after.status).toBe('pending'); // held: left alone, not attempted, and never delivered
+    expect(after.attempts).toBe(0);
     expect(await refundModel.countDocuments({})).toBe(0);
     expect(stripeCalls.refunds).toEqual([]);
     expect((await saved(booking._id)).status).toBe('cancelled'); // still cancelled, still retried
@@ -384,6 +384,21 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     await actions.deliverPending();
     expect((await paymentModel.findById(payment._id))!.status).toBe(PaymentStatus.CANCELLED);
     expect(stripeCalls.cancelled).toEqual([payment.stripePaymentIntentId]);
+  });
+
+  it('held refund requests do not crowd out other actions waiting for delivery', async () => {
+    const flight = await newFlight();
+    const cancelled: { _id: unknown }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const { user, booking } = await paidBooking([String(flight._id)]);
+      await bookings.cancelByUser(String(booking._id), user);
+      cancelled.push(booking);
+    }
+    await actions.deliverPending(); // everything deliverable goes; only the three held refunds stay pending
+    const { booking: later } = await paidBooking([String(flight._id)]); // its confirmation is pending
+    expect(await actions.deliverPending(1)).toBe(1); // room for one booking: the held ones must not take it
+    expect((await actionOf(later._id, 'confirmation-notification')).status).toBe('delivered');
+    expect(cancelled).toHaveLength(3);
   });
 
   it('a failed delivery stays pending, does not undo the booking, and succeeds on the next run', async () => {

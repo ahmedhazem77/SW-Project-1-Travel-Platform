@@ -121,8 +121,14 @@ export class FlightDependencies {
     );
   }
 
+  // Kinds that are not handed over yet. The worker skips them, so they cannot crowd out
+  // the actions that can be delivered.
+  heldKinds(): FlightActionKind[] {
+    return REFUND_PAYMENT_CHECKED_BY_PROVIDER ? [] : ['refund-request'];
+  }
+
   async deliver(action: FlightAction): Promise<void> {
-    if (action.kind === 'refund-request' && !REFUND_PAYMENT_CHECKED_BY_PROVIDER) {
+    if (this.heldKinds().includes(action.kind)) {
       // Fail closed: the action stays pending and is retried.
       throw new ServiceUnavailableException(
         'Refund delivery is held until Payments checks that the payment belongs to the booking, user and currency of the action',
