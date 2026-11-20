@@ -24,7 +24,10 @@ import { BookingReconcilerService } from '../../src/hotel-bookings/booking-recon
 import type { BookingAction } from '../../src/hotel-bookings/schemas/hotel-booking.schema';
 
 export async function createMember3Fixture(
-  options: { deliver?: (action: BookingAction) => Promise<void> } = {},
+  options: {
+    deliver?: (action: BookingAction) => Promise<void>;
+    realMedia?: boolean;
+  } = {},
 ) {
   let now = new Date('2026-11-13T10:00:00Z');
   let actor: Actor | null = { userId: new Types.ObjectId(), role: 'admin' };
@@ -66,26 +69,27 @@ export async function createMember3Fixture(
       minorUnitDigits: code === 'JPY' ? 0 : code === 'KWD' ? 3 : 2,
     }),
   });
-  builder.overrideProvider(HOTEL_MEDIA).useValue({
-    resolvePhotos: async (ids: string[], who: Actor) =>
-      ids.map((id) => {
-        const owner = mediaOwners.get(id);
-        if (owner && who.role !== 'admin' && owner !== who.userId.toString())
-          throw new BadRequestException('Photo is not yours');
-        return {
-          id,
-          url: '/media/' + id,
-          mime: id.endsWith('.webp')
-            ? 'image/webp'
-            : id.endsWith('.gif')
-              ? 'image/gif'
-              : id.endsWith('.png')
-                ? 'image/png'
-                : 'image/jpeg',
-          bytes: 100,
-        };
-      }),
-  });
+  if (!options.realMedia)
+    builder.overrideProvider(HOTEL_MEDIA).useValue({
+      resolvePhotos: async (ids: string[], who: Actor) =>
+        ids.map((id) => {
+          const owner = mediaOwners.get(id);
+          if (owner && who.role !== 'admin' && owner !== who.userId.toString())
+            throw new BadRequestException('Photo is not yours');
+          return {
+            id,
+            url: '/media/' + id,
+            mime: id.endsWith('.webp')
+              ? 'image/webp'
+              : id.endsWith('.gif')
+                ? 'image/gif'
+                : id.endsWith('.png')
+                  ? 'image/png'
+                  : 'image/jpeg',
+            bytes: 100,
+          };
+        }),
+    });
   builder.overrideProvider(HOTEL_REVIEWS).useValue({
     summaries: async (ids: Types.ObjectId[]) =>
       new Map(
