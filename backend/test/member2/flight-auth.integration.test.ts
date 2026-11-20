@@ -23,6 +23,7 @@ import request from 'supertest';
 import { AirlinesService } from '../../src/airlines/airlines.service';
 import { Airline } from '../../src/airlines/schemas/airline.schema';
 import { ModeratorAssignmentsService } from '../../src/admin/moderator-assignments.service';
+import { ModeratorAssignment } from '../../src/admin/schemas/moderator-assignment.schema';
 import { AppModule } from '../../src/app.module';
 import { Session } from '../../src/auth/schemas/session.schema';
 import { Role } from '../../src/enums/role.enum';
@@ -48,6 +49,7 @@ describe('Flight authentication and airline assignment through the production Ap
   let sessionModel: Model<Session>;
   let bookingModel: Model<FlightBooking>;
   let airlineModel: Model<Airline>;
+  let assignmentModel: Model<ModeratorAssignment>;
 
   const run = Date.now();
   const email = (n: string) => `${n}.${run}@example.com`;
@@ -105,6 +107,7 @@ describe('Flight authentication and airline assignment through the production Ap
     sessionModel = app.get(getModelToken(Session.name));
     bookingModel = app.get(getModelToken(FlightBooking.name));
     airlineModel = app.get(getModelToken(Airline.name));
+    assignmentModel = app.get(getModelToken(ModeratorAssignment.name));
     await app.get<Model<Airport>>(getModelToken(Airport.name)).create([
       { iataCode: 'CAI', name: 'Cairo International', city: 'Cairo', country: 'Egypt', timezone: 'Africa/Cairo' },
       { iataCode: 'LHR', name: 'Heathrow', city: 'London', country: 'United Kingdom', timezone: 'Europe/London' },
@@ -215,8 +218,7 @@ describe('Flight authentication and airline assignment through the production Ap
     const assignment = await assignments.create(id, ProviderType.AIRLINE, airlineA);
     await agent.put(`/api/airlines/${airlineA}/baggage-policy`).send(baggage(4000)).expect(200);
 
-    const model = (assignments as unknown as { model: Model<{ active: boolean }> }).model;
-    await model.updateOne({ _id: assignment._id }, { $set: { active: false } });
+    await assignmentModel.updateOne({ _id: assignment._id }, { $set: { active: false } });
     await agent.put(`/api/airlines/${airlineA}/baggage-policy`).send(baggage(5)).expect(403);
     expect((await airlineState(airlineA)).extraBagPriceMinor).toBe(4000);
   });
