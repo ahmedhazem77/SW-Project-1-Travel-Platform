@@ -1,0 +1,148 @@
+MEMBER 2: Mohannd (airlines, flights, flight bookings)
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Opus 5.5 (first read-through of the repo), Claude Sonnet 5.5 (requirements workbook)
+Related Requirement: FLT-01 to FLT-30, PAY-02, PAY-04
+
+Prompt:
+Read the project description, the task distribution, the DB design and the
+requirements workbook, and the Member 3 notes on the hotels branch. Tell me
+what Member 2 has to build for Milestone 1 and what depends on the other
+members.
+
+How the output was used:
+Used it to get a list of the FLT requirements and the numbers the workbook
+fixes (10 minute hold, refund tiers in days, infants pay 10% and take no
+seat, one round trip booking, one platform currency). I checked these
+against the workbook myself. It also pointed out that Member 3 wants missing
+adapters to answer 503 instead of faking login, so I did the same.
+================================================
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-23, FLT-26, PAY-01, PAY-03
+
+Prompt:
+How do I hold seats so two people can never get the last seat, make a round
+trip hold both flights or none, and give seats back exactly once when a hold
+expires or a booking is cancelled? Payments (Member 4) will call my code
+more than once because of repeated webhooks.
+
+How the output was used:
+Used the idea of one conditional update per flight, run inside a MongoDB
+transaction, and of changing the status first so only one caller releases
+the seats. Wrote the hold, booking and cancel code from that and read
+through it. The confirm, expire and cancel methods that Member 4 calls are
+safe to repeat. Refund requests and notifications are saved on the booking
+and handed over later, so a failed call does not lose them.
+================================================
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-02, FLT-03, FLT-05, FLT-11, FLT-12, FLT-15, FLT-17
+
+Prompt:
+Write the flight search (one way and round trip, passengers, cabin, price
+filter, sorting, pagination) and the flight and cabin management with local
+airport times stored as UTC.
+
+How the output was used:
+Used the generated search query and the time zone helpers, then checked the
+results by hand for a few dates and zones (Cairo, London, Dubai, New York).
+The search service is exported so Member 5 can reuse it for itineraries.
+The airport schema is only a read-only copy of what Member 6 seeds, so the
+field names have to be agreed with them.
+================================================
+
+================================================
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-26, FLT-29
+
+Prompt:
+Write the tests for the risky parts using an in-memory MongoDB, not Atlas:
+parallel holds, expiry, repeated confirm and cancel, refunds, ownership, and
+the HTTP routes.
+
+How the output was used:
+Used the tests as written and ran them several times to see that they are
+stable. They use a replica set because transactions need one. Identity and
+payment stand-ins exist only inside the test folder. Lint was blocked on my
+machine at first (Windows blocked the oxlint binary), so I ran the
+TypeScript compiler on the code and the tests; lint runs now and passes.
+================================================
+
+================================================
+Date: 2026-11-17
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-03, FLT-05, FLT-11, FLT-22, FLT-26
+
+Prompt:
+The team leader's review asked me to check the build and start:prod after the
+tsconfig change, make a failed seat counter update fail the whole booking
+transaction, stop excluding Member 3's tests in the shared jest config, and
+check invalid or ambiguous flight times around daylight saving changes.
+
+How the output was used:
+Ran build and start:prod myself. Made the seat moves throw so the transaction
+rolls back, and wrote tests that break the counters on purpose (they fail
+without the fix). Removed the member3 ignore from the jest config. Changed the
+local time reading so a time the clock skips or repeats is refused, with an
+optional UTC offset for the repeated hour, and checked the London and New York
+change dates and a zone that changes its clock at midnight by hand.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-23, FLT-26, PAY-01, PAY-03, ACC-12, ACC-15, ACC-17
+
+Prompt:
+The team leader asked for the final integration: connect my login port to
+Member 1's real authentication, connect flights to Member 4's payments,
+refunds and notifications, check the airport data from Member 6, check that
+concurrent holds cannot oversell, and make sure my module works with the
+shared TypeScript and Jest config without me changing it. Run the build,
+production start and my tests against the other members' code.
+
+How the output was used:
+Read the other members' branches and merged them all locally in a throwaway
+copy, outside the repo, to try the real thing. That showed three things I had
+not seen alone: Member 1's code does not build or start as it is (missing
+import type, IdentityService not exported), my login adapter would have made a
+start-up loop with Member 1's users code, and Member 1 and Member 6 had left
+stubs waiting for my services. I changed my port to look adapters up on first
+use, added the gateway for payments and the two methods Member 1 asked for, put
+my tests on their own jest config and stopped touching the shared one. An
+end-to-end test with real cookie logins, the real seed, the real receivers and
+a Stripe stub passed. I checked the wiring steps by hand before writing them
+in docs/member2-flights.md.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: PAY-01, PAY-02, ITN-26
+
+Prompt:
+Check the new merging guide against my branch, and look at what the other
+members have pushed that now uses my module.
+
+How the output was used:
+Member 5 now calls my flight search and Member 4 now has their own flight
+gateway that calls my booking service. I ran Member 4's real gateway file
+against my current service in a throwaway copy and it worked, so I removed the
+gateway class I had added (it was a duplicate with the same name) and fixed my
+notes. I kept a test for the policies method that their gateway calls. Merged
+develop again, ran the checks the guide lists and wrote down the real results.
+================================================
