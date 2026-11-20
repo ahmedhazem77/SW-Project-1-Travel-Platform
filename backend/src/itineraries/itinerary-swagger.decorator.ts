@@ -13,7 +13,6 @@ import {
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ACCESS_COOKIE } from '../auth/cookie.util';
 import { ItineraryErrorResponseDto } from './dto/itinerary-response.dto';
 
 interface ItinerarySwaggerOptions {
@@ -58,7 +57,7 @@ export function ApiItineraryOperation(
   }
   if (authenticated) {
     decorators.push(
-      ApiCookieAuth(ACCESS_COOKIE),
+      ApiCookieAuth(),
       ApiUnauthorizedResponse({
         type: ItineraryErrorResponseDto,
         description: 'Authentication is required.',
