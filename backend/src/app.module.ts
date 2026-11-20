@@ -8,6 +8,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { AdminModule } from './admin/admin.module';
+import { AuditModule } from './admin/audit.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
@@ -23,6 +24,10 @@ import { BudgetsModule } from './budgets/budgets.module';
 import { BlogModule } from './blog/blog.module';
 import { CommentsModule } from './comments/comments.module';
 import { ReportsModule } from './reports/reports.module';
+import { MediaModule } from './media/media.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { TicketsModule } from './tickets/tickets.module';
+import { ReferenceModule } from './reference/reference.module';
 
 @Module({
   imports: [
@@ -40,9 +45,8 @@ import { ReportsModule } from './reports/reports.module';
     }),
 
     AuthModule,
-
     UsersModule,
-
+    AuditModule,
     AdminModule,
 
     AirlinesModule,
@@ -74,6 +78,14 @@ import { ReportsModule } from './reports/reports.module';
     CommentsModule,
 
     ReportsModule,
+
+    MediaModule,
+
+    ReviewsModule,
+
+    TicketsModule,
+
+    ReferenceModule,
   ],
   controllers: [AppController],
   providers: [AppService],
