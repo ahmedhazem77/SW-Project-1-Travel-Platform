@@ -1,12 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
 import { Types } from 'mongoose';
+import { BookingLifecycleService } from '../hotel-bookings/booking-lifecycle.service';
 
 /**
  * What reviews need from Member 3 (hotels / hotel bookings).
- * Abstract classes = DI tokens: ReviewsModule binds them to the TEMP adapters
- * below until Member 3's branch is merged into develop.
+ * Abstract classes = DI tokens bound in ReviewsModule:
+ *  - HotelReviewEligibility -> Member 3's BookingLifecycleService.reviewEligibility
+ *  - HotelDirectory -> TEMP raw read of `hotels` until Member 3 exports
+ *    HotelsService.exists (the one remaining temporary read).
  */
 
 export interface ReviewEligibility {
@@ -21,9 +24,9 @@ export interface ReviewEligibility {
 
 export abstract class HotelReviewEligibility {
   /**
-   * Same contract as Member 3's BookingLifecycleService.reviewEligibility(ownerId, bookingId),
-   * plus `checkOut`. Throws NotFoundException when the booking doesn't exist or
-   * belongs to someone else (no existence leak).
+   * Member 3's BookingLifecycleService.reviewEligibility(ownerId, bookingId).
+   * Throws NotFoundException when the booking doesn't exist or belongs to
+   * someone else (no existence leak).
    */
   abstract check(ownerId: Types.ObjectId, bookingId: Types.ObjectId): Promise<ReviewEligibility>;
 }
@@ -32,51 +35,38 @@ export abstract class HotelDirectory {
   abstract exists(hotelId: Types.ObjectId): Promise<boolean>;
 }
 
-/** Field/collection names on Member 3's branch (feature/HTL-member3-hotels). */
-const HOTEL_BOOKINGS_COLLECTION = 'hotelBookings';
-const HOTELS_COLLECTION = 'hotels';
-
-type RawBooking = {
-  _id: Types.ObjectId;
-  ownerId: Types.ObjectId;
-  hotelId: Types.ObjectId;
-  status: string;
-  checkOut: string;
-};
-
 /**
- * TEMP: reads Member 3's `hotelBookings` collection directly (read-only).
- * TODO: replace with Member 3's BookingLifecycleService.reviewEligibility once
- * merged. Difference until then: this adapter does NOT run their reconciliation
- * (confirmed -> completed after the local checkout date), so a stay counts as
- * completed only once Member 3 has already marked it 'completed'.
- * Their method also needs to return checkOut (asked of Member 3).
+ * Member 3's own eligibility check (exported by HotelBookingsModule). Before
+ * answering it expires an overdue pending hold and completes a confirmed stay
+ * whose checkout date has passed at the hotel, so a finished stay is eligible
+ * even if Member 3's reconciler hasn't run yet.
  */
 @Injectable()
-export class RawHotelBookingEligibility extends HotelReviewEligibility {
-  constructor(@InjectConnection() private readonly connection: Connection) {
+export class Member3BookingEligibility extends HotelReviewEligibility {
+  constructor(private readonly lifecycle: BookingLifecycleService) {
     super();
   }
 
   async check(ownerId: Types.ObjectId, bookingId: Types.ObjectId): Promise<ReviewEligibility> {
-    const b = await this.connection
-      .collection<RawBooking>(HOTEL_BOOKINGS_COLLECTION)
-      .findOne(
-        { _id: bookingId },
-        { projection: { ownerId: 1, hotelId: 1, status: 1, checkOut: 1 } },
-      );
-    if (!b || !b.ownerId?.equals(ownerId)) throw new NotFoundException('Reservation not found');
+    const e = await this.lifecycle.reviewEligibility(ownerId, bookingId);
     return {
-      bookingId: b._id.toString(),
-      hotelId: b.hotelId.toString(),
-      ownerId: b.ownerId.toString(),
-      eligible: b.status === 'completed',
-      checkOut: b.checkOut,
+      bookingId: e.bookingId,
+      hotelId: e.hotelId,
+      ownerId: e.ownerId,
+      eligible: e.eligible,
+      checkOut: e.checkOut,
     };
   }
 }
 
-/** TEMP: reads Member 3's `hotels` collection (_id only). TODO: use Member 3's HotelsService once agreed. */
+/** Collection name on Member 3's side (HotelSchema, collection 'hotels'). */
+const HOTELS_COLLECTION = 'hotels';
+
+/**
+ * TEMP (the one remaining direct read): Member 3's `hotels` collection, _id only.
+ * TODO: replace with Member 3's HotelsService.exists(hotelId) once it is exported
+ * (requested on tracker #6). Any hotel counts, active or not.
+ */
 @Injectable()
 export class RawHotelDirectory extends HotelDirectory {
   constructor(@InjectConnection() private readonly connection: Connection) {
