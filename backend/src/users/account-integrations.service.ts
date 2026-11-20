@@ -1,33 +1,29 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { CurrencyService } from '../reference/currency.service';
 
 /**
- * Calls into other members' modules. Replace the bodies once those services exist.
+ * Calls into other members' modules. Booking checks fail closed until the
+ * owners expose them (Member 2 flights, Member 3 hotels).
  */
 @Injectable()
 export class AccountIntegrationsService {
-  private readonly logger = new Logger(AccountIntegrationsService.name);
+  constructor(private readonly currencies: CurrencyService) {}
 
   // TODO(Member 2): FlightBookingsService.hasUpcomingConfirmedBookings(userId)
   async hasUpcomingConfirmedFlightBookings(_userId: string): Promise<boolean> {
-    this.logger.warn(
-      'TODO(Member 2): hasUpcomingConfirmedFlightBookings — returning false',
+    throw new ServiceUnavailableException(
+      'TODO(Member 2): flight upcoming-booking check is not available yet',
     );
-    return false;
   }
 
   // TODO(Member 3): HotelBookingsService.hasUpcomingConfirmedBookings(userId)
   async hasUpcomingConfirmedHotelBookings(_userId: string): Promise<boolean> {
-    this.logger.warn(
-      'TODO(Member 3): hasUpcomingConfirmedHotelBookings — returning false',
+    throw new ServiceUnavailableException(
+      'TODO(Member 3): hotel upcoming-booking check is not available yet',
     );
-    return false;
   }
 
-  // TODO(Member 6): CountriesService.getSupportedCurrencies()
   async getSupportedCurrencies(): Promise<string[]> {
-    this.logger.warn(
-      'TODO(Member 6): getSupportedCurrencies — using sample fallback list',
-    );
-    return ['EGP', 'AED', 'GBP', 'USD', 'EUR', 'JPY', 'SAR'];
+    return this.currencies.supportedCurrencies();
   }
 }

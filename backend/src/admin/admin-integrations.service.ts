@@ -1,7 +1,7 @@
 import {
   Injectable,
-  Logger,
   NotImplementedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ProviderType } from '../enums/provider-type.enum';
 import { ContentType } from './enums/content-type.enum';
@@ -17,8 +17,6 @@ export type ProviderStatus = 'active' | 'inactive';
  */
 @Injectable()
 export class AdminIntegrationsService {
-  private readonly logger = new Logger(AdminIntegrationsService.name);
-
   async providerExists(_type: ProviderType, _providerId: string): Promise<boolean> {
     throw new NotImplementedException('TODO(Member 2/3): providerExists');
   }
@@ -39,10 +37,10 @@ export class AdminIntegrationsService {
     _userId: string,
     type: string,
     title: string,
-    message: string,
+    _message: string,
   ): Promise<void> {
-    this.logger.warn(
-      `TODO(Member 4): notify skipped (${type}: ${title} — ${message})`,
+    throw new ServiceUnavailableException(
+      `TODO(Member 4): notifications are not available yet (${type}: ${title})`,
     );
   }
 
