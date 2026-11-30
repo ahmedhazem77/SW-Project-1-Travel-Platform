@@ -149,6 +149,16 @@ production code was changed. Admin provisioning still answers 501 (Member 1's
 stub), so users were seeded as records; the PR says so. The handoff tests show
 that hasUpcomingConfirmedBookings is ready and that AirlinesService.findById is
 the existence check that also accepts inactive airlines.
+Related Requirement: GEN-05
+
+Prompt:
+The audit of my module found that my flight lists used a default page size of
+20, but the requirement is 10. Fix it on its own branch.
+
+How the output was used:
+Changed the default to 10 in the shared pagination DTO and in the admin booking
+list, and added a small test for the default. Checked the change by running the
+flight tests.
 ------------------------------------------------
 
 ------------------------------------------------

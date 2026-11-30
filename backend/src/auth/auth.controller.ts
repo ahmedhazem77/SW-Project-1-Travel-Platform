@@ -71,7 +71,10 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.authService.logout(req.cookies?.[REFRESH_COOKIE]);
+    await this.authService.logout(
+  req.cookies?.[REFRESH_COOKIE],
+  req.cookies?.[ACCESS_COOKIE],
+);
     clearAuthCookies(res);
     return { message: 'Logged out' };
   }
