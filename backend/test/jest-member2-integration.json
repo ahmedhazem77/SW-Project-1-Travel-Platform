@@ -1,8 +1,0 @@
-{
-  "rootDir": "..",
-  "testEnvironment": "node",
-  "testRegex": "(src/(airlines|flights|flight-bookings)/.*\\.spec\\.ts|test/member2/.*\\.integration\\.test\\.ts)$",
-  "extensionsToTreatAsEsm": [".ts"],
-  "transform": { "^.+\\.(t|j)s$": ["ts-jest", { "useESM": true, "tsconfig": { "module": "ESNext", "moduleResolution": "Bundler", "rootDir": "." } }] },
-  "testTimeout": 60000
-}

@@ -22,6 +22,3 @@ coverage/
 .vscode/
 .DS_Store
 Thumbs.db
-
-# Uploaded files (local storage, Member 6 MediaModule)
-uploads/
