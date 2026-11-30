@@ -25,6 +25,8 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+Member 6 (blog, comments, likes, reports, hotel reviews, e-ticket PDF, media, reference data): setup, seed command and rules in [docs/member6.md](../docs/member6.md).
+
 ## Project setup
 
 ```bash
@@ -112,3 +114,13 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Member 3: Hotels and reservations
+
+The existing Hotels, Rooms and Hotel Bookings modules implement the scoped Milestone 1 hotel backend. Read the [approved design](../docs/superpowers/specs/2026-11-13-member3-hotels-milestone1-design.md), [implementation plan](../docs/superpowers/plans/2026-11-13-member3-hotels-milestone1.md) and [Swagger/integration checklist](../docs/member3-swagger-checklist.md).
+
+Normal development uses the team's shared Atlas database through local `MONGODB_URI`. Actual reference records and peer integrations come from their owners. `src/hotels/hotel-dependencies.module.ts` currently registers unavailable adapters; protected calls fail with 503 until the real cookie identity integration is wired. Review/media/reference/payment/notification dependencies are also explicit. Never copy `test/member3` doubles into production or manually mark a booking paid. Align the existing bearer Swagger setup with Member 1's actual cookie implementation before integration acceptance.
+
+Run `npm test -- --runInBand`, `npm run test:member3:integration`, `npm run build` and `npm run lint` from `backend/`. Verified environment: Node 26.13.0/npm 12.2.1; installed dependencies require Node 20.19+. Jest uses ESM mode. Integration tests download/start MongoDB 8.0.17 on loopback with a generated database and ignore `.env`/`MONGODB_URI`; local-port permission is required. The fixture bounds its cache and waits for a replica-set primary/indexes. Real app startup also awaits safety indexes and refuses conflicting data instead of deleting it.
+
+Do not run the older root `npm run test:e2e` smoke suite against shared Atlas: it imports `AppModule`. The dedicated Member 3 suite provides isolated database, HTTP and concurrency coverage. Real peer acceptance remains pending as listed in the checklist.
