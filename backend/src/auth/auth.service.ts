@@ -91,11 +91,33 @@ export class AuthService {
     return { accessToken, refreshToken: rotated.refreshToken };
   }
 
-  async logout(refreshToken?: string): Promise<void> {
-    if (refreshToken) {
-      await this.sessionsService.revokeByRefreshToken(refreshToken);
-    }
+async logout(
+  refreshToken?: string,
+  accessToken?: string,
+): Promise<void> {
+  if (refreshToken) {
+    await this.sessionsService.revokeByRefreshToken(refreshToken);
   }
+
+  if (!accessToken) return;
+
+  let payload: JwtPayload;
+
+  try {
+    payload = await this.jwtService.verifyAsync<JwtPayload>(
+      accessToken,
+    );
+  } catch {
+    return;
+  }
+
+  if (
+    typeof payload.sid === 'string' &&
+    /^[a-fA-F0-9]{24}$/.test(payload.sid)
+  ) {
+    await this.sessionsService.revoke(payload.sid);
+  }
+}
 
   private signAccessToken(
     user: UserDocument,
