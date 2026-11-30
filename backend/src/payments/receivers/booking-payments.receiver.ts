@@ -9,7 +9,11 @@ import {
 import { StripeService } from '../stripe/stripe.service';
 import { RefundsService } from '../../refunds/refunds.service';
 import { RefundReason } from '../../refunds/schemas/refund.schema';
-import { bookingTypeOf, IncomingBookingAction } from './booking-action';
+import {
+  bookingTypeOf,
+  IncomingBookingAction,
+  ownerOf,
+} from './booking-action';
 
 /**
  * Receives payment "actions" from Members 2 and 3
@@ -42,12 +46,21 @@ export class BookingPaymentsReceiver {
     throw new BadRequestException(`Unknown payment action: ${action.kind}`);
   }
 
-  // Refund amount is calculated by Members 2/3 from their cancellation tiers
+  // Refund amount is calculated by Members 2/3 from their cancellation tiers.
+  // Every booking detail is required, and RefundsService checks them against
+  // the stored payment BEFORE reserving money or calling Stripe.
   private async handleRefundRequest(action: IncomingBookingAction) {
     const amountMinor = action.amountMinor ?? action.amount;
-    if (!action.paymentId || !amountMinor) {
+    const ownerId = ownerOf(action); // flights: userId, hotels: ownerId
+    if (
+      !action.paymentId ||
+      !amountMinor ||
+      !action.bookingId ||
+      !ownerId ||
+      !action.currency
+    ) {
       throw new BadRequestException(
-        'refund-request needs paymentId and amount',
+        'refund-request needs paymentId, amount, bookingId, owner and currency',
       );
     }
     await this.refunds.requestRefund({
@@ -55,6 +68,12 @@ export class BookingPaymentsReceiver {
       amountMinor,
       reason: RefundReason.CANCELLATION,
       sourceActionId: action.id,
+      expected: {
+        bookingType: bookingTypeOf(action),
+        bookingId: action.bookingId,
+        userId: ownerId,
+        currency: action.currency,
+      },
     });
   }
 
