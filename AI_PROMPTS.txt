@@ -315,3 +315,138 @@ updated: identity stays fail-closed, and the detail page now returns an
 unrated rating instead of 503. Member 6 still owns the review, eligibility
 and media work.
 ------------------------------------------------
+
+MEMBER 4: Yassin Fady Mahmoud (payments, refunds, notifications)
+ 
+----------------------------------------------
+Date: 2026-11-15
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+ 
+Prompt:
+Study the project description and the reviewed requirements, and explain
+what Member 4 has to build: the payment flow with Stripe, policy
+acceptance, refunds, single platform currency and in-app notifications,
+including the endpoints from section 8.7.
+ 
+How the output was used:
+Used it to plan my module: the endpoint list, the payment flow
+(hold -> policies -> accept -> pay -> verify with Stripe -> confirm),
+and the status names (Payment: PENDING/SUCCEEDED/FAILED/CANCELLED,
+Refund: PENDING/REFUNDED/FAILED). Checked it against Description.pdf myself.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-15
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+ 
+Prompt:
+Build the payments, refunds and notifications modules in NestJS with
+MongoDB: create a Stripe PaymentIntent for a pending booking, confirm the
+booking only after the backend verifies the payment with Stripe (webhook
+with signature check), allow retry until the hold expires, block payment
+until policies are accepted, refund cancellations through the Stripe
+Refunds API, and add notification endpoints (list, unread count, mark as
+read). Card details must never reach our backend.
+ 
+How the output was used:
+Reviewed each file and kept the code inside backend/src/payments,
+backend/src/refunds and backend/src/notifications only. Tested the full
+flow myself in Swagger with Stripe test cards (pay, verify, confirm,
+cancel with 50% refund, notifications).
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-16
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: GEN-01
+ 
+Prompt:
+Member 6 needs to send community notifications (comments, likes,
+moderation). Add a sender they can call without importing my whole module.
+ 
+How the output was used:
+Added CommunityNotificationsSender in my notifications module and sent
+Member 6 a short message explaining how to use it.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-19
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03, GEN-01
+ 
+Prompt:
+Connect my module to the other members' real code: use Member 1's
+JwtAuthGuard and cookie login instead of my temporary user header, call
+Member 2's flight bookings and Member 3's hotel bookings to read and
+confirm bookings, and give them receivers (BookingPaymentsReceiver,
+BookingNotificationsReceiver) they can bind to with useExisting. Remove
+my temporary test endpoints. Do not change any other member's files.
+ 
+How the output was used:
+Wrote the flight and hotel gateways and the two receivers, switched to
+Member 1's guard and deleted the test bookings endpoints. Bugs found in
+other modules were reported to their owners instead of fixed by me.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-19
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03
+ 
+Prompt:
+Fix the team leader's review points on my PR: no double charge if retry
+is clicked twice, the webhook must re-check the payment with Stripe,
+payments stuck in PENDING must be checked again in the background, and a
+refund must not refund more than was paid. Also fix the reviewer's test
+typing errors.
+ 
+How the output was used:
+Added an atomic retry claim, re-fetching the PaymentIntent in the webhook,
+a background reconciler (every 60 seconds) and an atomic refund amount
+reservation. Ran build, lint and tests myself before pushing.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-20
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-03
+ 
+Prompt:
+A refund request must only refund the payment of the same booking, the
+same user and the same currency. Add that check before any money is
+reserved or Stripe is called, add tests for it, and move the fix to a
+new branch from develop because my first PR was based on the wrong branch.
+ 
+How the output was used:
+Added RefundExpectation and the check in RefundsService.requestRefund,
+the receiver now always sends the booking details, and added rejection
+tests. Cherry-picked the commit onto a branch from develop and ran the
+verification gate. Merged as PR #23 after review.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-12-01
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03, GEN-01
+ 
+Prompt:
+Help me review the integration PRs that connect to my module (#25
+flights-payments and #28 .env.example) and check my payments code on the
+latest develop.
+ 
+How the output was used:
+Approved both PRs after reading the changed files myself. Told Member 2
+that the refund blocker in #25 was already fixed by PR #23. Found that
+main.ts is missing rawBody: true (needed for the Stripe webhook signature)
+and reported it to the file's owner.
+----------------------------------------------
+ 
