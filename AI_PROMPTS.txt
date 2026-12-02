@@ -299,3 +299,238 @@ updated: identity stays fail-closed, and the detail page now returns an
 unrated rating instead of 503. Member 6 still owns the review, eligibility
 and media work.
 ------------------------------------------------
+MEMBER 1: Mohamed Walid(Authentication & Administration)
+------------------------------------------------
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-07, GEN-10
+Prompt:
+I'm Member 1. I shared the team task distribution, the team database
+design draft and the university project description. Summarize the tasks
+I have to do.
+How the output was used:
+Used the endpoint list, the business rules and the early agreements with
+the other members (guards, user context, suspended-account behaviour,
+notifications, report targets) as the plan for my module.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: Git workflow (project description, section 10)
+Prompt:
+What do I need to push to the repo, what commands do I
+use to clone the project, switch to develop and create my feature branch?
+How the output was used:
+Used the commands to clone the repo, pull develop and create my own
+feature branch, and the list of branches (auth core, profile and
+password, admin management, moderation and audit logs) to split my work
+into pull requests targeting develop.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-06, ACC-07a, ACC-12,
+ACC-13, ACC-15, ACC-16, ACC-17, GEN-07, GEN-09, GEN-10
+Prompt:
+I uploaded the official requirements workbook (reference only, not to be
+edited). What exactly should be in ACC-01, and what do the sheet rules
+change compared with the PDFs?
+How the output was used:
+Used the summary as a checklist: registration fields and consent, the
+password rule, refresh tokens in httpOnly cookies, the 30-minute idle
+expiry, the lockout rules (5 attempts / 15 minutes), mandatory password
+change after an admin reset, and the order of checks at login.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-16
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-01, GEN-05
+Prompt:
+Give the structure code for ACC-01 with the file path for each file: users schema,
+users service and module, register DTO, auth service, controller and
+module, and the validation pipe setup in main.ts.
+How the output was used:
+Used as the starting structure for the users and auth modules and for
+global DTO validation with whitelist and transform enabled. I created
+the enum files in the folders I chose myself.
+------------------------------------------------
+------------------------------------------------
+Date: 2026-11-16
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-04, ACC-13, ACC-15
+Prompt:
+I pasted the guard and dependency files from the hotels and flights
+branches. What do my auth module and identity checks have to provide so
+their code functions?
+How the output was used:
+Used the explanation to match the role names (traveler, hotel_moderator,
+airline_moderator, admin), to return a real ObjectId user id, and to plan
+an identity service with moderator-assignment checks for Members 2 and 3.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-16
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-01, ACC-05, ACC-07a, ACC-08, ACC-09, ACC-12,
+ACC-14, ACC-15, ACC-16, GEN-13
+Prompt:
+Is this user schema better than the one you gave? Explain this
+users.service version, better or worse, then give the fixed code and the
+missing query-users and update-profile DTOs.
+How the output was used:
+Reviewed both versions, kept my schema (select:false on the password
+hash, optional consent date, deactivation date, role/status index) and
+used the corrected UsersService: duplicate-email handling for concurrent
+registrations, the two DTOs, and auth.service changed to delegate
+hashing and duplicate checks to UsersService.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-17
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-04, ACC-05
+Prompt:
+Give login.dto.ts, then explain why the login DTO should not check the
+password rules, and write AuthService.login().
+How the output was used:
+Used the LoginDto (presence check only), the generic "invalid email or
+password" error, the lockout and suspended-account checks, and the order
+of those checks in login.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-17
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-06
+Prompt:
+Add a refresh-token store (session.schema.ts) so logout can revoke it
+server-side.
+How the output was used:
+Used as the Session schema: hashed refresh token, expiry with a TTL
+index, last activity for the idle timeout and a revoked timestamp.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-17
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-04, ACC-06, ACC-08, ACC-19
+Prompt:
+Give POST /auth/login, POST /auth/logout, GET /auth/me and
+PATCH /auth/change-password.
+How the output was used:
+Used as the base for the session creation, access and refresh cookies,
+the JWT auth guard, the current-user decorator, the refresh endpoint and
+the change-password DTO. I tested the flows in Swagger.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-18
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-07a, ACC-09, ACC-11, ACC-12, ACC-13, ACC-14,
+ACC-15, ACC-16, ACC-18, GEN-07
+Prompt:
+Give roles guard, moderator assignment schema,
+identity service for Members 2 and 3, users controller, admin module
+(moderators, accounts, suspend and reactivate, password reset, audit
+logs) and the admin seed.
+How the output was used:
+Used as the base for RolesGuard, the moderatorAssignments schema, the
+identity service, the users and admin controllers and services, the audit
+log service and the admin seed script. Parts that depend on other members
+were left as integration points.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-19
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-19, GEN-13
+Prompt:
+What is a JWT secret, how do I generate one and add it to .env, and what
+should the placeholder in .env.example look like?
+How the output was used:
+Used the explanation to generate a random secret with Node and keep it
+only in my untracked local .env, and to keep only an obvious placeholder
+in .env.example.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-06, ACC-15, ACC-19, GEN-13
+Prompt:
+My PR review asked for: atomic refresh-token rotation, logout that works
+without the refresh cookie, tests for registration, login, rotation,
+session expiry, suspension and role access, coordination of the shared
+integrations, and cookie and DNS configuration cleanup. Give the code.
+How the output was used:
+Used the findOneAndUpdate-based rotation, the logout change, the
+environment-based cookie settings (cookieBase), the optional DNS_SERVERS
+override and the unit tests for AuthService and RolesGuard. I ran the
+build and the tests myself.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-06, ACC-15
+Prompt:
+npm test fails with TS5011 and ES-module errors, then "Your test suite
+must contain at least one test".what is wrong and how to fix
+it
+How the output was used:
+Used the troubleshooting to find that the two spec files had been
+pushed empty, then filled them with the tests, ran npm test with the
+lockfile versions and opened a follow-up fix PR to develop.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-12, ACC-13, ACC-15, ACC-17, GEN-01, GEN-07,
+GEN-10
+Prompt:
+The follow-up review says the account and admin integrations are stubs,
+the Swagger cookie scheme ID does not match, and .env.example needs
+cleanup. Give only the code to replace or write, with paths.
+How the output was used:
+Used the integration ports and IntegrationsModule, the updated
+AccountIntegrationsService (an unavailable provider is an error, not an
+empty result) and AdminIntegrationsService, the matching service-level
+tests, the Swagger cookie scheme fix, the batch name lookup and the
+.env.example placeholders. The hotel, airline and notification bindings
+are left for their module owners.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohamed (Member 1)
+Tool: Claude
+Related Requirement: ACC-09
+Prompt:
+Build errors after pulling develop: missing multer, stripe, csv-parse and
+pdfkit types and getSupportedCurrencies not found. Fix them one by one,
+then bind the currency lookup to the reference module's CurrencyService.
+How the output was used:
+Used the dependency reinstall, a CurrencyPort binding in
+IntegrationsModule that reads the supported currencies from the
+reference data, and the updated AccountIntegrationsService, so
+preferredCurrency is validated against the seeded countries.
+------------------------------------------------

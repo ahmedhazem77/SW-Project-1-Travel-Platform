@@ -12,31 +12,28 @@ import { Role } from '../enums/role.enum';
 import { UserStatus } from '../enums/user-status.enum';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
-import { SessionsService } from '../auth/sessions.service';
-import { AccountIntegrationsService } from './account-integrations.service';
 
 const SALT_ROUNDS = 10;
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCK_MINUTES = 15;
-const PAGE_SIZE = 10;
+const MAX_FAILED_ATTEMPTS = 5; // ACC-05
+const LOCK_MINUTES = 15; // ACC-05
+const PAGE_SIZE = 10; // GEN-05
 
-export interface CreateUserInput {
+interface CreateUserInput {
   name: string;
   email: string;
   password: string;
   role?: Role;
-  mustChangePassword?: boolean;
-  termsAcceptedAt?: Date;
+  mustChangePassword?: boolean; // true for admin-created moderators (ACC-13)
+  termsAcceptedAt?: Date; // set on self-registration (ACC-01)
 }
 
 @Injectable()
 export class UsersService {
-  constructor(
-    @InjectModel(User.name) private userModel: Model<UserDocument>,
-    private readonly sessionsService: SessionsService,
-    private readonly integrations: AccountIntegrationsService,
-  ) {}
+  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
 
+  // ---------- Creation & lookup ----------
+
+  // Used by registration (ACC-01), moderator creation (ACC-13) and the admin seed (ACC-18)
   async create(input: CreateUserInput): Promise<UserDocument> {
     const email = input.email.toLowerCase().trim();
 
@@ -46,16 +43,26 @@ export class UsersService {
 
     const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
 
-    return this.userModel.create({
-      name: input.name,
-      email,
-      passwordHash,
-      role: input.role ?? Role.TRAVELER,
-      mustChangePassword: input.mustChangePassword ?? false,
-      termsAcceptedAt: input.termsAcceptedAt,
-    });
+    try {
+      return await this.userModel.create({
+        name: input.name,
+        email,
+        passwordHash,
+        role: input.role ?? Role.TRAVELER,
+        mustChangePassword: input.mustChangePassword ?? false,
+        termsAcceptedAt: input.termsAcceptedAt,
+      });
+    } catch (err) {
+      // Two simultaneous registrations can both pass the check above;
+      // the unique index then rejects the second one (duplicate key)
+      if ((err as { code?: number }).code === 11000) {
+        throw new ConflictException('Email is already registered');
+      }
+      throw err;
+    }
   }
 
+  // passwordHash is excluded by default; pass true only for login / password checks
   async findByEmail(
     email: string,
     withPassword = false,
@@ -76,19 +83,9 @@ export class UsersService {
     return user;
   }
 
-  async updateProfile(
-    userId: string,
-    dto: UpdateProfileDto,
-  ): Promise<UserDocument> {
-    if (dto.preferredCurrency !== undefined) {
-      const supported = await this.integrations.getSupportedCurrencies();
-      if (!supported.includes(dto.preferredCurrency)) {
-        throw new BadRequestException(
-          `Unsupported currency. Supported: ${supported.join(', ')}`,
-        );
-      }
-    }
+  // ---------- Profile & password (ACC-08, ACC-09) ----------
 
+  async updateProfile(userId: string, dto: UpdateProfileDto): Promise<UserDocument> {
     const user = await this.findById(userId);
 
     if (dto.name !== undefined) user.name = dto.name;
@@ -104,7 +101,6 @@ export class UsersService {
     userId: string,
     currentPassword: string,
     newPassword: string,
-    currentSessionId?: string,
   ): Promise<void> {
     const user = await this.findById(userId, true);
 
@@ -114,10 +110,9 @@ export class UsersService {
     user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     user.mustChangePassword = false;
     await user.save();
-
-    await this.sessionsService.revokeAllForUser(userId, currentSessionId);
   }
 
+  // Admin reset (ACC-07a): user must choose a new password at next login
   async setTemporaryPassword(
     targetId: string,
     temporaryPassword: string,
@@ -132,45 +127,17 @@ export class UsersService {
     user.mustChangePassword = true;
     user.failedLoginAttempts = 0;
     user.lockedUntil = null;
-    const saved = await user.save();
-
-    await this.sessionsService.revokeAllForUser(targetId);
-    return saved;
+    return user.save();
   }
 
-  async deactivateSelf(userId: string): Promise<void> {
-    const user = await this.findById(userId);
-
-    if (user.role === Role.ADMIN) {
-      throw new BadRequestException('Admin accounts cannot be deactivated');
-    }
-    if (user.status === UserStatus.DEACTIVATED) {
-      throw new ConflictException('Account is already deactivated');
-    }
-
-    const [hasFlights, hasHotels] = await Promise.all([
-      this.integrations.hasUpcomingConfirmedFlightBookings(userId),
-      this.integrations.hasUpcomingConfirmedHotelBookings(userId),
-    ]);
-
-    if (hasFlights || hasHotels) {
-      throw new ConflictException(
-        'Account cannot be deactivated while you have upcoming confirmed bookings',
-      );
-    }
-
-    user.status = UserStatus.DEACTIVATED;
-    user.deactivatedAt = new Date();
-    await user.save();
-
-    await this.sessionsService.revokeAllForUser(userId);
-  }
+  // ---------- Login lockout (ACC-05) ----------
 
   isLocked(user: UserDocument): boolean {
     return !!user.lockedUntil && user.lockedUntil > new Date();
   }
 
   async registerFailedLogin(user: UserDocument): Promise<void> {
+    // An expired lock starts a fresh count
     if (user.lockedUntil && user.lockedUntil <= new Date()) {
       user.failedLoginAttempts = 0;
       user.lockedUntil = null;
@@ -192,15 +159,17 @@ export class UsersService {
     await user.save();
   }
 
+  // ---------- Admin: account list & status (ACC-14, ACC-15, ACC-16) ----------
+
   async findAll(query: QueryUsersDto) {
-    const page = query.page ?? 1;
+    const page = Math.max(query.page ?? 1, 1);
     const filter: Record<string, unknown> = {};
 
     if (query.role) filter.role = query.role;
     if (query.status) filter.status = query.status;
 
     if (query.search) {
-      const pattern = new RegExp(this.escapeRegex(query.search), 'i');
+      const pattern = new RegExp(this.escapeRegex(query.search.trim()), 'i');
       filter.$or = [{ name: pattern }, { email: pattern }];
     }
 
@@ -238,10 +207,7 @@ export class UsersService {
     }
 
     user.status = UserStatus.SUSPENDED;
-    const saved = await user.save();
-
-    await this.sessionsService.revokeAllForUser(targetId);
-    return saved;
+    return user.save();
   }
 
   async reactivate(targetId: string): Promise<UserDocument> {
@@ -255,7 +221,45 @@ export class UsersService {
     return user.save();
   }
 
+    // Batch lookup: only id and name, one query for many users
+  async findNamesByIds(ids: string[]): Promise<Map<string, string>> {
+    const valid = ids.filter((id) => isValidObjectId(id));
+    const rows = await this.userModel
+      .find({ _id: { $in: valid } })
+      .select('name')
+      .lean()
+      .exec();
+    return new Map(rows.map((row) => [String(row._id), row.name]));
+  }
+
   private escapeRegex(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+    // ---------- Self-deactivation (ACC-12) & cleanup ----------
+
+  async deactivateSelf(userId: string): Promise<void> {
+    const user = await this.findById(userId);
+
+    if (await this.hasUpcomingConfirmedBookings(user.id)) {
+      throw new ConflictException(
+        'You have upcoming confirmed bookings. Cancel them or wait until they are completed first.',
+      );
+    }
+
+    user.status = UserStatus.DEACTIVATED;
+    user.deactivatedAt = new Date();
+    await user.save();
+  }
+
+  // TODO: replace with real checks once Members 2 and 3 expose
+  // "upcoming confirmed bookings for user" methods
+  private hasUpcomingConfirmedBookings(_userId: string): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  // Used only to roll back a half-finished moderator creation
+  async deleteById(id: string): Promise<void> {
+    await this.userModel.deleteOne({ _id: id }).exec();
   }
 }
