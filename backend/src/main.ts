@@ -14,7 +14,7 @@ async function bootstrap() {
     dns.setServers(process.env.DNS_SERVERS.split(',').map((s) => s.trim()));
   }
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.use(cookieParser());
 
   // Prefix all application endpoints with /api
