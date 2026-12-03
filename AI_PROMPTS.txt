@@ -340,6 +340,21 @@ or fail-open stand-ins) were fixed in the skill.
 ------------------------------------------------
 Date: 2026-11-20
 Student: Yassin Diab (Member 3)
+Tool: Claude Code
+Related Requirements: HTL-01, GEN-08
+
+Prompt:
+Own integ/hotels-media. Create the worktree from develop at 3fe9917, reuse the
+trial media slice (57f23e0), keep the current JPG/PNG-only, size, count and
+ownership rules, inspect the real media lookup, test it against local MongoDB,
+audit it with audit-M1, and open a PR against develop. No peer changes.
+
+How the output was used:
+HOTEL_MEDIA is bound to a MediaAdapter over Member 6's MediaLookupService. The
+trial's WebP acceptance was dropped to match develop. A new integration spec
+exercises the real lookup and the Member 3 fixture gained a realMedia option.
+Two notes for Member 6 (owner-id regex, lowercased ids) are recorded in the
+implementation report.
 Tool: Claude Code (Claude)
 Related Requirements: HTL-24
 Prompt:

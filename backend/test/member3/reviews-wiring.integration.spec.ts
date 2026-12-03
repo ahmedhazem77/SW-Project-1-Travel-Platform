@@ -50,11 +50,11 @@ describe('Member 3 wiring to Member 6 reviews', () => {
     editedAt: null,
     createdAt: new Date(createdAt),
   });
-  it('binds only the review port; the other peer ports stay fail-closed', () => {
+  it('binds the review and media ports; the other peer ports stay fail-closed', () => {
     expect(deps.readiness()).toEqual({
       identity: false,
       reference: false,
-      media: false,
+      media: true,
       reviews: true,
       payments: false,
       notifications: false,
