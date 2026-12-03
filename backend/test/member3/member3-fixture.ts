@@ -47,6 +47,10 @@ export async function createMember3Fixture(
       RoomsModule,
       HotelBookingsModule,
     ],
+    providers: [
+      { provide: HOTEL_PAYMENTS, useValue: null },
+      { provide: HOTEL_NOTIFICATIONS, useValue: null },
+    ],
   });
   builder.overrideProvider(CLOCK).useValue(clock);
   builder.overrideProvider(BookingReconcilerService).useValue({}); // Invoke lifecycle explicitly with a deterministic clock.
