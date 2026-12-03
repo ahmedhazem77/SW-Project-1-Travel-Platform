@@ -138,6 +138,10 @@ export class HotelsService {
       await this.tx.hotels.updateOne({ _id: id }, { active }, { session });
     });
   }
+  /** Whether a hotel record exists, active or not. Used by reviews. */
+  async exists(id: Types.ObjectId): Promise<boolean> {
+    return !!(await this.tx.hotels.exists({ _id: id }));
+  }
   async detail(
     id: Types.ObjectId,
     dates: { start?: string; end?: string } = {},

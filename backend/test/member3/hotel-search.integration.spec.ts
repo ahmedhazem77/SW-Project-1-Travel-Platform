@@ -235,4 +235,15 @@ describe('reusable hotel search', () => {
     );
     await expect(h.detail(seed.hotelId)).rejects.toMatchObject({ status: 503 });
   });
+  it('reports hotel existence for reviews, including inactive hotels', async () => {
+    const hotels = f.module.get(HotelsService);
+    expect(await hotels.exists(seed.hotelId)).toBe(true);
+    await hotels.setProviderState(
+      { userId: new Types.ObjectId(), role: 'admin' },
+      seed.hotelId,
+      false,
+    );
+    expect(await hotels.exists(seed.hotelId)).toBe(true);
+    expect(await hotels.exists(new Types.ObjectId())).toBe(false);
+  });
 });
