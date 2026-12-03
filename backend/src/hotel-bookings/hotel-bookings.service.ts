@@ -95,6 +95,19 @@ export class HotelBookingsService {
       limit: q.limit,
     };
   }
+  /**
+   * ACC-12 (Member 1's account deactivation): true when the user has a confirmed
+   * stay that has not started yet. Check-in is compared with today in the hotel's
+   * own time zone, as the lifecycle does for checkout.
+   */
+  async hasUpcomingConfirmedBookings(ownerId: Types.ObjectId | string): Promise<boolean> {
+    const now = this.tx.clock.now();
+    const rows = await this.tx.bookings
+      .find({ ownerId: new Types.ObjectId(ownerId), status: 'confirmed' })
+      .select({ checkIn: 1, 'terms.timeZone': 1 })
+      .lean();
+    return rows.some((b) => b.checkIn >= localDateAt(now, b.terms.timeZone));
+  }
   async listHotel(
     actor: Actor,
     hotelId: Types.ObjectId,
