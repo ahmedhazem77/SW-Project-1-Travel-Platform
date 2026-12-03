@@ -20,8 +20,8 @@ const ports = [
   HOTEL_PAYMENTS,
   HOTEL_NOTIFICATIONS,
 ];
-// Replace the remaining null providers with agreed adapters imported from the
-// owning modules. Null means unavailable, never an authentication or payment bypass.
+// Local defaults deliberately fail closed in standalone hosts. AppModule
+// supplies the real runtime bindings; test fixtures may override these tokens.
 // HOTEL_MEDIA resolves photos through Member 6's owner-checked MediaLookupModule.
 @Module({
 

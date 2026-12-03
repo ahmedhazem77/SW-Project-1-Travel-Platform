@@ -13,6 +13,7 @@ import { AirlinesModule } from './airlines/airlines.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 import { HotelsModule } from './hotels/hotels.module';
+import { hotelRuntimeBindingsProvider } from './hotels/hotel-runtime-bindings';
 import { RoomsModule } from './rooms/rooms.module';
 import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -117,6 +118,7 @@ import type {
   
 providers: [
   AppService,
+  hotelRuntimeBindingsProvider,
   // Flight ports for payments and notifications (integ/flights-payments). FlightDependencies
   // looks them up lazily, so they are bound here, next to FLIGHT_IDENTITY, and not in
   // FlightDependenciesModule: that module is loaded by every host that includes flights
