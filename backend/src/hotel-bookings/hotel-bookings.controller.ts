@@ -16,7 +16,9 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiCookieAuth,
 } from '@nestjs/swagger';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 import { HotelBookingsService } from './hotel-bookings.service';
 import { BookingCancellationService } from './booking-cancellation.service';
 import {
@@ -44,6 +46,7 @@ import {
 @HotelApiErrors()
 @UsePipes(hotelValidation)
 @UseGuards(HotelAccessGuard)
+@ApiCookieAuth(ACCESS_COOKIE)
 @Controller('hotel-bookings')
 export class HotelBookingsController {
   constructor(

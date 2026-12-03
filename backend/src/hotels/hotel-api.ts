@@ -17,7 +17,7 @@ export function objectId(value: string): Types.ObjectId {
   return new Types.ObjectId(value);
 }
 export const hotelIdentityDescription =
-  'Authenticated using Member 1 cookie identity/account-status adapter. Until that integration is configured this operation returns 503. Client-supplied roles or paid flags are never trusted.';
+  'Authenticated by the access_token cookie (JWT session, account-status checked). Client-supplied roles or paid flags are never trusted.';
 export function HotelApiErrors() {
   return applyDecorators(
     ...[

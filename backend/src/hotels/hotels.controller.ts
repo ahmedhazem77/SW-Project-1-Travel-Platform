@@ -15,7 +15,9 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiCookieAuth,
 } from '@nestjs/swagger';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 import { HotelsService } from './hotels.service';
 import { HotelSearchService } from './hotel-search.service';
 import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
@@ -63,6 +65,7 @@ export class HotelsController {
   }
   @Post()
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-01: Admin creates a hotel',
     description: hotelIdentityDescription,
@@ -73,6 +76,7 @@ export class HotelsController {
   }
   @Get(':id/reservations')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-22: Assigned moderator views reservations',
     description: hotelIdentityDescription,
@@ -87,6 +91,7 @@ export class HotelsController {
   }
   @Put(':id/policies')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-09, HTL-10: Set check-in/out and cancellation tiers',
     description: hotelIdentityDescription,
@@ -112,6 +117,7 @@ export class HotelsController {
   }
   @Patch(':id')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-01: Assigned moderator edits hotel',
     description: hotelIdentityDescription,

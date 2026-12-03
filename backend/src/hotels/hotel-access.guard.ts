@@ -15,7 +15,7 @@ export class HotelAccessGuard implements CanActivate {
   constructor(private readonly dependencies: HotelDependencies) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<HotelRequest>();
-    req[authenticatedActor] = await this.dependencies.authenticate(req);
+    req[authenticatedActor] = await this.dependencies.authenticate(context);
     return true;
   }
 }

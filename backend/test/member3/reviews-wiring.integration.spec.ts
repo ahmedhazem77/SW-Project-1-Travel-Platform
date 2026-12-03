@@ -50,15 +50,26 @@ describe('Member 3 wiring to Member 6 reviews', () => {
     editedAt: null,
     createdAt: new Date(createdAt),
   });
-  it('binds the review and media ports; the other peer ports stay fail-closed', () => {
+  it('binds every port, and a peer service missing from the host app fails closed', async () => {
     expect(deps.readiness()).toEqual({
-      identity: false,
-      reference: false,
+      identity: true,
+      reference: true,
       media: true,
       reviews: true,
-      payments: false,
-      notifications: false,
+      payments: true,
+      notifications: true,
     });
+    const unavailable = { status: 503 };
+    await expect(deps.authenticate({} as never)).rejects.toMatchObject(
+      unavailable,
+    );
+    await expect(deps.currency('EGP')).rejects.toMatchObject(unavailable);
+    await expect(
+      deps.deliver({ kind: 'refund-request' } as never),
+    ).rejects.toMatchObject(unavailable);
+    await expect(
+      deps.deliver({ kind: 'booking-confirmation-notification' } as never),
+    ).rejects.toMatchObject(unavailable);
   });
   it('rates a hotel without visible reviews as unrated', async () => {
     const id = new Types.ObjectId();
