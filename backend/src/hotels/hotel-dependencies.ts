@@ -5,14 +5,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
-import type { Request } from 'express';
+import type { ExecutionContext } from '@nestjs/common';
 import type { BookingAction } from '../hotel-bookings/schemas/hotel-booking.schema';
 export interface Actor {
   userId: Types.ObjectId;
   role: 'traveler' | 'hotel_moderator' | 'admin';
 }
 export interface IdentityPort {
-  authenticate(request: Request): Promise<Actor>;
+  authenticate(context: ExecutionContext): Promise<Actor>;
   assertHotelAssignment(actor: Actor, hotelId: Types.ObjectId): Promise<void>;
   guestNames(
     userIds: readonly Types.ObjectId[],
@@ -78,9 +78,9 @@ export class HotelDependencies {
     @Inject(HOTEL_NOTIFICATIONS)
     private readonly notifications: ActionPort | null,
   ) {}
-  async authenticate(request: Request): Promise<Actor> {
+  async authenticate(context: ExecutionContext): Promise<Actor> {
     const actor = await required(this.identity, 'identity').authenticate(
-      request,
+      context,
     );
     if (
       !(actor.userId instanceof Types.ObjectId) ||

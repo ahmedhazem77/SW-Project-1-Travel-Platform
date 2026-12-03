@@ -17,7 +17,9 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiCookieAuth,
 } from '@nestjs/swagger';
+import { ACCESS_COOKIE } from '../auth/cookie.util';
 import { RoomsService } from './rooms.service';
 import { CreateRoomDto, UpdateRoomDto, AvailabilityDto } from './dto/room.dto';
 import {
@@ -56,6 +58,7 @@ export class RoomsController {
   }
   @Post('rooms')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-03: Add an individual room',
     description: hotelIdentityDescription,
@@ -70,6 +73,7 @@ export class RoomsController {
   }
   @Patch('rooms/:roomId')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-05, HTL-06: Edit or deactivate a room',
     description: hotelIdentityDescription,
@@ -86,6 +90,7 @@ export class RoomsController {
   @Delete('rooms/:roomId')
   @HttpCode(204)
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-06: Delete a never-reserved room',
     description: hotelIdentityDescription,
@@ -100,6 +105,7 @@ export class RoomsController {
   }
   @Post('rooms/:roomId/availability')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-04, HTL-06: Add bookable or blocked dates',
     description: hotelIdentityDescription,
@@ -117,6 +123,7 @@ export class RoomsController {
   }
   @Patch('rooms/:roomId/availability')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-05, HTL-06: Replace or remove a protected date range',
     description: hotelIdentityDescription,
@@ -133,6 +140,7 @@ export class RoomsController {
   }
   @Get('rooms/:roomId/availability')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-04, HTL-05: List editable room date ranges',
     description: hotelIdentityDescription,
@@ -147,6 +155,7 @@ export class RoomsController {
   }
   @Get('availability')
   @UseGuards(HotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-08: Assigned moderator room calendar',
     description: hotelIdentityDescription,

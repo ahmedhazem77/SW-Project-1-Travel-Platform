@@ -386,3 +386,22 @@ Assisted with updating refund integration, regression tests
 and documentation following PR #23. Changes were reviewed
 and validated locally before merging.
 ------------------------------------------------
+
+Date: 2026-12-04
+Student: Yassin Diab (Member 3)
+Tool: Claude Sonnet 5.5
+Related Requirements: HTL-01, HTL-11, HTL-17, HTL-21, PAY-01, PAY-03, GEN-01
+
+Prompt:
+Bind the four hotel ports that were still null (identity, reference,
+payments, notifications) to the services that already exist on develop, keep
+a missing service failing closed, and document the cookie scheme in Swagger.
+
+How the output was used:
+New lazy adapters in backend/src/hotels/adapters/platform.adapters.ts reuse
+JwtAuthGuard, ModeratorAssignmentsService, UsersService, ReferenceLookupService,
+CurrencyService and Member 4's two receivers. The identity port now receives
+the execution context, as the flight port does. The wiring spec checks that
+every port is bound and that a service missing from the host app gives 503.
+Reviewed and run against in-memory MongoDB before the PR.
+------------------------------------------------

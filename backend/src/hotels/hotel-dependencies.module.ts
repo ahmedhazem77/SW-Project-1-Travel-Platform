@@ -13,6 +13,13 @@ import { MediaAdapter } from './adapters/media.adapter';
 import type { ReviewPort } from './hotel-dependencies';
 import { ReviewsReadModule } from '../reviews/reviews-read.module';
 import { ReviewReadService } from '../reviews/review-read.service';
+import {
+  PLATFORM_ADAPTERS,
+  IdentityAdapter,
+  ReferenceAdapter,
+  PaymentsAdapter,
+  NotificationsAdapter,
+} from './adapters/platform.adapters';
 const ports = [
   HOTEL_IDENTITY,
   HOTEL_REFERENCE,
@@ -20,16 +27,17 @@ const ports = [
   HOTEL_PAYMENTS,
   HOTEL_NOTIFICATIONS,
 ];
-// Replace the remaining null providers with agreed adapters imported from the
-// owning modules. Null means unavailable, never an authentication or payment bypass.
+// Identity, reference, payments and notifications are bound to the owning modules'
+// services by lazy adapters; a provider absent from the host app fails closed (503).
 // HOTEL_MEDIA resolves photos through Member 6's owner-checked MediaLookupModule.
 @Module({
-
   imports: [MediaLookupModule, ReviewsReadModule],
   providers: [
-    ...ports
-      .filter((port) => port !== HOTEL_MEDIA)
-      .map((port) => ({ provide: port, useValue: null })),
+    ...PLATFORM_ADAPTERS,
+    { provide: HOTEL_IDENTITY, useExisting: IdentityAdapter },
+    { provide: HOTEL_REFERENCE, useExisting: ReferenceAdapter },
+    { provide: HOTEL_PAYMENTS, useExisting: PaymentsAdapter },
+    { provide: HOTEL_NOTIFICATIONS, useExisting: NotificationsAdapter },
     MediaAdapter,
     {
       provide: HOTEL_MEDIA,
@@ -40,7 +48,6 @@ const ports = [
       inject: [ReviewReadService],
       useFactory: (reviews: ReviewReadService): ReviewPort => reviews,
     },
-
     HotelDependencies,
   ],
   exports: [...ports, HOTEL_REVIEWS, HotelDependencies],
