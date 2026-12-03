@@ -54,6 +54,10 @@ export const FLIGHT_IDENTITY = Symbol('FLIGHT_IDENTITY');
 export const FLIGHT_PAYMENTS = Symbol('FLIGHT_PAYMENTS');
 export const FLIGHT_NOTIFICATIONS = Symbol('FLIGHT_NOTIFICATIONS');
 
+// PR #23 validates booking type, booking ID, owner and currency
+// against the stored payment before reserving money or calling Stripe.
+export const REFUND_PAYMENT_CHECKED_BY_PROVIDER = true;
+
 const ROLES: FlightRole[] = ['traveler', 'airline_moderator', 'admin'];
 
 function required<T>(port: T | null | undefined, name: string): T {
@@ -115,7 +119,19 @@ export class FlightDependencies {
     );
   }
 
+  // Kinds that are not handed over yet. The worker skips them, so they cannot crowd out
+  // the actions that can be delivered.
+  heldKinds(): FlightActionKind[] {
+    return REFUND_PAYMENT_CHECKED_BY_PROVIDER ? [] : ['refund-request'];
+  }
+
   async deliver(action: FlightAction): Promise<void> {
+    if (this.heldKinds().includes(action.kind)) {
+      // Fail closed: the action stays pending and is retried.
+      throw new ServiceUnavailableException(
+        'Refund delivery is held until Payments checks that the payment belongs to the booking, user and currency of the action',
+      );
+    }
     const toPayments =
       action.kind === 'refund-request' ||
       action.kind === 'expiry-intent-cancellation';

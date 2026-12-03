@@ -38,7 +38,14 @@ import { ModeratorAssignmentsService } from './admin/moderator-assignments.servi
 import { ProviderType } from './enums/provider-type.enum';
 import { Role } from './enums/role.enum';
 
-import { FLIGHT_IDENTITY } from './flights/flight-dependencies';
+import {
+  FLIGHT_IDENTITY,
+  FLIGHT_NOTIFICATIONS,
+  FLIGHT_PAYMENTS,
+} from './flights/flight-dependencies';
+import { PaymentReceiversModule } from './payments/receivers/payment-receivers.module';
+import { BookingPaymentsReceiver } from './payments/receivers/booking-payments.receiver';
+import { BookingNotificationsReceiver } from './notifications/receivers/booking-notifications.receiver';
 import type {
   FlightActor,
   FlightIdentityPort,
@@ -79,6 +86,9 @@ import type {
 
     PaymentsModule,
 
+    // Member 4's receivers for the flight ports below. It imports no booking module.
+    PaymentReceiversModule,
+
     RefundsModule,
 
     NotificationsModule,
@@ -107,6 +117,12 @@ import type {
   
 providers: [
   AppService,
+  // Flight ports for payments and notifications (integ/flights-payments). FlightDependencies
+  // looks them up lazily, so they are bound here, next to FLIGHT_IDENTITY, and not in
+  // FlightDependenciesModule: that module is loaded by every host that includes flights
+  // (tickets, itineraries, test apps) and would drag Stripe's key requirement into all of them.
+  { provide: FLIGHT_PAYMENTS, useExisting: BookingPaymentsReceiver },
+  { provide: FLIGHT_NOTIFICATIONS, useExisting: BookingNotificationsReceiver },
   {
     provide: FLIGHT_IDENTITY,
     inject: [JwtAuthGuard, ModeratorAssignmentsService],
