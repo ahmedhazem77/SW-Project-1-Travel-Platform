@@ -28,16 +28,8 @@ const ports = [
   imports: [MediaLookupModule, ReviewsReadModule],
   providers: [
     ...ports
-      .filter(
-        (port) =>
-          port.provide !== HOTEL_MEDIA &&
-          port.provide !== HOTEL_REVIEWS,
-      )
-      .map((port) => ({
-        provide: port.provide,
-        useValue: null,
-      })),
-
+      .filter((port) => port !== HOTEL_MEDIA)
+      .map((port) => ({ provide: port, useValue: null })),
     MediaAdapter,
     {
       provide: HOTEL_MEDIA,
