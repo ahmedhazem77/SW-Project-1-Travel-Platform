@@ -54,11 +54,9 @@ export const FLIGHT_IDENTITY = Symbol('FLIGHT_IDENTITY');
 export const FLIGHT_PAYMENTS = Symbol('FLIGHT_PAYMENTS');
 export const FLIGHT_NOTIFICATIONS = Symbol('FLIGHT_NOTIFICATIONS');
 
-// Member 4's BookingPaymentsReceiver refunds any successful payment id it is given:
-// RefundsService.requestRefund does not compare the payment's booking, user or currency
-// with the action. Until it does, refund requests are not handed over. Set to true
-// only after Member 4 adds that check (see the PR for integ/flights-payments).
-export const REFUND_PAYMENT_CHECKED_BY_PROVIDER = false;
+// PR #23 validates booking type, booking ID, owner and currency
+// against the stored payment before reserving money or calling Stripe.
+export const REFUND_PAYMENT_CHECKED_BY_PROVIDER = true;
 
 const ROLES: FlightRole[] = ['traveler', 'airline_moderator', 'admin'];
 

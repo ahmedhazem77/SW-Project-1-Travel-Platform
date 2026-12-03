@@ -249,7 +249,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       throw new BadRequestException('from and to must be valid dates');
     }
     if (Object.keys(created).length) filter.createdAt = created;
-    return this.page(filter, opts.page ?? 1, opts.limit ?? 20);
+    return this.page(filter, opts.page ?? 1, opts.limit ?? 10);
   }
 
   // ACC-12: Member 1 blocks deleting an account that still has a confirmed

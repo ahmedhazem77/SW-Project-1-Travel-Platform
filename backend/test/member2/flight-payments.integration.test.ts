@@ -259,7 +259,7 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect(await notificationModel.countDocuments({ sourceKey: `flight:${booking._id}:confirmation-notification` })).toBe(1);
   });
 
-  it('cancelling a confirmed booking: the state change commits first, the cancellation notice is delivered, the refund is held', async () => {
+  it('cancelling a confirmed booking: the state change commits first, the cancellation notice and validated refund are delivered', async () => {
     const flight = await newFlight();
     const { user, booking, payment } = await paidBooking([String(flight._id)]);
     await actions.deliverPending(); // confirmation
@@ -284,14 +284,34 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     await actions.deliverPending();
     expect(await notificationsFor(`flight:${booking._id}:cancellation-notification`)).toHaveLength(1);
 
-    // Member 4's receiver does not check payment <-> booking/user/currency, so the
-    // refund is not handed over yet. It stays pending and nothing reaches Stripe.
     const after = await actionOf(booking._id, 'refund-request');
-    expect(after.status).toBe('pending'); // held: left alone, not attempted, and never delivered
-    expect(after.attempts).toBe(0);
-    expect(await refundModel.countDocuments({})).toBe(0);
-    expect(stripeCalls.refunds).toEqual([]);
-    expect((await saved(booking._id)).status).toBe('cancelled'); // still cancelled, still retried
+    expect(after.status).toBe('delivered');
+
+    const refunds = await refundModel.find({});
+    expect(refunds).toHaveLength(1);
+    expect(refunds[0]).toMatchObject({
+      amountMinor: 22500,
+      currency: booking.currency,
+      status: RefundStatus.REFUNDED,
+    });
+    expect(String(refunds[0].bookingId)).toBe(String(booking._id));
+    expect(String(refunds[0].userId)).toBe(String(user.userId));
+    expect(String(refunds[0].paymentId)).toBe(String(payment._id));
+
+    // Simulate a lost acknowledgement and repeated delivery.
+    await resetToPending(booking._id, 'refund-request');
+    await actions.deliverPending();
+
+    expect((await actionOf(booking._id, 'refund-request')).status)
+      .toBe('delivered');
+    expect(await refundModel.countDocuments({})).toBe(1);
+    expect(stripeCalls.refunds).toEqual([
+      {
+        paymentIntentId: payment.stripePaymentIntentId,
+        amountMinor: 22500,
+      },
+    ]);
+    expect((await saved(booking._id)).status).toBe('cancelled');
   });
 
   it('a schedule change notifies the confirmed passenger once per revision', async () => {
@@ -370,7 +390,7 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect(stripeCalls.cancelled).toEqual([payment.stripePaymentIntentId]);
   });
 
-  it('held refund requests do not crowd out other actions waiting for delivery', async () => {
+  it('completed refund requests do not crowd out later actions', async () => {
     const flight = await newFlight();
     const cancelled: { _id: unknown }[] = [];
     for (let i = 0; i < 3; i++) {
@@ -378,9 +398,11 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
       await bookings.cancelByUser(String(booking._id), user);
       cancelled.push(booking);
     }
-    await actions.deliverPending(); // everything deliverable goes; only the three held refunds stay pending
+    await actions.deliverPending();
+    expect(await refundModel.countDocuments({})).toBe(3);
+    expect(stripeCalls.refunds).toHaveLength(3);
     const { booking: later } = await paidBooking([String(flight._id)]); // its confirmation is pending
-    expect(await actions.deliverPending(1)).toBe(1); // room for one booking: the held ones must not take it
+    expect(await actions.deliverPending(1)).toBe(1); // completed bookings must not occupy the pending queue
     expect((await actionOf(later._id, 'confirmation-notification')).status).toBe('delivered');
     expect(cancelled).toHaveLength(3);
   });
@@ -438,38 +460,48 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect(stripeCalls.refunds).toEqual([{ paymentIntentId: payment.stripePaymentIntentId, amountMinor: 22500 }]);
   });
 
-  // BLOCKER for Member 4 (reported on the PR). This documents what the receiver does TODAY:
-  // it refunds a successful payment that belongs to another booking, another user and another
-  // currency, using only the payment id. That is why FlightDependencies holds refund requests.
-  // When Member 4 adds the check this test fails: then delete it, add a rejection test, and set
-  // REFUND_PAYMENT_CHECKED_BY_PROVIDER to true.
-  it('KNOWN BLOCKER: Member 4 receiver refunds a payment of another booking, user and currency', async () => {
-    const flight = await newFlight();
-    const { user, booking } = await paidBooking([String(flight._id)]);
-    const other = traveler();
-    const foreign = await paymentModel.create({
-      bookingType: 'flight',
-      bookingId: new Types.ObjectId(), // another booking
-      userId: other.userId, // another user
-      amountMinor: 90000,
-      currency: 'EUR', // another currency
-      stripePaymentIntentId: `pi_foreign_${new Types.ObjectId().toHexString()}`,
-      status: PaymentStatus.SUCCEEDED,
-    });
-    const receiver = moduleRef.get(BookingPaymentsReceiver, { strict: false });
-    await receiver.deliver({
-      id: `flight:${booking._id}:refund-request`,
-      bookingId: String(booking._id),
-      userId: String(user.userId),
-      kind: 'refund-request',
-      paymentId: String(foreign._id),
-      amountMinor: 22500,
-      currency: booking.currency,
-    });
-    const refund = await refundModel.findOne({ paymentId: foreign._id });
-    expect(refund).not.toBeNull(); // accepted, although nothing matches the booking
-    expect(String(refund!.userId)).toBe(String(other.userId));
-    expect(refund!.currency).toBe('EUR');
-    expect(stripeCalls.refunds).toEqual([{ paymentIntentId: foreign.stripePaymentIntentId, amountMinor: 22500 }]);
-  });
+  it.each(['bookingId', 'userId', 'currency', 'multiple'] as const)(
+    'rejects refund requests with mismatched %s',
+    async (field) => {
+      const flight = await newFlight();
+      const { user, booking, payment } =
+        await paidBooking([String(flight._id)]);
+
+      const receiver = moduleRef.get(
+        BookingPaymentsReceiver,
+        { strict: false },
+      );
+
+      const payload = {
+        id: `flight:${booking._id}:refund-request`,
+        bookingId: String(booking._id),
+        userId: String(user.userId),
+        kind: 'refund-request' as const,
+        paymentId: String(payment._id),
+        amountMinor: 22500,
+        currency: booking.currency,
+      };
+
+      if (field === 'bookingId' || field === 'multiple') {
+        payload.bookingId = String(new Types.ObjectId());
+      }
+      if (field === 'userId' || field === 'multiple') {
+        payload.userId = String(new Types.ObjectId());
+      }
+      if (field === 'currency' || field === 'multiple') {
+        payload.currency = booking.currency === 'EUR' ? 'USD' : 'EUR';
+      }
+
+      const before = await paymentModel.findById(payment._id);
+
+      await expect(receiver.deliver(payload))
+        .rejects.toThrow('Refund request does not match the payment');
+
+      expect(await refundModel.countDocuments({})).toBe(0);
+      expect(stripeCalls.refunds).toEqual([]);
+
+      const after = await paymentModel.findById(payment._id);
+      expect(after!.refundedMinor).toBe(before!.refundedMinor);
+    },
+  );
 });

@@ -52,18 +52,34 @@ export class SessionsService {
       .exec();
   }
 
-  async rotate(refreshToken: string) {
-    const session = await this.sessionModel
-      .findOne({ tokenHash: this.hash(refreshToken) })
-      .exec();
-    if (!session || !this.isActive(session)) return null;
+async rotate(refreshToken: string) {
+  const now = new Date();
+  const newToken = randomBytes(48).toString('hex');
 
-    const newToken = randomBytes(48).toString('hex');
-    session.tokenHash = this.hash(newToken);
-    session.lastActivityAt = new Date();
-    await session.save();
-    return { session, refreshToken: newToken };
-  }
+  const session = await this.sessionModel
+    .findOneAndUpdate(
+      {
+        tokenHash: this.hash(refreshToken),
+        revokedAt: null,
+        expiresAt: { $gt: now },
+        lastActivityAt: {
+          $gt: new Date(now.getTime() - IDLE_TIMEOUT_MS),
+        },
+      },
+      {
+        $set: {
+          tokenHash: this.hash(newToken),
+          lastActivityAt: now,
+        },
+      },
+      { new: true },
+    )
+    .exec();
+
+  if (!session) return null;
+
+  return { session, refreshToken: newToken };
+}
 
   async revokeByRefreshToken(refreshToken: string): Promise<void> {
     await this.sessionModel

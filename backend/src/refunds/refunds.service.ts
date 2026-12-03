@@ -42,6 +42,36 @@ function isDuplicateKey(err: unknown): boolean {
 
 const STUCK_AFTER_MS = 60_000; // PENDING for 1 minute -> ask Stripe ourselves
 
+/**
+ * What the booking module says a refund is for (from its refund-request).
+ * It must match the stored payment, or nothing is refunded.
+ */
+export interface RefundExpectation {
+  bookingType: BookingType;
+  bookingId: string;
+  userId: string;
+  currency: string;
+}
+
+// Does this payment (or an earlier refund) belong to that booking, owner
+// and currency? Currency ignores case: "usd" and "USD" are the same.
+function matchesExpectation(
+  record: {
+    bookingType: string;
+    bookingId: unknown;
+    userId: unknown;
+    currency: string;
+  },
+  expected: RefundExpectation,
+): boolean {
+  return (
+    record.bookingType === expected.bookingType &&
+    String(record.bookingId) === expected.bookingId &&
+    String(record.userId) === expected.userId &&
+    record.currency.toUpperCase() === expected.currency.toUpperCase()
+  );
+}
+
 @Injectable()
 export class RefundsService {
   private readonly logger = new Logger(RefundsService.name);
@@ -61,19 +91,24 @@ export class RefundsService {
    * for a late payment.
    *
    * Safe to call twice with the same sourceActionId:
-   * the second call just returns the first refund.
+   * the second call just returns the first refund (if it is really the
+   * same request).
+   *
+   * `expected` = booking details from Members 2/3. They are checked against
+   * the stored payment before any money is reserved or Stripe is called.
    */
   async requestRefund(input: {
     paymentId: string;
     amountMinor: number;
     reason: RefundReason;
     sourceActionId: string;
+    expected?: RefundExpectation;
   }): Promise<RefundDocument> {
     // 1) Already handled this request? -> return it, do nothing again
     const existing = await this.refundModel.findOne({
       sourceActionId: input.sourceActionId,
     });
-    if (existing) return existing;
+    if (existing) return this.sameRequestOrThrow(existing, input);
 
     // 2) Basic checks
     if (!isValidObjectId(input.paymentId)) {
@@ -90,6 +125,10 @@ export class RefundsService {
     }
     if (payment.status !== PaymentStatus.SUCCEEDED) {
       throw new ConflictException('Only a successful payment can be refunded');
+    }
+    // The booking, owner and currency must be the payment's own
+    if (input.expected && !matchesExpectation(payment, input.expected)) {
+      throw new ConflictException('Refund request does not match the payment');
     }
 
     // 3) RESERVE the money in ONE atomic database step:
@@ -135,7 +174,7 @@ export class RefundsService {
         const first = await this.refundModel.findOne({
           sourceActionId: input.sourceActionId,
         });
-        if (first) return first;
+        if (first) return this.sameRequestOrThrow(first, input);
       }
       throw err;
     }
@@ -233,6 +272,28 @@ export class RefundsService {
   }
 
   // ───────────────────────── helpers ─────────────────────────
+
+  // A repeated action is only "the same" if every detail matches the refund
+  // we already made for it. Otherwise it is rejected, never silently reused.
+  private sameRequestOrThrow(
+    refund: RefundDocument,
+    input: {
+      paymentId: string;
+      amountMinor: number;
+      expected?: RefundExpectation;
+    },
+  ): RefundDocument {
+    const same =
+      String(refund.paymentId) === input.paymentId &&
+      refund.amountMinor === input.amountMinor &&
+      (!input.expected || matchesExpectation(refund, input.expected));
+    if (!same) {
+      throw new ConflictException(
+        'This refund request was already used with different details',
+      );
+    }
+    return refund;
+  }
 
   private async sendToStripe(refund: RefundDocument, paymentIntentId: string) {
     try {

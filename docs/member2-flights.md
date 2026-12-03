@@ -41,11 +41,14 @@ loaded by every host that includes flights (tickets, itineraries, the blog test 
 makes all of them need `STRIPE_SECRET_KEY` (7 blog e2e suites failed to start). The lookup is lazy, so the binding
 works from `AppModule`. Notifications reach
 `BookingNotificationsReceiver`; `expiry-intent-cancellation` reaches `BookingPaymentsReceiver`.
-`refund-request` is **held on purpose** (`REFUND_PAYMENT_CHECKED_BY_PROVIDER = false` in
-`flight-dependencies.ts`): the action stays `pending` and is retried, while the booking stays cancelled.
-Reason: `RefundsService.requestRefund` refunds any successful payment id it is given and does not check
-that the payment's booking, user and currency match the action. Member 4 needs to add that check; then
-set the constant to `true`. A delivery failure never fails the original request: the status change and the
+`refund-request` is **enabled** (`REFUND_PAYMENT_CHECKED_BY_PROVIDER = true` in
+`flight-dependencies.ts`) following the refund integrity safeguards merged in PR #23.
+The payment receiver requires booking ID, owner, currency and payment details.
+`RefundsService.requestRefund` validates booking type, booking ID, user and currency
+against the stored payment before reserving money or calling Stripe.
+Repeated requests with matching details are idempotent; mismatched requests are rejected.
+Integration tests verify successful refund delivery, duplicate prevention and rejection
+of incorrect booking, user and currency details. A delivery failure never fails the original request: the status change and the
 action are saved in one transaction and the worker delivers later.
 
 **`integ/flights-payments` (reviewer: Member 4).** Member 4 suggested binding these two directly
