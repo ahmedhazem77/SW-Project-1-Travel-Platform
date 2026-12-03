@@ -381,15 +381,27 @@ describe('Itineraries and Auth integration', () => {
       app,
       new DocumentBuilder()
         .setTitle('Itineraries Auth Integration')
-        .addCookieAuth(ACCESS_COOKIE)
+        .addCookieAuth(ACCESS_COOKIE, undefined, ACCESS_COOKIE)
+        .addBearerAuth()
         .build(),
     );
-    const cookieScheme = document.components?.securitySchemes?.cookie;
+    const cookieScheme = document.components?.securitySchemes?.[ACCESS_COOKIE];
     expect(cookieScheme).toMatchObject({
       type: 'apiKey',
       in: 'cookie',
       name: ACCESS_COOKIE,
     });
+
+    const schemes = Object.keys(document.components?.securitySchemes ?? {});
+    for (const [path, pathItem] of Object.entries(document.paths)) {
+      for (const operation of Object.values(pathItem ?? {})) {
+        for (const requirement of (operation as { security?: Record<string, string[]>[] })?.security ?? []) {
+          for (const name of Object.keys(requirement)) {
+            expect({ path, name, registered: schemes.includes(name) }).toMatchObject({ registered: true });
+          }
+        }
+      }
+    }
 
     let protectedOperations = 0;
     let publicOperations = 0;
@@ -411,10 +423,10 @@ describe('Itineraries and Auth integration', () => {
         const security = operation.security ?? [];
         if (method === 'get' && path.includes('/public')) {
           publicOperations += 1;
-          expect(security).not.toContainEqual({ cookie: [] });
+          expect(security).not.toContainEqual({ [ACCESS_COOKIE]: [] });
         } else {
           protectedOperations += 1;
-          expect(security).toContainEqual({ cookie: [] });
+          expect(security).toContainEqual({ [ACCESS_COOKIE]: [] });
         }
       }
     }

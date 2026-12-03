@@ -27,7 +27,7 @@ async function bootstrap() {
       'REST API for the Travel Planning and Booking Platform',
     )
     .setVersion('1.0')
-    .addCookieAuth(ACCESS_COOKIE)
+    .addCookieAuth(ACCESS_COOKIE, undefined, ACCESS_COOKIE)
     .addBearerAuth()
     .build();
 
