@@ -2,6 +2,7 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Role } from '../../enums/role.enum';
 import { RolesGuard } from './roles.guard';
+import { jest } from '@jest/globals';
 
 describe('RolesGuard (role-based access)', () => {
   const contextFor = (role: Role) =>

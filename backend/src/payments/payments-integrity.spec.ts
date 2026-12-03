@@ -20,6 +20,8 @@ import { RefundsService } from '../refunds/refunds.service';
 import { StripeService } from './stripe/stripe.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RefundReason, RefundStatus } from '../refunds/schemas/refund.schema';
+import { BookingPaymentsReceiver } from './receivers/booking-payments.receiver';
+import type { IncomingBookingAction } from './receivers/booking-action';
 
 // ───────────────────────── tiny in-memory Mongo ─────────────────────────
 
@@ -404,5 +406,70 @@ describe('Refunds (PAY-03)', () => {
     );
     await expect(t.pay()).rejects.toBeDefined();
     await expect(refund(t, String(t.payments.docs[0]._id), 100, 'f1')).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+// ──────────────── refund-request actions from bookings ────────────────
+
+describe('Refund actions from Members 2/3 (PAY-03)', () => {
+  // A flight cancellation action, exactly as Member 2 sends it
+  const action = (paymentId: string, extra: Partial<IncomingBookingAction> = {}): IncomingBookingAction => ({
+    id: `flight:${BOOKING}:refund-request`,
+    kind: 'refund-request',
+    bookingId: BOOKING,
+    userId: USER,
+    paymentId,
+    amountMinor: 20000,
+    currency: 'usd',
+    ...extra,
+  });
+  const receiverFor = (t: ReturnType<typeof setup>) =>
+    new BookingPaymentsReceiver(t.payments as any, t.stripe as any, t.refundsService);
+
+  it('a matching refund request is refunded through Stripe', async () => {
+    const t = setup();
+    const id = await paidPayment(t);
+    await receiverFor(t).deliver(action(id));
+    expect(t.refunds.docs).toHaveLength(1);
+    expect(t.refunds.docs[0]).toMatchObject({ amountMinor: 20000, sourceActionId: `flight:${BOOKING}:refund-request` });
+    expect(t.payments.get(id).refundedMinor).toBe(20000);
+    expect(t.stripe.createRefund).toHaveBeenCalledTimes(1);
+  });
+
+  it('wrong booking, owner or booking type -> rejected before any money moves', async () => {
+    const t = setup();
+    const id = await paidPayment(t);
+    const other = new Types.ObjectId().toHexString();
+    await expect(receiverFor(t).deliver(action(id, { bookingId: other }))).rejects.toMatchObject({ status: 409 });
+    await expect(receiverFor(t).deliver(action(id, { userId: other }))).rejects.toMatchObject({ status: 409 });
+    await expect(
+      receiverFor(t).deliver(action(id, { id: `hotel:${BOOKING}:refund-request`, userId: undefined, ownerId: USER })),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(t.refunds.docs).toHaveLength(0);
+    expect(t.payments.get(id).refundedMinor).toBe(0);
+    expect(t.stripe.createRefund).not.toHaveBeenCalled();
+  });
+
+  it('wrong currency or missing details -> rejected, Stripe never called', async () => {
+    const t = setup();
+    const id = await paidPayment(t);
+    await expect(receiverFor(t).deliver(action(id, { currency: 'EUR' }))).rejects.toMatchObject({ status: 409 });
+    await expect(receiverFor(t).deliver(action(id, { currency: undefined }))).rejects.toMatchObject({ status: 400 });
+    await expect(receiverFor(t).deliver(action(id, { userId: undefined }))).rejects.toMatchObject({ status: 400 });
+    expect(t.refunds.docs).toHaveLength(0);
+    expect(t.payments.get(id).refundedMinor).toBe(0);
+    expect(t.stripe.createRefund).not.toHaveBeenCalled();
+  });
+
+  it('the same action delivered again -> refunded once; a changed repeat is rejected', async () => {
+    const t = setup();
+    const id = await paidPayment(t);
+    await receiverFor(t).deliver(action(id));
+    await receiverFor(t).deliver(action(id)); // normal resend
+    await Promise.all([receiverFor(t).deliver(action(id)), receiverFor(t).deliver(action(id))]);
+    await expect(receiverFor(t).deliver(action(id, { amountMinor: 30000 }))).rejects.toMatchObject({ status: 409 });
+    expect(t.refunds.docs).toHaveLength(1);
+    expect(t.payments.get(id).refundedMinor).toBe(20000);
+    expect(t.stripe.createRefund).toHaveBeenCalledTimes(1);
   });
 });
