@@ -56,6 +56,11 @@ export class UsersService {
     });
   }
 
+  /** Compensation for a failed multi-step create (e.g. moderator without assignment). */
+  async remove(id: string): Promise<void> {
+    await this.userModel.deleteOne({ _id: id }).exec();
+  }
+
   async findByEmail(
     email: string,
     withPassword = false,
