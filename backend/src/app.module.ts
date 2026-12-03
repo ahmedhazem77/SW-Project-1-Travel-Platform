@@ -43,6 +43,7 @@ import {
   FLIGHT_NOTIFICATIONS,
   FLIGHT_PAYMENTS,
 } from './flights/flight-dependencies';
+import { HOTEL_PAYMENTS } from './hotels/hotel-dependencies';
 import { PaymentReceiversModule } from './payments/receivers/payment-receivers.module';
 import { BookingPaymentsReceiver } from './payments/receivers/booking-payments.receiver';
 import { BookingNotificationsReceiver } from './notifications/receivers/booking-notifications.receiver';
@@ -123,6 +124,8 @@ providers: [
   // (tickets, itineraries, test apps) and would drag Stripe's key requirement into all of them.
   { provide: FLIGHT_PAYMENTS, useExisting: BookingPaymentsReceiver },
   { provide: FLIGHT_NOTIFICATIONS, useExisting: BookingNotificationsReceiver },
+  // Hotel payments (integ/hotels-payments); looked up lazily by HotelDependencies.
+  { provide: HOTEL_PAYMENTS, useExisting: BookingPaymentsReceiver },
   {
     provide: FLIGHT_IDENTITY,
     inject: [JwtAuthGuard, ModeratorAssignmentsService],

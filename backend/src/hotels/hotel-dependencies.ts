@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Types } from 'mongoose';
 import type { Request } from 'express';
 import type { BookingAction } from '../hotel-bookings/schemas/hotel-booking.schema';
@@ -74,10 +75,24 @@ export class HotelDependencies {
     @Inject(HOTEL_REFERENCE) private readonly reference: ReferencePort | null,
     @Inject(HOTEL_MEDIA) private readonly media: MediaPort | null,
     @Inject(HOTEL_REVIEWS) private readonly reviews: ReviewPort | null,
-    @Inject(HOTEL_PAYMENTS) private readonly payments: ActionPort | null,
-    @Inject(HOTEL_NOTIFICATIONS)
-    private readonly notifications: ActionPort | null,
+    private readonly moduleRef: ModuleRef,
   ) {}
+  // Payments and notifications are bound by the module that wires the app and
+  // looked up on first use, so hosts without Stripe (tests, blog) don't need
+  // it. A missing binding fails closed with 503.
+  private port(token: symbol): ActionPort | null {
+    try {
+      return this.moduleRef.get<ActionPort | null>(token, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+  private get payments() {
+    return this.port(HOTEL_PAYMENTS);
+  }
+  private get notifications() {
+    return this.port(HOTEL_NOTIFICATIONS);
+  }
   async authenticate(request: Request): Promise<Actor> {
     const actor = await required(this.identity, 'identity').authenticate(
       request,
