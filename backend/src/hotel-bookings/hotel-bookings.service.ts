@@ -95,6 +95,7 @@ export class HotelBookingsService {
       limit: q.limit,
     };
   }
+
   /** ACC-17: every hotel booking for admins, newest first, optionally by status and creation dates. */
   async listForAdmin(opts: { status?: string; from?: string; to?: string; page?: number; limit?: number }) {
     const statuses = ['pending', 'confirmed', 'expired', 'cancelled', 'completed'];
@@ -113,6 +114,19 @@ export class HotelBookingsService {
       this.tx.bookings.countDocuments(where),
     ]);
     return { items: rows.map(bookingView), total, page, limit };
+  }
+  /**
+   * ACC-12 (Member 1's account deactivation): true when the user has a confirmed
+   * stay that has not started yet. Check-in is compared with today in the hotel's
+   * own time zone, as the lifecycle does for checkout.
+   */
+  async hasUpcomingConfirmedBookings(ownerId: Types.ObjectId | string): Promise<boolean> {
+    const now = this.tx.clock.now();
+    const rows = await this.tx.bookings
+      .find({ ownerId: new Types.ObjectId(ownerId), status: 'confirmed' })
+      .select({ checkIn: 1, 'terms.timeZone': 1 })
+      .lean();
+    return rows.some((b) => b.checkIn >= localDateAt(now, b.terms.timeZone));
   }
   async listHotel(
     actor: Actor,

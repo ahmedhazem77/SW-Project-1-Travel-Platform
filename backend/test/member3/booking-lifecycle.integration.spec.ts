@@ -47,6 +47,16 @@ describe('hotel booking lifecycle', () => {
     f.setNow('2026-11-13T10:00:00Z');
     seed = await seedInventory(f);
   });
+  it('reports upcoming confirmed stays for the owner only (ACC-12)', async () => {
+    const b = await service.create(seed.actor, input(), 'upcoming');
+    expect(await service.hasUpcomingConfirmedBookings(seed.actor.userId)).toBe(false);
+    await lifecycle.acceptPolicy(seed.actor.userId, new Types.ObjectId(b.id), 1);
+    await lifecycle.confirmPayment(outcome(b.id));
+    expect(await service.hasUpcomingConfirmedBookings(seed.actor.userId)).toBe(true);
+    expect(await service.hasUpcomingConfirmedBookings(new Types.ObjectId())).toBe(false);
+    f.setNow('2026-12-02T10:00:00Z');
+    expect(await service.hasUpcomingConfirmedBookings(seed.actor.userId)).toBe(false);
+  });
   it('requires accepted purchased terms and confirms once before expiry', async () => {
     const b = await service.create(seed.actor, input(), 'hold');
     await expect(lifecycle.confirmPayment(outcome(b.id))).rejects.toMatchObject(
