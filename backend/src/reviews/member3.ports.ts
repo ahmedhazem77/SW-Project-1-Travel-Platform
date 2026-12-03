@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { InjectConnection } from '@nestjs/mongoose';
-import type { Connection } from 'mongoose';
 import { Types } from 'mongoose';
 import { BookingLifecycleService } from '../hotel-bookings/booking-lifecycle.service';
 
@@ -8,8 +6,7 @@ import { BookingLifecycleService } from '../hotel-bookings/booking-lifecycle.ser
  * What reviews need from Member 3 (hotels / hotel bookings).
  * Abstract classes = DI tokens bound in ReviewsModule:
  *  - HotelReviewEligibility -> Member 3's BookingLifecycleService.reviewEligibility
- *  - HotelDirectory -> TEMP raw read of `hotels` until Member 3 exports
- *    HotelsService.exists (the one remaining temporary read).
+ *  - HotelDirectory -> Member 3's HotelsService.exists
  */
 
 export interface ReviewEligibility {
@@ -56,27 +53,5 @@ export class Member3BookingEligibility extends HotelReviewEligibility {
       eligible: e.eligible,
       checkOut: e.checkOut,
     };
-  }
-}
-
-/** Collection name on Member 3's side (HotelSchema, collection 'hotels'). */
-const HOTELS_COLLECTION = 'hotels';
-
-/**
- * TEMP (the one remaining direct read): Member 3's `hotels` collection, _id only.
- * TODO: replace with Member 3's HotelsService.exists(hotelId) once it is exported
- * (requested on tracker #6). Any hotel counts, active or not.
- */
-@Injectable()
-export class RawHotelDirectory extends HotelDirectory {
-  constructor(@InjectConnection() private readonly connection: Connection) {
-    super();
-  }
-
-  async exists(hotelId: Types.ObjectId): Promise<boolean> {
-    const n = await this.connection
-      .collection(HOTELS_COLLECTION)
-      .countDocuments({ _id: hotelId }, { limit: 1 });
-    return n > 0;
   }
 }
