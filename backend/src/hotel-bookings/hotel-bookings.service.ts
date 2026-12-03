@@ -95,6 +95,25 @@ export class HotelBookingsService {
       limit: q.limit,
     };
   }
+  /** ACC-17: every hotel booking for admins, newest first, optionally by status and creation dates. */
+  async listForAdmin(opts: { status?: string; from?: string; to?: string; page?: number; limit?: number }) {
+    const statuses = ['pending', 'confirmed', 'expired', 'cancelled', 'completed'];
+    if (opts.status && !statuses.includes(opts.status)) {
+      invalid(`status must be one of ${statuses.join(', ')}`);
+    }
+    const page = opts.page ?? 1;
+    const limit = opts.limit ?? 10;
+    const createdAt: Record<string, Date> = {};
+    if (opts.from) createdAt.$gte = new Date(opts.from);
+    if (opts.to) createdAt.$lte = new Date(opts.to);
+    if (Object.values(createdAt).some((d) => Number.isNaN(d.getTime()))) invalid('from and to must be valid dates');
+    const where = { ...(opts.status ? { status: opts.status as BookingStatus } : {}), ...(Object.keys(createdAt).length ? { createdAt } : {}) };
+    const [rows, total] = await Promise.all([
+      this.tx.bookings.find(where).sort({ createdAt: -1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+      this.tx.bookings.countDocuments(where),
+    ]);
+    return { items: rows.map(bookingView), total, page, limit };
+  }
   async listHotel(
     actor: Actor,
     hotelId: Types.ObjectId,

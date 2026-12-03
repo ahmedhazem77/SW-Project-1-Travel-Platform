@@ -1,8 +1,19 @@
 import {
+  BadRequestException,
   Injectable,
-  Logger,
   NotImplementedException,
 } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { AirlinesService } from '../airlines/airlines.service';
+import { AirlineStatus } from '../airlines/schemas/airline.schema';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
+import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
+import { HotelsService } from '../hotels/hotels.service';
+import {
+  NotificationType,
+} from '../notifications/schemas/notification.schema';
+import { NotificationsService } from '../notifications/notifications.service';
+import { BookingType } from './enums/booking-type.enum';
 import { ProviderType } from '../enums/provider-type.enum';
 import { ContentType } from './enums/content-type.enum';
 import { ReportAction } from './enums/report-action.enum';
@@ -17,33 +28,70 @@ export type ProviderStatus = 'active' | 'inactive';
  */
 @Injectable()
 export class AdminIntegrationsService {
-  private readonly logger = new Logger(AdminIntegrationsService.name);
+  constructor(
+    private readonly airlines: AirlinesService,
+    private readonly hotels: HotelsService,
+    private readonly flightBookings: FlightBookingsService,
+    private readonly hotelBookings: HotelBookingsService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
-  async providerExists(_type: ProviderType, _providerId: string): Promise<boolean> {
-    throw new NotImplementedException('TODO(Member 2/3): providerExists');
+  async providerExists(type: ProviderType, providerId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(providerId)) return false;
+    if (type === ProviderType.HOTEL) {
+      return this.hotels.exists(new Types.ObjectId(providerId));
+    }
+    try {
+      await this.airlines.findById(providerId);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async setProviderStatus(
-    _type: ProviderType,
-    _providerId: string,
-    _status: ProviderStatus,
+    type: ProviderType,
+    providerId: string,
+    status: ProviderStatus,
   ): Promise<void> {
-    throw new NotImplementedException('TODO(Member 2/3): setProviderStatus');
+    if (type === ProviderType.HOTEL) {
+      await this.hotels.setProviderState(
+        { userId: new Types.ObjectId(), role: 'admin' },
+        new Types.ObjectId(providerId),
+        status === 'active',
+      );
+      return;
+    }
+    await this.airlines.setStatus(
+      providerId,
+      status === 'active' ? AirlineStatus.ACTIVE : AirlineStatus.INACTIVE,
+    );
   }
 
-  async listBookings(_query: QueryBookingsDto): Promise<unknown> {
-    throw new NotImplementedException('TODO(Member 2/3): listBookings');
+  /** ACC-17: one type, or both side by side when no type is given. */
+  async listBookings(query: QueryBookingsDto): Promise<unknown> {
+    const opts = { ...query, limit: 10 };
+    if (query.type === BookingType.FLIGHT) return this.flightBookings.listForAdmin(opts);
+    if (query.type === BookingType.HOTEL) return this.hotelBookings.listForAdmin(opts);
+    const [flights, hotels] = await Promise.all([
+      this.flightBookings.listForAdmin(opts),
+      this.hotelBookings.listForAdmin(opts),
+    ]);
+    return { flights, hotels };
   }
 
+  /** Creates the notification; fails loudly rather than reporting a delivery that did not happen. */
   async notify(
-    _userId: string,
+    userId: string,
     type: string,
     title: string,
     message: string,
   ): Promise<void> {
-    this.logger.warn(
-      `TODO(Member 4): notify skipped (${type}: ${title} — ${message})`,
-    );
+    const kind = type.toUpperCase() as NotificationType;
+    if (!(Object.values(NotificationType) as string[]).includes(kind)) {
+      throw new BadRequestException(`Unknown notification type: ${type}`);
+    }
+    await this.notifications.create({ userId, type: kind, title, message });
   }
 
   async listReports(_query: QueryReportsDto): Promise<unknown> {
