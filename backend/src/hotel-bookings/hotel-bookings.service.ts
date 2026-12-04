@@ -5,7 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Types } from 'mongoose';
+import { refundStatusOf } from '../refunds/refund-status';
 import { InventoryTransactionService } from './inventory-transaction.service';
 import { HotelDependencies } from '../hotels/hotel-dependencies';
 import type { Actor } from '../hotels/hotel-dependencies';
@@ -35,6 +37,7 @@ export class HotelBookingsService {
     private readonly tx: InventoryTransactionService,
     private readonly deps: HotelDependencies,
     private readonly lifecycle: BookingLifecycleService,
+    private readonly moduleRef: ModuleRef,
   ) {}
   async get(actor: Actor, id: Types.ObjectId): Promise<BookingView> {
     let b = await this.tx.bookings
@@ -46,7 +49,8 @@ export class HotelBookingsService {
     else requireOwnerOrAdmin(actor, b.ownerId);
     await this.lifecycle.reconcileHotel(b.hotelId);
     b = await this.tx.bookings.findById(id).lean().orFail();
-    return bookingView(b);
+    const refundStatus = await refundStatusOf(this.moduleRef, 'hotel', id.toString());
+    return { ...bookingView(b), refundStatus };
   }
   async listOwner(
     actor: Actor,

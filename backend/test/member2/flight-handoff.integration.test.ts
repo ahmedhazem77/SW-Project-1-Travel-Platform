@@ -22,7 +22,7 @@ import { FlightHoldsService } from '../../src/flight-bookings/flight-holds.servi
 import { FlightBooking } from '../../src/flight-bookings/schemas/flight-booking.schema';
 import type { FlightActor } from '../../src/flights/flight-dependencies';
 import { FlightsService } from '../../src/flights/flights.service';
-import { Airport } from '../../src/flights/schemas/airport.schema';
+import { Airport } from '../../src/reference/schemas/airport.schema';
 import { CabinClass } from '../../src/flights/schemas/flight.schema';
 import { formatLocalIso } from '../../src/flights/time';
 import { startMongo } from './member2-fixture';

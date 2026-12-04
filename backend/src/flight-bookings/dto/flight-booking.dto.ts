@@ -1,3 +1,4 @@
+import { RefundStatus } from '../../refunds/schemas/refund.schema';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -181,6 +182,7 @@ export class FlightBookingResponseDto {
   @ApiPropertyOptional() confirmedAt?: Date;
   @ApiPropertyOptional({ type: CancellationDto }) cancellation?: CancellationDto;
   @ApiPropertyOptional({ type: RefundActionDto }) refund?: RefundActionDto;
+  @ApiPropertyOptional({ enum: RefundStatus, description: 'Status of the latest refund of this booking' }) refundStatus?: RefundStatus;
   @ApiProperty() createdAt: Date;
 }
 

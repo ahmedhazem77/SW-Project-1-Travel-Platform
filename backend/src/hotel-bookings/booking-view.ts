@@ -1,3 +1,4 @@
+import type { RefundStatus } from '../refunds/schemas/refund.schema';
 import type { BookingRecord } from './schemas/hotel-booking.schema';
 export function bookingView(b: BookingRecord) {
   return {
@@ -27,4 +28,6 @@ export function bookingView(b: BookingRecord) {
     })),
   };
 }
-export type BookingView = ReturnType<typeof bookingView>;
+export type BookingView = ReturnType<typeof bookingView> & {
+  refundStatus?: RefundStatus;
+};

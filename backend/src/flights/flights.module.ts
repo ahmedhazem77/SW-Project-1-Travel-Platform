@@ -8,7 +8,7 @@ import { FlightInventoryService } from './flight-inventory.service';
 import { FlightSearchService } from './flight-search.service';
 import { FlightsController } from './flights.controller';
 import { FlightsService } from './flights.service';
-import { Airport, AirportSchema } from './schemas/airport.schema';
+import { Airport, AirportSchema } from '../reference/schemas/airport.schema';
 import { Flight, FlightSchema } from './schemas/flight.schema';
 
 // FlightSearchService is exported for itineraries (Member 5).

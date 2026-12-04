@@ -9,6 +9,7 @@ import { Types } from 'mongoose';
 import { HotelsModule } from '../../src/hotels/hotels.module';
 import { RoomsModule } from '../../src/rooms/rooms.module';
 import { HotelBookingsModule } from '../../src/hotel-bookings/hotel-bookings.module';
+import { RefundsService } from '../../src/refunds/refunds.service';
 import { CLOCK } from '../../src/hotels/hotel.types';
 import {
   HOTEL_IDENTITY,
@@ -27,6 +28,7 @@ export async function createMember3Fixture(
   options: {
     deliver?: (action: BookingAction) => Promise<void>;
     realMedia?: boolean;
+    refunds?: unknown;
   } = {},
 ) {
   let now = new Date('2026-11-13T10:00:00Z');
@@ -46,6 +48,16 @@ export async function createMember3Fixture(
       HotelsModule,
       RoomsModule,
       HotelBookingsModule,
+      ...(options.refunds
+        ? [
+            {
+              module: class RefundsStubModule {},
+              global: true,
+              providers: [{ provide: RefundsService, useValue: options.refunds }],
+              exports: [RefundsService],
+            },
+          ]
+        : []),
     ],
   });
   builder.overrideProvider(CLOCK).useValue(clock);

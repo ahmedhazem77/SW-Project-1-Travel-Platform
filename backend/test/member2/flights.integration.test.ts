@@ -32,7 +32,7 @@ import {
 import type { FlightActor } from '../../src/flights/flight-dependencies';
 import { FlightSearchService } from '../../src/flights/flight-search.service';
 import { FlightsService } from '../../src/flights/flights.service';
-import { Airport } from '../../src/flights/schemas/airport.schema';
+import { Airport } from '../../src/reference/schemas/airport.schema';
 import {
   CabinClass,
   Flight,
@@ -55,6 +55,14 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
   const identity = new TestIdentity();
   const payments = new RecordingPort();
   const notifications = new RecordingPort();
+  const refundsStub = {
+    status: undefined as string | undefined,
+    calls: [] as string[][],
+    findByBooking: async (type: string, id: string) => {
+      refundsStub.calls.push([type, id]);
+      return refundsStub.status ? [{ status: refundsStub.status }] : [];
+    },
+  };
 
   let airlines: AirlinesService;
   let flights: FlightsService;
@@ -78,6 +86,7 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       identity,
       payments,
       notifications,
+      refunds: refundsStub,
     });
     await moduleRef.init();
     airlines = moduleRef.get(AirlinesService);
@@ -764,6 +773,24 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect((await search.search(query({ departureDate: date }))).outbound.meta.total).toBe(1);
       await flights.cancel(String(flight._id), {}, moderator);
       expect((await search.search(query({ departureDate: date }))).outbound.meta.total).toBe(0);
+    });
+
+    it('a pending hold still converts into a booking after the airline was deactivated', async () => {
+      const flight = await newFlight(3);
+      const user = traveler();
+      const hold = await holds.createHold(holdDto([String(flight._id)]), user);
+      await airlines.setStatus(airlineId, AirlineStatus.INACTIVE);
+      const booking = await bookings.createBooking({ holdId: String(hold._id), passengers: [adult()] }, user);
+      expect(booking.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+    });
+
+    it('booking details carry the refund status (PAY-03)', async () => {
+      const { user, booking } = await pendingBooking([String((await newFlight(3))._id)]);
+      refundsStub.status = undefined;
+      expect((await bookings.viewOwned(String(booking._id), user.userId)).refundStatus).toBeUndefined();
+      refundsStub.status = 'REFUNDED';
+      expect((await bookings.viewOwned(String(booking._id), user.userId)).refundStatus).toBe('REFUNDED');
+      expect(refundsStub.calls).toContainEqual(['flight', String(booking._id)]);
     });
 
     it('rejects infants without enough adults and unknown airports', async () => {

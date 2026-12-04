@@ -5,7 +5,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { AirportResponseDto } from './dto/flight.dto';
 import { PaginationQueryDto, pageMeta } from './dto/pagination.dto';
-import { Airport, AirportDocument } from './schemas/airport.schema';
+import { Airport, AirportDocument } from '../reference/schemas/airport.schema';
 
 export class AirportQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ description: 'Matches code, name, city or country', example: 'cairo' })

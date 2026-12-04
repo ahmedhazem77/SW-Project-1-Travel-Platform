@@ -16,7 +16,7 @@ import {
 import { pageMeta } from './dto/pagination.dto';
 import { INFANT_FARE_PERCENT, seatsFor } from './flight-rules';
 import { Cabin, Flight, FlightStatus } from './schemas/flight.schema';
-import { AirportDocument } from './schemas/airport.schema';
+import { AirportDocument } from '../reference/schemas/airport.schema';
 import { formatLocalIso, isRealDate, localDayRangeUtc } from './time';
 
 interface Row {
