@@ -9,9 +9,10 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
 import type { AuthUser } from '../common/auth-placeholders';
-import { HotelDependencies } from '../hotels/hotel-dependencies';
 import { Paginated, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError, runInTransaction } from '../common/transaction';
+import { HotelDependencies } from '../hotels/hotel-dependencies';
+import { Role } from '../enums/role.enum';
 import { closePendingReports } from '../reports/report-closure';
 import { ReportCloseReason, ReportStatus, ReportTargetType } from '../reports/reports.constants';
 import { Report } from '../reports/schemas/report.schema';
@@ -130,7 +131,7 @@ export class ReviewsService {
   async reply(reviewId: Types.ObjectId, user: AuthUser, dto: ReplyReviewDto): Promise<ReviewDto> {
     const review = await this.reviews.findOne({ _id: reviewId, isHidden: false }, { hotel: 1 }).lean<Review>();
     if (!review) throw new NotFoundException('Review not found');
-    await this.hotelDeps.assertModerator({ userId: user.id, role: 'hotel_moderator' }, review.hotel);
+    await this.hotelDeps.assertModerator({ userId: user.id, role: Role.HOTEL_MODERATOR }, review.hotel);
     const updated = await this.reviews
       .findOneAndUpdate(
         { _id: reviewId, isHidden: false, reply: null },

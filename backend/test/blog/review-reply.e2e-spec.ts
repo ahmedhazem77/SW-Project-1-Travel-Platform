@@ -75,5 +75,18 @@ describe('Hotel review reply (e2e)', () => {
     expect(list.body.data[0].reply).toMatchObject({ text: 'Thank you!', moderatorId: MOD });
   });
 
+  it('two simultaneous replies -> one 201, one 409', async () => {
+    const booking = await seedBooking(ctx.db, B, hotel, 'completed');
+    const { body } = await as(request(ctx.http).post(`/api/hotel-bookings/${booking}/review`), B).send({
+      rating: 3,
+      comment: GOOD,
+    });
+    const results = await Promise.all([
+      reply(body.id, MOD, 'hotel_moderator', { text: 'One' }),
+      reply(body.id, MOD, 'hotel_moderator', { text: 'Two' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
   it('second reply -> 409', () => reply(reviewId, MOD, 'hotel_moderator', { text: 'Again' }).expect(409));
 });
