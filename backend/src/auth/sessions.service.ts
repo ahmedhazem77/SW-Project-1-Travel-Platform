@@ -46,40 +46,41 @@ export class SessionsService {
   }
 
   async touch(session: SessionDocument): Promise<void> {
-    if (Date.now() - session.lastActivityAt.getTime() < TOUCH_INTERVAL_MS) return;
+    if (Date.now() - session.lastActivityAt.getTime() < TOUCH_INTERVAL_MS)
+      return;
     await this.sessionModel
       .updateOne({ _id: session._id }, { lastActivityAt: new Date() })
       .exec();
   }
 
-async rotate(refreshToken: string) {
-  const now = new Date();
-  const newToken = randomBytes(48).toString('hex');
+  async rotate(refreshToken: string) {
+    const now = new Date();
+    const newToken = randomBytes(48).toString('hex');
 
-  const session = await this.sessionModel
-    .findOneAndUpdate(
-      {
-        tokenHash: this.hash(refreshToken),
-        revokedAt: null,
-        expiresAt: { $gt: now },
-        lastActivityAt: {
-          $gt: new Date(now.getTime() - IDLE_TIMEOUT_MS),
+    const session = await this.sessionModel
+      .findOneAndUpdate(
+        {
+          tokenHash: this.hash(refreshToken),
+          revokedAt: null,
+          expiresAt: { $gt: now },
+          lastActivityAt: {
+            $gt: new Date(now.getTime() - IDLE_TIMEOUT_MS),
+          },
         },
-      },
-      {
-        $set: {
-          tokenHash: this.hash(newToken),
-          lastActivityAt: now,
+        {
+          $set: {
+            tokenHash: this.hash(newToken),
+            lastActivityAt: now,
+          },
         },
-      },
-      { new: true },
-    )
-    .exec();
+        { new: true },
+      )
+      .exec();
 
-  if (!session) return null;
+    if (!session) return null;
 
-  return { session, refreshToken: newToken };
-}
+    return { session, refreshToken: newToken };
+  }
 
   async revokeByRefreshToken(refreshToken: string): Promise<void> {
     await this.sessionModel
@@ -96,7 +97,10 @@ async rotate(refreshToken: string) {
       .exec();
   }
 
-  async revokeAllForUser(userId: string, exceptSessionId?: string): Promise<void> {
+  async revokeAllForUser(
+    userId: string,
+    exceptSessionId?: string,
+  ): Promise<void> {
     const filter: Record<string, unknown> = {
       userId: new Types.ObjectId(userId),
       revokedAt: null,
@@ -104,6 +108,8 @@ async rotate(refreshToken: string) {
     if (exceptSessionId) {
       filter._id = { $ne: new Types.ObjectId(exceptSessionId) };
     }
-    await this.sessionModel.updateMany(filter, { revokedAt: new Date() }).exec();
+    await this.sessionModel
+      .updateMany(filter, { revokedAt: new Date() })
+      .exec();
   }
 }

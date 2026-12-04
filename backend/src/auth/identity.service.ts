@@ -10,7 +10,10 @@ export class IdentityService {
     private readonly assignmentsService: ModeratorAssignmentsService,
   ) {}
 
-  async buildAuthUser(user: UserDocument, sessionId: string): Promise<AuthUser> {
+  async buildAuthUser(
+    user: UserDocument,
+    sessionId: string,
+  ): Promise<AuthUser> {
     const authUser: AuthUser = {
       userId: user.id,
       email: user.email,

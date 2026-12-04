@@ -29,18 +29,27 @@ import { ACCESS_COOKIE, REFRESH_COOKIE } from './cookie.util';
 import type { Request, Response } from 'express';
 
 const PASSWORD = 'Passw0rd1';
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
 const TestUser = model<User>('AuthServiceSpecUser', UserSchema);
 const userId = new Types.ObjectId();
 const sessionId = new Types.ObjectId();
-const makeUser = (over: Partial<User> = {}) => new TestUser({
-  _id: userId, name: 'Ana', email: 'ana@example.com',
-  role: Role.TRAVELER, status: UserStatus.ACTIVE,
-  passwordHash: 'unused', ...over,
-});
+const makeUser = (over: Partial<User> = {}) =>
+  new TestUser({
+    _id: userId,
+    name: 'Ana',
+    email: 'ana@example.com',
+    role: Role.TRAVELER,
+    status: UserStatus.ACTIVE,
+    passwordHash: 'unused',
+    ...over,
+  });
 const makeSession = (over: Record<string, unknown> = {}) => ({
-  id: sessionId.toString(), _id: sessionId, userId,
-  tokenHash: sha256('old-token'), revokedAt: null,
+  id: sessionId.toString(),
+  _id: sessionId,
+  userId,
+  tokenHash: sha256('old-token'),
+  revokedAt: null,
   expiresAt: new Date(Date.now() + 3600000),
   lastActivityAt: new Date(),
   save: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -68,11 +77,34 @@ describe('Authentication and session contracts', () => {
   };
   const sessions = {
     create: jest.fn<(fields: Fields) => Promise<SessionData>>(),
-    findById: jest.fn<(id: string) => ReturnType<typeof query<SessionData | null>>>(),
-    findOne: jest.fn<(filter: Fields) => ReturnType<typeof query<SessionData | null>>>(),
-    findOneAndUpdate: jest.fn<(filter: Fields, update: Fields, options?: Fields) => ReturnType<typeof query<SessionData | null>>>(),
-    updateOne: jest.fn<(filter: Fields, update: Fields) => ReturnType<typeof query<{ modifiedCount: number }>>>(),
-    updateMany: jest.fn<(filter: Fields, update: Fields) => ReturnType<typeof query<{ modifiedCount: number }>>>(),
+    findById:
+      jest.fn<(id: string) => ReturnType<typeof query<SessionData | null>>>(),
+    findOne:
+      jest.fn<
+        (filter: Fields) => ReturnType<typeof query<SessionData | null>>
+      >(),
+    findOneAndUpdate:
+      jest.fn<
+        (
+          filter: Fields,
+          update: Fields,
+          options?: Fields,
+        ) => ReturnType<typeof query<SessionData | null>>
+      >(),
+    updateOne:
+      jest.fn<
+        (
+          filter: Fields,
+          update: Fields,
+        ) => ReturnType<typeof query<{ modifiedCount: number }>>
+      >(),
+    updateMany:
+      jest.fn<
+        (
+          filter: Fields,
+          update: Fields,
+        ) => ReturnType<typeof query<{ modifiedCount: number }>>
+      >(),
   };
   const identity = {
     buildAuthUser: jest.fn<IdentityService['buildAuthUser']>(),
@@ -91,13 +123,19 @@ describe('Authentication and session contracts', () => {
     sessions.updateOne.mockReturnValue(query({ modifiedCount: 1 }));
     sessions.updateMany.mockReturnValue(query({ modifiedCount: 1 }));
     identity.buildAuthUser.mockImplementation(async (user, sid) => ({
-      userId: user.id, email: user.email, role: user.role, status: user.status,
-      sessionId: sid, mustChangePassword: user.mustChangePassword,
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      sessionId: sid,
+      mustChangePassword: user.mustChangePassword,
     }));
     moduleRef = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
-        AuthService, SessionsService, JwtAuthGuard,
+        AuthService,
+        SessionsService,
+        JwtAuthGuard,
         { provide: UsersService, useValue: users },
         { provide: JwtService, useValue: jwt },
         { provide: IdentityService, useValue: identity },
@@ -110,12 +148,22 @@ describe('Authentication and session contracts', () => {
     controller = moduleRef.get(AuthController);
   });
 
-  afterEach(async () => { await moduleRef?.close(); });
+  afterEach(async () => {
+    await moduleRef?.close();
+  });
 
-  const credentials = (password = PASSWORD) => ({ email: 'ana@example.com', password });
+  const credentials = (password = PASSWORD) => ({
+    email: 'ana@example.com',
+    password,
+  });
   const validUser = async (over: Partial<User> = {}) =>
     makeUser({ passwordHash: await bcrypt.hash(PASSWORD, 4), ...over });
-  const accessToken = () => jwt.signAsync({ sub: userId.toString(), sid: sessionId.toString(), role: Role.TRAVELER });
+  const accessToken = () =>
+    jwt.signAsync({
+      sub: userId.toString(),
+      sid: sessionId.toString(),
+      role: Role.TRAVELER,
+    });
   const contextFor = (token?: string) => {
     const request: { cookies: Record<string, string>; user?: unknown } = {
       cookies: token ? { [ACCESS_COOKIE]: token } : {},
@@ -132,11 +180,16 @@ describe('Authentication and session contracts', () => {
     it('normalizes DTO input, records consent, and excludes password hashes from serialized users', async () => {
       users.create.mockResolvedValue(makeUser());
       const dto = plainToInstance(RegisterDto, {
-        name: '  Ana ', email: 'ANA@EXAMPLE.COM ', password: PASSWORD, acceptTerms: true,
+        name: '  Ana ',
+        email: 'ANA@EXAMPLE.COM ',
+        password: PASSWORD,
+        acceptTerms: true,
       });
       const result = await service.register(dto);
       expect(users.create).toHaveBeenCalledWith({
-        name: 'Ana', email: 'ana@example.com', password: PASSWORD,
+        name: 'Ana',
+        email: 'ana@example.com',
+        password: PASSWORD,
         termsAcceptedAt: expect.any(Date),
       });
       expect(result.toJSON()).not.toHaveProperty('passwordHash');
@@ -147,31 +200,47 @@ describe('Authentication and session contracts', () => {
   describe('login (ACC-04, ACC-05)', () => {
     it('rejects unknown email using the generic error', async () => {
       users.findByEmail.mockResolvedValue(null);
-      await expect(service.login(credentials())).rejects.toThrow('Invalid email or password');
+      await expect(service.login(credentials())).rejects.toThrow(
+        'Invalid email or password',
+      );
       expect(sessions.create).not.toHaveBeenCalled();
     });
     it('counts incorrect passwords without creating a session', async () => {
       const user = await validUser();
       users.findByEmail.mockResolvedValue(user);
-      await expect(service.login(credentials('WrongPass1'))).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(
+        service.login(credentials('WrongPass1')),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
       expect(users.registerFailedLogin).toHaveBeenCalledWith(user);
       expect(sessions.create).not.toHaveBeenCalled();
     });
     it('rejects locked accounts with HTTP 423', async () => {
-      users.findByEmail.mockResolvedValue(makeUser({ lockedUntil: new Date(Date.now() + 600000) }));
+      users.findByEmail.mockResolvedValue(
+        makeUser({ lockedUntil: new Date(Date.now() + 600000) }),
+      );
       users.isLocked.mockReturnValue(true);
-      await expect(service.login(credentials())).rejects.toMatchObject({ status: HttpStatus.LOCKED });
+      await expect(service.login(credentials())).rejects.toMatchObject({
+        status: HttpStatus.LOCKED,
+      });
       expect(users.registerFailedLogin).not.toHaveBeenCalled();
       expect(sessions.create).not.toHaveBeenCalled();
     });
     it('rejects suspended accounts even with a correct password', async () => {
-      users.findByEmail.mockResolvedValue(await validUser({ status: UserStatus.SUSPENDED }));
-      await expect(service.login(credentials())).rejects.toBeInstanceOf(ForbiddenException);
+      users.findByEmail.mockResolvedValue(
+        await validUser({ status: UserStatus.SUSPENDED }),
+      );
+      await expect(service.login(credentials())).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
       expect(sessions.create).not.toHaveBeenCalled();
     });
     it('rejects deactivated accounts', async () => {
-      users.findByEmail.mockResolvedValue(await validUser({ status: UserStatus.DEACTIVATED }));
-      await expect(service.login(credentials())).rejects.toBeInstanceOf(UnauthorizedException);
+      users.findByEmail.mockResolvedValue(
+        await validUser({ status: UserStatus.DEACTIVATED }),
+      );
+      await expect(service.login(credentials())).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
       expect(sessions.create).not.toHaveBeenCalled();
     });
     it('creates a hashed refresh session and signs the correct JWT claims', async () => {
@@ -181,12 +250,19 @@ describe('Authentication and session contracts', () => {
       expect(users.findByEmail).toHaveBeenCalledWith(user.email, true);
       expect(users.resetLoginAttempts).toHaveBeenCalledWith(user);
       expect(result.refreshToken).toBeTruthy();
-      expect(sessions.create).toHaveBeenCalledWith(expect.objectContaining({
-        userId, tokenHash: sha256(result.refreshToken),
-      }));
-      expect(sessions.create.mock.calls[0][0]).not.toHaveProperty('refreshToken');
+      expect(sessions.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          tokenHash: sha256(result.refreshToken),
+        }),
+      );
+      expect(sessions.create.mock.calls[0][0]).not.toHaveProperty(
+        'refreshToken',
+      );
       expect(await jwt.verifyAsync(result.accessToken)).toMatchObject({
-        sub: user.id, sid: sessionId.toString(), role: Role.TRAVELER,
+        sub: user.id,
+        sid: sessionId.toString(),
+        role: Role.TRAVELER,
       });
       expect(result.user.toJSON()).not.toHaveProperty('passwordHash');
     });
@@ -205,20 +281,33 @@ describe('Authentication and session contracts', () => {
       const result = await service.refresh('old-token');
       expect(result.refreshToken).not.toBe('old-token');
       expect(session.tokenHash).toBe(sha256(result.refreshToken));
-      expect(session.save.mock.calls.length + sessions.findOneAndUpdate.mock.calls.length).toBeGreaterThan(0);
-      expect(await jwt.verifyAsync(result.accessToken)).toMatchObject({ sid: session.id });
+      expect(
+        session.save.mock.calls.length +
+          sessions.findOneAndUpdate.mock.calls.length,
+      ).toBeGreaterThan(0);
+      expect(await jwt.verifyAsync(result.accessToken)).toMatchObject({
+        sid: session.id,
+      });
     });
     it('rejects missing refresh tokens', async () => {
-      await expect(service.refresh(undefined)).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(service.refresh(undefined)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
     });
     it('rejects unknown refresh tokens', async () => {
-      await expect(service.refresh('unknown')).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(service.refresh('unknown')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
     });
     it('revokes a rotated session if the user is suspended', async () => {
       sessions.findOne.mockReturnValue(query(makeSession()));
       sessions.findOneAndUpdate.mockReturnValue(query(makeSession()));
-      users.findById.mockResolvedValue(makeUser({ status: UserStatus.SUSPENDED }));
-      await expect(service.refresh('old-token')).rejects.toBeInstanceOf(UnauthorizedException);
+      users.findById.mockResolvedValue(
+        makeUser({ status: UserStatus.SUSPENDED }),
+      );
+      await expect(service.refresh('old-token')).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
       expect(sessions.updateOne).toHaveBeenCalledWith(
         expect.objectContaining({ _id: sessionId.toString(), revokedAt: null }),
         expect.objectContaining({ revokedAt: expect.any(Date) }),
@@ -230,17 +319,23 @@ describe('Authentication and session contracts', () => {
       sessions.findOne.mockImplementation(() => query(makeSession()));
       let consumed = false;
       sessions.findOneAndUpdate.mockImplementation((filter, update) => {
-        if (consumed || filter.tokenHash !== sha256('same-token')) return query(null);
+        if (consumed || filter.tokenHash !== sha256('same-token'))
+          return query(null);
         consumed = true;
         return query(makeSession((update.$set ?? update) as Fields));
       });
       users.findById.mockResolvedValue(makeUser());
       const results = await Promise.allSettled([
-        service.refresh('same-token'), service.refresh('same-token'),
+        service.refresh('same-token'),
+        service.refresh('same-token'),
       ]);
-      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(results.map((result) => result.status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
       expect(sessions.findOneAndUpdate.mock.calls[0]?.[0]).toMatchObject({
-        tokenHash: sha256('same-token'), revokedAt: null,
+        tokenHash: sha256('same-token'),
+        revokedAt: null,
       });
     });
   });
@@ -251,55 +346,91 @@ describe('Authentication and session contracts', () => {
       users.findById.mockResolvedValue(makeUser());
       const { context, request } = contextFor(await accessToken());
       await expect(guard.canActivate(context)).resolves.toBe(true);
-      expect(request.user).toMatchObject({ role: Role.TRAVELER, userId: userId.toString() });
+      expect(request.user).toMatchObject({
+        role: Role.TRAVELER,
+        userId: userId.toString(),
+      });
     });
     it.each([
       ['idle', { lastActivityAt: new Date(Date.now() - 31 * 60000) }],
       ['revoked', { revokedAt: new Date() }],
       ['expired', { expiresAt: new Date(Date.now() - 1000) }],
-    ] as Array<[string, Fields]>)('rejects a %s session', async (_label, over) => {
-      sessions.findById.mockReturnValue(query(makeSession(over)));
-      const { context } = contextFor(await accessToken());
-      await expect(guard.canActivate(context)).rejects.toBeInstanceOf(UnauthorizedException);
-      expect(users.findById).not.toHaveBeenCalled();
-    });
+    ] as Array<[string, Fields]>)(
+      'rejects a %s session',
+      async (_label, over) => {
+        sessions.findById.mockReturnValue(query(makeSession(over)));
+        const { context } = contextFor(await accessToken());
+        await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+        expect(users.findById).not.toHaveBeenCalled();
+      },
+    );
     it('rejects users suspended after login', async () => {
       sessions.findById.mockReturnValue(query(makeSession()));
-      users.findById.mockResolvedValue(makeUser({ status: UserStatus.SUSPENDED }));
-      await expect(guard.canActivate(contextFor(await accessToken()).context)).rejects.toBeInstanceOf(ForbiddenException);
+      users.findById.mockResolvedValue(
+        makeUser({ status: UserStatus.SUSPENDED }),
+      );
+      await expect(
+        guard.canActivate(contextFor(await accessToken()).context),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
     it('rejects missing access cookies', async () => {
-      await expect(guard.canActivate(contextFor().context)).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(
+        guard.canActivate(contextFor().context),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
     });
     it('rejects invalid access tokens', async () => {
-      await expect(guard.canActivate(contextFor('not-a-jwt').context)).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(
+        guard.canActivate(contextFor('not-a-jwt').context),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
     });
   });
 
   describe('logout (ACC-06)', () => {
     const response = () => ({ clearCookie: jest.fn() }) as unknown as Response;
     it('revokes the session using the refresh cookie', async () => {
-      await controller.logout({ cookies: { [REFRESH_COOKIE]: 'some-refresh-token' } } as unknown as Request, response());
+      await controller.logout(
+        {
+          cookies: { [REFRESH_COOKIE]: 'some-refresh-token' },
+        } as unknown as Request,
+        response(),
+      );
       expect(sessions.updateOne).toHaveBeenCalledWith(
         { tokenHash: sha256('some-refresh-token'), revokedAt: null },
         { revokedAt: expect.any(Date) },
       );
     });
     it('does not revoke any session if no cookies are sent', async () => {
-      await controller.logout({ cookies: {} } as unknown as Request, response());
+      await controller.logout(
+        { cookies: {} } as unknown as Request,
+        response(),
+      );
       expect(sessions.updateOne).not.toHaveBeenCalled();
       expect(sessions.updateMany).not.toHaveBeenCalled();
     });
     // Retain the original access-token-only logout expectation at the HTTP boundary.
     it('revokes the session when only the access cookie is available', async () => {
-      await controller.logout({ cookies: { [ACCESS_COOKIE]: await accessToken() } } as unknown as Request, response());
-      const calls = [...sessions.updateOne.mock.calls, ...sessions.updateMany.mock.calls];
-      expect(calls.some(([filter, update]) => {
-        const filterText = JSON.stringify(filter);
-        const revocation = (update.$set ?? update) as Fields;
-        return filterText.includes(sessionId.toString()) && revocation.revokedAt instanceof Date;
-      })).toBe(true);
+      await controller.logout(
+        {
+          cookies: { [ACCESS_COOKIE]: await accessToken() },
+        } as unknown as Request,
+        response(),
+      );
+      const calls = [
+        ...sessions.updateOne.mock.calls,
+        ...sessions.updateMany.mock.calls,
+      ];
+      expect(
+        calls.some(([filter, update]) => {
+          const filterText = JSON.stringify(filter);
+          const revocation = (update.$set ?? update) as Fields;
+          return (
+            filterText.includes(sessionId.toString()) &&
+            revocation.revokedAt instanceof Date
+          );
+        }),
+      ).toBe(true);
     });
   });
 });
-

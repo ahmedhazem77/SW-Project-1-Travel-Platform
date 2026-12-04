@@ -33,7 +33,7 @@ import { RolesGuard } from './guards/roles.guard';
     ModeratorAssignmentsModule,
     JwtAuthGuard,
     RolesGuard,
-     IdentityService,
+    IdentityService,
   ],
 })
 export class AuthModule {}

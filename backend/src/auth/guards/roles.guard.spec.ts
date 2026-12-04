@@ -18,22 +18,28 @@ describe('RolesGuard (role-based access)', () => {
     } as unknown as Reflector);
 
   it('allows a user whose role is listed', () => {
-    expect(guardRequiring([Role.ADMIN]).canActivate(contextFor(Role.ADMIN))).toBe(true);
+    expect(
+      guardRequiring([Role.ADMIN]).canActivate(contextFor(Role.ADMIN)),
+    ).toBe(true);
   });
 
   it('rejects a traveler on an admin-only route', () => {
-    expect(() => guardRequiring([Role.ADMIN]).canActivate(contextFor(Role.TRAVELER))).toThrow(
-      ForbiddenException,
-    );
+    expect(() =>
+      guardRequiring([Role.ADMIN]).canActivate(contextFor(Role.TRAVELER)),
+    ).toThrow(ForbiddenException);
   });
 
   it('rejects a moderator on an admin-only route', () => {
     expect(() =>
-      guardRequiring([Role.ADMIN]).canActivate(contextFor(Role.HOTEL_MODERATOR)),
+      guardRequiring([Role.ADMIN]).canActivate(
+        contextFor(Role.HOTEL_MODERATOR),
+      ),
     ).toThrow(ForbiddenException);
   });
 
   it('allows any role when no roles are required', () => {
-    expect(guardRequiring(undefined).canActivate(contextFor(Role.TRAVELER))).toBe(true);
+    expect(
+      guardRequiring(undefined).canActivate(contextFor(Role.TRAVELER)),
+    ).toBe(true);
   });
 });

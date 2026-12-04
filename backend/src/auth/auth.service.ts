@@ -71,14 +71,17 @@ export class AuthService {
   }
 
   async refresh(refreshToken?: string) {
-    if (!refreshToken) throw new UnauthorizedException('Authentication required');
+    if (!refreshToken)
+      throw new UnauthorizedException('Authentication required');
 
     const rotated = await this.sessionsService.rotate(refreshToken);
     if (!rotated) throw new UnauthorizedException('Session expired');
 
     let user: UserDocument;
     try {
-      user = await this.usersService.findById(rotated.session.userId.toString());
+      user = await this.usersService.findById(
+        rotated.session.userId.toString(),
+      );
     } catch {
       throw new UnauthorizedException('Session expired');
     }
@@ -91,39 +94,38 @@ export class AuthService {
     return { accessToken, refreshToken: rotated.refreshToken };
   }
 
-async logout(
-  refreshToken?: string,
-  accessToken?: string,
-): Promise<void> {
-  if (refreshToken) {
-    await this.sessionsService.revokeByRefreshToken(refreshToken);
+  async logout(refreshToken?: string, accessToken?: string): Promise<void> {
+    if (refreshToken) {
+      await this.sessionsService.revokeByRefreshToken(refreshToken);
+    }
+
+    if (!accessToken) return;
+
+    let payload: JwtPayload;
+
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(accessToken);
+    } catch {
+      return;
+    }
+
+    if (
+      typeof payload.sid === 'string' &&
+      /^[a-fA-F0-9]{24}$/.test(payload.sid)
+    ) {
+      await this.sessionsService.revoke(payload.sid);
+    }
   }
-
-  if (!accessToken) return;
-
-  let payload: JwtPayload;
-
-  try {
-    payload = await this.jwtService.verifyAsync<JwtPayload>(
-      accessToken,
-    );
-  } catch {
-    return;
-  }
-
-  if (
-    typeof payload.sid === 'string' &&
-    /^[a-fA-F0-9]{24}$/.test(payload.sid)
-  ) {
-    await this.sessionsService.revoke(payload.sid);
-  }
-}
 
   private signAccessToken(
     user: UserDocument,
     sessionId: string,
   ): Promise<string> {
-    const payload: JwtPayload = { sub: user.id, sid: sessionId, role: user.role };
+    const payload: JwtPayload = {
+      sub: user.id,
+      sid: sessionId,
+      role: user.role,
+    };
     return this.jwtService.signAsync(payload);
   }
 }

@@ -9,7 +9,12 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
@@ -35,11 +40,21 @@ export class AuthController {
     private readonly usersService: UsersService,
   ) {}
 
+  @ApiOperation({ summary: 'Register a traveler account' })
+  @ApiResponse({ status: 201, description: 'Account created' })
+  @ApiResponse({ status: 400, description: 'Validation failed' })
+  @ApiResponse({ status: 409, description: 'Email already registered' })
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
+  @ApiOperation({ summary: 'Log in and set auth cookies' })
+  @ApiResponse({
+    status: 200,
+    description: 'Logged in; access and refresh cookies set',
+  })
+  @ApiResponse({ status: 401, description: 'Invalid credentials' })
   @Post('login')
   @HttpCode(200)
   async login(
@@ -52,6 +67,12 @@ export class AuthController {
     return user;
   }
 
+  @ApiOperation({ summary: 'Rotate the refresh token and reissue cookies' })
+  @ApiResponse({ status: 200, description: 'Token refreshed' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing, invalid or expired refresh token',
+  })
   @Post('refresh')
   @HttpCode(200)
   async refresh(
@@ -65,20 +86,26 @@ export class AuthController {
     return { message: 'Token refreshed' };
   }
 
+  @ApiOperation({ summary: 'Log out and clear auth cookies' })
+  @ApiResponse({ status: 200, description: 'Logged out' })
   @Post('logout')
   @HttpCode(200)
-  async logout(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.authService.logout(
-  req.cookies?.[REFRESH_COOKIE],
-  req.cookies?.[ACCESS_COOKIE],
-);
+      req.cookies?.[REFRESH_COOKIE],
+      req.cookies?.[ACCESS_COOKIE],
+    );
     clearAuthCookies(res);
     return { message: 'Logged out' };
   }
 
+  @ApiOperation({ summary: 'Change the current password' })
+  @ApiResponse({ status: 200, description: 'Password changed' })
+  @ApiResponse({ status: 400, description: 'Validation failed' })
+  @ApiResponse({
+    status: 401,
+    description: 'Not authenticated or wrong current password',
+  })
   @Patch('change-password')
   @ApiCookieAuth(ACCESS_COOKIE)
   @UseGuards(JwtAuthGuard)
@@ -96,6 +123,9 @@ export class AuthController {
     return { message: 'Password changed' };
   }
 
+  @ApiOperation({ summary: 'Get the authenticated account' })
+  @ApiResponse({ status: 200, description: 'Current account' })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   @Get('me')
   @ApiCookieAuth(ACCESS_COOKIE)
   @UseGuards(JwtAuthGuard)
