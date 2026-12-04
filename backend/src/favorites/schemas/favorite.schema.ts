@@ -14,6 +14,9 @@ export class Favorite {
 
   @Prop({ type: Types.ObjectId, required: true })
   targetId!: Types.ObjectId;
+
+  // Managed by `timestamps: true`.
+  createdAt!: Date;
 }
 
 export type FavoriteDocument = HydratedDocument<Favorite>;

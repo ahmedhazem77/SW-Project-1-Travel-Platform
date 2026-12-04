@@ -1,10 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
+import { MongooseModule, getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { jest } from '@jest/globals';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
+import type { Connection } from 'mongoose';
 import { HotelsService } from '../hotels/hotels.service';
 import { ItinerariesService } from '../itineraries/itineraries.service';
 import { FavoritesService } from './favorites.service';
@@ -16,6 +17,8 @@ describe('FavoritesService', () => {
   const privateItin = new Types.ObjectId().toString();
   const alice = new Types.ObjectId().toString();
   const bob = new Types.ObjectId().toString();
+  const liveHotels = new Set([hotelId]);
+  const publicItins = new Set([publicItin]);
   let mongo: MongoMemoryServer;
   let mod: TestingModule;
   let svc: FavoritesService;
@@ -34,14 +37,18 @@ describe('FavoritesService', () => {
         {
           provide: HotelsService,
           useValue: {
-            exists: jest.fn(async (id: Types.ObjectId) => id.toString() === hotelId),
+            detail: jest.fn(async (id: Types.ObjectId) => {
+              if (!liveHotels.has(id.toString()))
+                throw new NotFoundException('Hotel not found');
+              return {};
+            }),
           },
         },
         {
           provide: ItinerariesService,
           useValue: {
             findPublicItinerary: jest.fn(async (id: string) => {
-              if (id !== publicItin)
+              if (!publicItins.has(id))
                 throw new NotFoundException('Public itinerary not found');
               return {};
             }),
@@ -51,9 +58,7 @@ describe('FavoritesService', () => {
     }).compile();
     await mod.init();
     svc = mod.get(FavoritesService);
-    await mod.get<import('mongoose').Connection>(
-      (await import('@nestjs/mongoose')).getConnectionToken(),
-    ).syncIndexes();
+    await mod.get<Connection>(getConnectionToken()).syncIndexes();
   });
 
   afterAll(async () => {
@@ -101,5 +106,22 @@ describe('FavoritesService', () => {
     await svc.remove(alice, mine.id);
     expect(await svc.list(alice, 'itinerary')).toHaveLength(0);
     await expect(svc.remove(alice, mine.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('hides stale favourites on read but still allows deleting them', async () => {
+    const carol = new Types.ObjectId().toString();
+    const gone = new Types.ObjectId().toString();
+    liveHotels.add(gone);
+    publicItins.add(gone);
+    const h = await svc.add(carol, { type: 'hotel', targetId: gone });
+    const i = await svc.add(carol, { type: 'itinerary', targetId: gone });
+    await svc.add(carol, { type: 'hotel', targetId: hotelId });
+    liveHotels.delete(gone); // hotel removed or deactivated
+    publicItins.delete(gone); // itinerary deleted or made private
+    const listed = await svc.list(carol);
+    expect(listed.map((f) => f.targetId)).toEqual([hotelId]);
+    expect(await svc.list(carol, 'itinerary')).toHaveLength(0);
+    await svc.remove(carol, h.id);
+    await svc.remove(carol, i.id);
   });
 });

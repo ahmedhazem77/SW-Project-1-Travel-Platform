@@ -25,23 +25,31 @@ export class FavoritesService {
       id: f._id.toString(),
       type: f.type,
       targetId: f.targetId.toString(),
-      createdAt: (f as unknown as { createdAt: Date }).createdAt,
+      createdAt: f.createdAt,
     };
   }
 
-  private async assertTarget(type: FavoriteType, targetId: string) {
-    if (type === 'hotel') {
-      if (!(await this.hotels.exists(new Types.ObjectId(targetId))))
-        throw new NotFoundException('Hotel not found');
-    } else {
-      // Throws NotFound unless the itinerary exists and is public.
-      await this.itineraries.findPublicItinerary(targetId);
+  /**
+   * Whether the target can be favourited now: an active hotel (HotelsService.detail
+   * hides inactive ones) or a public itinerary. Only "not found" means no.
+   */
+  private async visible(type: FavoriteType, targetId: string) {
+    try {
+      if (type === 'hotel') await this.hotels.detail(new Types.ObjectId(targetId));
+      else await this.itineraries.findPublicItinerary(targetId);
+      return true;
+    } catch (e) {
+      if (e instanceof NotFoundException) return false;
+      throw e;
     }
   }
 
   /** Idempotent: saving the same target again returns the existing favourite. */
   async add(userId: string, dto: CreateFavoriteDto) {
-    await this.assertTarget(dto.type, dto.targetId);
+    if (!(await this.visible(dto.type, dto.targetId)))
+      throw new NotFoundException(
+        dto.type === 'hotel' ? 'Hotel not found' : 'Public itinerary not found',
+      );
     const filter = {
       userId: new Types.ObjectId(userId),
       type: dto.type,
@@ -55,11 +63,16 @@ export class FavoritesService {
     return this.view(doc);
   }
 
+  /** Stale entries (target gone or no longer public) are hidden, not deleted. */
   async list(userId: string, type?: FavoriteType) {
     const docs = await this.model
       .find({ userId: new Types.ObjectId(userId), ...(type && { type }) })
       .sort({ createdAt: -1, _id: -1 });
-    return docs.map((d) => this.view(d));
+    // Targets can be deleted, deactivated or made private after saving.
+    const live = await Promise.all(
+      docs.map((d) => this.visible(d.type, d.targetId.toString())),
+    );
+    return docs.filter((_, i) => live[i]).map((d) => this.view(d));
   }
 
   async remove(userId: string, id: string) {
