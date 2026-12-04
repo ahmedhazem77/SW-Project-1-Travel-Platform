@@ -142,9 +142,23 @@ export class HotelsService {
   async exists(id: Types.ObjectId): Promise<boolean> {
     return !!(await this.tx.hotels.exists({ _id: id }));
   }
+  /** Admins, and the moderator assigned to the hotel, still see it after it is deactivated. */
+  private async canSeeInactive(id: Types.ObjectId, actor?: Actor): Promise<boolean> {
+    if (!actor) return false;
+    if (actor.role === 'admin') return true;
+    if (actor.role !== 'hotel_moderator') return false;
+    try {
+      await this.deps.assertModerator(actor, id);
+      return true;
+    } catch (e) {
+      if (e instanceof ForbiddenException) return false;
+      throw e;
+    }
+  }
   async detail(
     id: Types.ObjectId,
     dates: { start?: string; end?: string } = {},
+    actor?: Actor,
   ) {
     if ((dates.start === undefined) !== (dates.end === undefined))
       invalid('Both stay dates are required');
@@ -152,7 +166,8 @@ export class HotelsService {
       .findById(id)
       .lean()
       .orFail(new NotFoundException('Hotel not found'));
-    if (!h.active) throw new NotFoundException('Hotel not found');
+    if (!h.active && !(await this.canSeeInactive(h._id, actor)))
+      throw new NotFoundException('Hotel not found');
     const summary = (await this.deps.summaries([id])).get(id.toString())!;
     const reviews = await this.deps.reviewList(id, 1, DEFAULT_PAGE_LIMIT);
     const rooms =

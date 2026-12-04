@@ -30,6 +30,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AppValidationPipe } from '../common/validation.pipe';
 import {
   CreateFavoriteDto,
+  FavoritePageDto,
   FavoriteResponseDto,
   ListFavoritesQueryDto,
 } from './dto/favorite.dto';
@@ -60,10 +61,11 @@ export class FavoritesController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'BON-02: List my favourites, optionally by type' })
-  @ApiOkResponse({ type: FavoriteResponseDto, isArray: true })
+  @ApiOperation({ summary: 'BON-02: List my favourites, optionally by type (10 per page)' })
+  @ApiOkResponse({ type: FavoritePageDto })
+  @ApiBadRequestResponse({ description: 'Invalid type, page or limit' })
   list(@Req() req: AuthenticatedRequest, @Query() q: ListFavoritesQueryDto) {
-    return this.favorites.list(req.user.userId, q.type);
+    return this.favorites.list(req.user.userId, q);
   }
 
   @Delete(':id')

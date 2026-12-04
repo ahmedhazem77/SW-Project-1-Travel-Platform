@@ -48,10 +48,11 @@ export class FlightBookingsController {
     summary: 'FLT-22: Hold seats for 10 minutes (one flight, or outbound + return)',
     description:
       'Seats are reserved atomically. A round trip holds both flights or neither. ' +
-      'Send the same idempotencyKey again to get the same hold back.',
+      'Send the same idempotencyKey again to get the same hold back. ' +
+      'A user can have at most 5 active holds; more gets 429.',
   })
   @ApiCreatedResponse({ type: HoldResponseDto })
-  @ApiErrors(400, 404, 409)
+  @ApiErrors(400, 404, 409, 429)
   async hold(@Body() dto: CreateHoldDto, @CurrentFlightActor() actor: FlightActor) {
     return FlightHoldsService.toResponse(await this.holds.createHold(dto, actor));
   }
@@ -121,7 +122,7 @@ export class FlightBookingsController {
       'taken and the old ones released together; chosen seats are cleared. Repeating the request is harmless.',
   })
   @ApiOkResponse({ type: FlightBookingResponseDto })
-  @ApiErrors(400, 403, 404, 409, 501)
+  @ApiErrors(400, 404, 409, 501)
   async changeFlight(
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: ChangeFlightDto,

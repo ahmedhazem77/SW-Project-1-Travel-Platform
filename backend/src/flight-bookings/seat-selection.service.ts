@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   OnModuleInit,
@@ -113,7 +112,7 @@ export class SeatSelectionService implements OnModuleInit {
   private async owned(bookingId: string, actor: FlightActor) {
     const booking = await this.bookingModel.findById(bookingId);
     if (!booking) throw new NotFoundException('Booking not found');
-    if (!booking.userId.equals(actor.userId)) throw new ForbiddenException('Not your booking');
+    if (!booking.userId.equals(actor.userId)) throw new NotFoundException('Booking not found');
     return booking;
   }
 

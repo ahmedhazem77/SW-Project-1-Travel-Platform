@@ -13,7 +13,7 @@ import { AirlinesService } from '../../src/airlines/airlines.service';
 import { AirlineStatus } from '../../src/airlines/schemas/airline.schema';
 import { FlightActionsService } from '../../src/flight-bookings/flight-actions.service';
 import { FlightBookingsService } from '../../src/flight-bookings/flight-bookings.service';
-import { FlightHoldsService } from '../../src/flight-bookings/flight-holds.service';
+import { FlightHoldsService, MAX_ACTIVE_HOLDS_PER_USER } from '../../src/flight-bookings/flight-holds.service';
 import { FlightWorker } from '../../src/flight-bookings/flight-worker';
 import {
   FlightBooking,
@@ -290,6 +290,19 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect((await holdModel.findById(hold._id))!.status).toBe(FlightHoldStatus.EXPIRED);
     });
 
+    it('caps the active holds of one user at 5 (429), and expired holds do not count', async () => {
+      const flight = await newFlight(20);
+      const user = traveler();
+      const made = [];
+      for (let i = 0; i < MAX_ACTIVE_HOLDS_PER_USER; i++) {
+        made.push(await holds.createHold(holdDto([String(flight._id)]), user));
+      }
+      await expect(holds.createHold(holdDto([String(flight._id)]), user)).rejects.toMatchObject({ status: 429 });
+      expect(await economy(flight._id)).toMatchObject({ held: MAX_ACTIVE_HOLDS_PER_USER });
+      await holdModel.updateOne({ _id: made[0]._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+      await expect(holds.createHold(holdDto([String(flight._id)]), user)).resolves.toBeDefined();
+    });
+
     it('a hold lasts 10 minutes', async () => {
       const flight = await newFlight(2);
       const hold = await holds.createHold(holdDto([String(flight._id)]), traveler());
@@ -516,6 +529,23 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect(cancelled.cancellation!.refundAmountMinor).toBe(0);
       expect(cancelled.actions.some((a) => a.kind === 'refund-request')).toBe(false);
       expect(await economy(flight._id)).toMatchObject({ available: 3, held: 0 });
+    });
+
+    it('a worker run completes confirmed bookings after departure; they are past, and cannot be cancelled', async () => {
+      const flight = await newFlight(3);
+      const user = traveler();
+      const { booking } = await confirmedBooking([String(flight._id)], user);
+      const { booking: upcoming } = await confirmedBooking([String(flight._id)], user);
+      await bookingModel.updateOne({ _id: booking._id }, { $set: { 'legs.0.departureUtc': new Date(Date.now() - HOUR) } });
+      await worker.run();
+      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.COMPLETED);
+      expect((await bookingModel.findById(upcoming._id))!.status).toBe(FlightBookingStatus.CONFIRMED);
+      const ids = async (group: string) =>
+        (await bookings.listOwn(user, { page: 1, limit: 20, group: group as never })).items.map((i) => i.id);
+      expect(await ids('past')).toEqual([String(booking._id)]);
+      expect(await ids('upcoming')).toEqual([String(upcoming._id)]);
+      await expect(bookings.cancelByUser(String(booking._id), user)).rejects.toBeInstanceOf(ConflictException);
+      await expect(bookings.quoteCancellation(String(booking._id), user)).rejects.toBeInstanceOf(ConflictException);
     });
 
     it('cannot cancel after departure', async () => {

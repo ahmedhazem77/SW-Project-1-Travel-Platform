@@ -17,9 +17,9 @@ export class FlightManifestController {
 
   @Get(':id/bookings')
   @Protected('airline_moderator')
-  @ApiOperation({ summary: 'FLT-29: Confirmed and cancelled bookings of a flight, with seats left per cabin' })
+  @ApiOperation({ summary: 'FLT-29: Confirmed, completed and cancelled bookings of a flight, with seats left per cabin' })
   @ApiOkResponse({ type: ModeratorBookingsResponseDto })
-  @ApiErrors(404)
+  @ApiErrors(400, 401, 403, 404)
   list(
     @Param('id', ParseObjectIdPipe) id: string,
     @Query() query: ModeratorBookingListQueryDto,
@@ -32,8 +32,19 @@ export class FlightManifestController {
   @Protected('airline_moderator')
   @ApiOperation({ summary: 'FLT-29: Download the passenger list of a flight as CSV' })
   @ApiProduces('text/csv')
-  @ApiOkResponse({ description: 'CSV file' })
-  @ApiErrors(404)
+  @ApiOkResponse({
+    description:
+      'CSV file (attachment) with one row per passenger of the confirmed and completed bookings on the flight',
+    content: {
+      'text/csv': {
+        schema: {
+          type: 'string',
+          example: 'bookingReference,fullName,passengerType,documentNumber,cabin,extraBags\r\n',
+        },
+      },
+    },
+  })
+  @ApiErrors(400, 401, 403, 404)
   async export(
     @Param('id', ParseObjectIdPipe) id: string,
     @CurrentFlightActor() actor: FlightActor,

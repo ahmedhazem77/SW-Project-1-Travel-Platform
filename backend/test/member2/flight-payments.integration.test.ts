@@ -18,7 +18,7 @@ import { ModeratorAssignmentsService } from '../../src/admin/moderator-assignmen
 import { AppModule } from '../../src/app.module';
 import { ProviderType } from '../../src/enums/provider-type.enum';
 import { AirlinesService } from '../../src/airlines/airlines.service';
-import { FlightActionsService } from '../../src/flight-bookings/flight-actions.service';
+import { FlightActionsService, MAX_ATTEMPTS } from '../../src/flight-bookings/flight-actions.service';
 import { FlightBookingsService } from '../../src/flight-bookings/flight-bookings.service';
 import { FlightHoldsService } from '../../src/flight-bookings/flight-holds.service';
 import { FlightBooking } from '../../src/flight-bookings/schemas/flight-booking.schema';
@@ -421,10 +421,25 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect((await paymentModel.findById(payment._id))!.status).toBe(PaymentStatus.PENDING);
     expect((await actionOf(booking._id, 'expiry-notification')).status).toBe('delivered'); // independent action
 
-    await actions.deliverPending();
+    expect((await actionOf(booking._id, 'expiry-intent-cancellation')).nextAttemptAt).toBeDefined();
+    await actions.deliverPending(); // still backing off: not tried yet
+    expect((await actionOf(booking._id, 'expiry-intent-cancellation')).attempts).toBe(1);
+    await actions.deliverPending(50, new Date(Date.now() + 2 * 60_000));
     expect((await actionOf(booking._id, 'expiry-intent-cancellation')).status).toBe('delivered');
     expect((await paymentModel.findById(payment._id))!.status).toBe(PaymentStatus.CANCELLED);
     expect(stripeCalls.cancelled).toHaveLength(1);
+  });
+
+  it('an action that failed too often is not tried again, so it cannot starve the others', async () => {
+    const flight = await newFlight();
+    const { booking } = await pendingBooking([String(flight._id)]);
+    await bookings.expireBooking(booking._id, 'test');
+    await bookingModel.updateOne(
+      { _id: booking._id, 'actions.kind': 'expiry-notification' },
+      { $set: { 'actions.$.attempts': MAX_ATTEMPTS } },
+    );
+    await actions.deliverPending(50, new Date(Date.now() + 3 * 3_600_000));
+    expect((await actionOf(booking._id, 'expiry-notification')).status).toBe('pending');
   });
 
   // ----------------------------------------------------------- refunds (provider contract)

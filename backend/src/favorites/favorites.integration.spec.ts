@@ -128,14 +128,16 @@ describe('Favorites HTTP wiring', () => {
       .send({ type: 'bogus', targetId: hotelId }).expect(400);
 
     const all = await http.get('/api/favorites').set('Cookie', cookie).expect(200);
-    expect(all.body).toHaveLength(2);
+    expect(all.body).toMatchObject({ total: 2, page: 1, limit: 10 });
+    expect(all.body.items).toHaveLength(2);
+    await http.get('/api/favorites?page=0').set('Cookie', cookie).expect(400);
     const hotels = await http.get('/api/favorites?type=hotel').set('Cookie', cookie).expect(200);
-    expect(hotels.body).toHaveLength(1);
-    expect((await http.get('/api/favorites').set('Cookie', otherCookie).expect(200)).body).toEqual([]);
+    expect(hotels.body.items).toHaveLength(1);
+    expect((await http.get('/api/favorites').set('Cookie', otherCookie).expect(200)).body.items).toEqual([]);
 
     await http.delete(`/api/favorites/${a.body.id}`).set('Cookie', otherCookie).expect(404);
     await http.delete(`/api/favorites/${a.body.id}`).set('Cookie', cookie).expect(204);
-    expect((await http.get('/api/favorites').set('Cookie', cookie).expect(200)).body).toHaveLength(1);
+    expect((await http.get('/api/favorites').set('Cookie', cookie).expect(200)).body.items).toHaveLength(1);
   });
 
   it('hides a favourite whose hotel was deactivated', async () => {
@@ -145,7 +147,7 @@ describe('Favorites HTTP wiring', () => {
       .send({ type: 'hotel', targetId: hotelId }).expect(200);
     await hotelModel.updateOne({ _id: hotelId }, { active: false });
     const list = await http.get('/api/favorites?type=hotel').set('Cookie', cookie).expect(200);
-    expect(list.body).toEqual([]);
+    expect(list.body.items).toEqual([]);
     await http.delete(`/api/favorites/${f.body.id}`).set('Cookie', cookie).expect(204);
   });
 });

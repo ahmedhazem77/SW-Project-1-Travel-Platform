@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  HttpException,
+  HttpStatus,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
@@ -35,6 +37,9 @@ function isDuplicateKey(err: unknown): boolean {
 }
 
 const MINUTE = 60_000;
+
+// FLT-22: a user cannot lock more seats than this many live holds allow.
+export const MAX_ACTIVE_HOLDS_PER_USER = 5;
 
 @Injectable()
 export class FlightHoldsService implements OnModuleInit {
@@ -87,6 +92,18 @@ export class FlightHoldsService implements OnModuleInit {
 
     const { adults, children, infants } = dto.passengers;
     if (infants > adults) throw new BadRequestException('There cannot be more infants than adults');
+
+    const active = await this.holdModel.countDocuments({
+      userId: actor.userId,
+      status: FlightHoldStatus.ACTIVE,
+      expiresAt: { $gt: new Date() },
+    });
+    if (active >= MAX_ACTIVE_HOLDS_PER_USER) {
+      throw new HttpException(
+        `You already have ${MAX_ACTIVE_HOLDS_PER_USER} active seat holds. Book or wait for one to expire before holding more.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
 
     const legs = await this.buildLegs(dto);
     try {

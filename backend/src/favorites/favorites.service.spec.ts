@@ -91,20 +91,35 @@ describe('FavoritesService', () => {
     ]);
     expect(b.id).toBe(a.id);
     expect(c.id).toBe(a.id);
-    expect(await svc.list(bob)).toHaveLength(1);
+    expect((await svc.list(bob)).items).toHaveLength(1);
   });
 
   it('lists only the caller favourites, filtered by type', async () => {
-    expect((await svc.list(alice)).length).toBe(2);
-    expect((await svc.list(alice, 'hotel')).map((f) => f.type)).toEqual(['hotel']);
-    expect((await svc.list(new Types.ObjectId().toString())).length).toBe(0);
+    expect((await svc.list(alice)).items.length).toBe(2);
+    expect((await svc.list(alice, { type: 'hotel' })).items.map((f) => f.type)).toEqual(['hotel']);
+    expect((await svc.list(new Types.ObjectId().toString())).items.length).toBe(0);
+  });
+
+  it('pages the live favourites 10 at a time (GEN-05)', async () => {
+    const dan = new Types.ObjectId().toString();
+    for (let i = 0; i < 12; i++) {
+      const id = new Types.ObjectId().toString();
+      liveHotels.add(id);
+      await svc.add(dan, { type: 'hotel', targetId: id });
+    }
+    const first = await svc.list(dan);
+    expect(first).toMatchObject({ total: 12, page: 1, limit: 10 });
+    expect(first.items).toHaveLength(10);
+    const second = await svc.list(dan, { page: 2 });
+    expect(second.items).toHaveLength(2);
+    expect(second.items.map((f) => f.id)).not.toContain(first.items[0].id);
   });
 
   it("404s when deleting another user's favourite, deletes own", async () => {
-    const [mine] = await svc.list(alice, 'itinerary');
+    const [mine] = (await svc.list(alice, { type: 'itinerary' })).items;
     await expect(svc.remove(bob, mine.id)).rejects.toBeInstanceOf(NotFoundException);
     await svc.remove(alice, mine.id);
-    expect(await svc.list(alice, 'itinerary')).toHaveLength(0);
+    expect((await svc.list(alice, { type: 'itinerary' })).items).toHaveLength(0);
     await expect(svc.remove(alice, mine.id)).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -118,9 +133,9 @@ describe('FavoritesService', () => {
     await svc.add(carol, { type: 'hotel', targetId: hotelId });
     liveHotels.delete(gone); // hotel removed or deactivated
     publicItins.delete(gone); // itinerary deleted or made private
-    const listed = await svc.list(carol);
+    const listed = (await svc.list(carol)).items;
     expect(listed.map((f) => f.targetId)).toEqual([hotelId]);
-    expect(await svc.list(carol, 'itinerary')).toHaveLength(0);
+    expect((await svc.list(carol, { type: 'itinerary' })).items).toHaveLength(0);
     await svc.remove(carol, h.id);
     await svc.remove(carol, i.id);
   });

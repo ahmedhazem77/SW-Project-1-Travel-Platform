@@ -158,7 +158,9 @@ export class RoomsController {
   @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-08: Assigned moderator room calendar',
-    description: hotelIdentityDescription,
+    description:
+      'Range is capped at 366 nights; longer ranges return 400. ' +
+      hotelIdentityDescription,
   })
   @ApiOkResponse({ type: [CalendarCellDto] })
   calendar(

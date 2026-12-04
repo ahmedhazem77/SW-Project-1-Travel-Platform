@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -27,8 +27,9 @@ import {
 } from './dto/booking.dto';
 import type { BookingGroup } from './dto/booking.dto';
 import type { BookingStatus } from '../hotels/hotel.types';
-import { bookingView } from './booking-view';
-import type { BookingView } from './booking-view';
+import type { RefundStatus } from '../refunds/schemas/refund.schema';
+import { bookingView, moderatorView, ownerView } from './booking-view';
+import type { BookingView, ModeratorBookingView, OwnerBookingView } from './booking-view';
 import { BookingLifecycleService } from './booking-lifecycle.service';
 import { isBookable } from '../rooms/room-availability';
 import { assertEmailVerified } from '../auth/guards/verified-user.guard';
@@ -40,7 +41,10 @@ export class HotelBookingsService {
     private readonly lifecycle: BookingLifecycleService,
     private readonly moduleRef: ModuleRef,
   ) {}
-  async get(actor: Actor, id: Types.ObjectId): Promise<BookingView> {
+  async get(
+    actor: Actor,
+    id: Types.ObjectId,
+  ): Promise<(OwnerBookingView | ModeratorBookingView) & { refundStatus?: RefundStatus }> {
     let b = await this.tx.bookings
       .findById(id)
       .lean()
@@ -51,7 +55,8 @@ export class HotelBookingsService {
     await this.lifecycle.reconcileHotel(b.hotelId);
     b = await this.tx.bookings.findById(id).lean().orFail();
     const refundStatus = await refundStatusOf(this.moduleRef, 'hotel', id.toString());
-    return { ...bookingView(b), refundStatus };
+    const view = { ...bookingView(b), refundStatus };
+    return actor.role === 'hotel_moderator' ? moderatorView(view) : ownerView(view);
   }
   async listOwner(
     actor: Actor,
@@ -85,13 +90,13 @@ export class HotelBookingsService {
     const filtered = rows.filter(
         (b) => !q.group || group(b.status) === q.group,
       ),
-      groups: Record<BookingGroup, BookingView[]> = {
+      groups: Record<BookingGroup, OwnerBookingView[]> = {
         upcoming: [],
         past: [],
         cancelled: [],
       };
     for (const b of filtered.slice((q.page - 1) * q.limit, q.page * q.limit))
-      groups[group(b.status)].push(bookingView(b));
+      groups[group(b.status)].push(ownerView(bookingView(b)));
     return {
       groups,
       total: filtered.length,
@@ -161,16 +166,16 @@ export class HotelBookingsService {
   }
   /**
    * ACC-12 (Member 1's account deactivation): true when the user has a confirmed
-   * stay that has not started yet. Check-in is compared with today in the hotel's
-   * own time zone, as the lifecycle does for checkout.
+   * stay that has not ended yet, so a stay in progress counts too. Checkout (exclusive)
+   * is compared with today in the hotel's own time zone, as the lifecycle does.
    */
   async hasUpcomingConfirmedBookings(ownerId: Types.ObjectId | string): Promise<boolean> {
     const now = this.tx.clock.now();
     const rows = await this.tx.bookings
       .find({ ownerId: new Types.ObjectId(ownerId), status: 'confirmed' })
-      .select({ checkIn: 1, 'terms.timeZone': 1 })
+      .select({ checkOut: 1, 'terms.timeZone': 1 })
       .lean();
-    return rows.some((b) => b.checkIn >= localDateAt(now, b.terms.timeZone));
+    return rows.some((b) => b.checkOut > localDateAt(now, b.terms.timeZone));
   }
   async listHotel(
     actor: Actor,
@@ -193,7 +198,7 @@ export class HotelBookingsService {
     ]);
     return {
       items: rows.map((b) => ({
-        ...bookingView(b),
+        ...moderatorView(bookingView(b)),
         guestName: names.get(b.ownerId.toString())!,
       })),
       total,
@@ -204,13 +209,15 @@ export class HotelBookingsService {
   async create(
     actor: Actor,
     value: CreateBookingDto,
-    key: string,
-  ): Promise<BookingView> {
+    suppliedKey?: string,
+  ): Promise<OwnerBookingView> {
     if (actor.role !== 'traveler')
       throw new ForbiddenException('Traveler account required');
     assertEmailVerified(actor);
+    // without a header the server picks the key: the request is then never a replay
+    const key = suppliedKey === undefined ? randomUUID() : suppliedKey;
     if (typeof key !== 'string' || !key.trim() || key.length > 128)
-      invalid('Idempotency-Key is required (maximum 128 characters)');
+      invalid('Idempotency-Key must be 1 to 128 characters');
     const input = validateInput(CreateBookingDto, value);
     input.hotelId = new Types.ObjectId(input.hotelId).toHexString();
     input.rooms = input.rooms.map((r) => ({
@@ -243,7 +250,7 @@ export class HotelBookingsService {
       return bookingView(b);
     };
     const previous = await existing();
-    if (previous) return this.get(actor, new Types.ObjectId(previous.id));
+    if (previous) return (await this.get(actor, new Types.ObjectId(previous.id))) as OwnerBookingView; // actor is the owner
     const hotelId = new Types.ObjectId(input.hotelId),
       roomIds = input.rooms.map((r) => new Types.ObjectId(r.roomId)),
       bookingId = new Types.ObjectId();
@@ -348,7 +355,7 @@ export class HotelBookingsService {
             { everReserved: true },
             { session },
           );
-          return bookingView(booking);
+          return ownerView(bookingView(booking));
         });
       } catch (error) {
         const replay = await existing();

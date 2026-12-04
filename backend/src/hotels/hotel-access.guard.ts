@@ -1,6 +1,8 @@
 import {
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
   createParamDecorator,
 } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
@@ -16,6 +18,24 @@ export class HotelAccessGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<HotelRequest>();
     req[authenticatedActor] = await this.dependencies.authenticate(context);
+    return true;
+  }
+}
+// For public routes that show a little more to a signed-in actor: no session means no actor.
+@Injectable()
+export class OptionalHotelAccessGuard implements CanActivate {
+  constructor(private readonly dependencies: HotelDependencies) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<HotelRequest>();
+    try {
+      req[authenticatedActor] = await this.dependencies.authenticate(context);
+    } catch (e) {
+      if (
+        !(e instanceof UnauthorizedException) &&
+        !(e instanceof ServiceUnavailableException)
+      )
+        throw e; // unbound identity also stays anonymous on this public route
+    }
     return true;
   }
 }

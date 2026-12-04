@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import type { TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
@@ -188,11 +188,11 @@ describe('Seat selection (FLT-28)', () => {
     expect(await taken(String(flight._id))).toEqual(['1B', '1C']);
   });
 
-  it('non-owner 403; invalid seat, bad passenger index and infant 400', async () => {
+  it('non-owner 404; invalid seat, bad passenger index and infant 400', async () => {
     const flight = await newFlight(12);
     const a = await pending(String(flight._id), traveler(), [adult(), infant()]);
     const id = String(a.booking._id);
-    await expect(seats.choose(id, { passengerIndex: 0, seat: '1A' }, traveler())).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(seats.choose(id, { passengerIndex: 0, seat: '1A' }, traveler())).rejects.toBeInstanceOf(NotFoundException);
     await expect(seats.choose(id, { passengerIndex: 0, seat: '9Z' }, a.user)).rejects.toBeInstanceOf(BadRequestException);
     await expect(seats.choose(id, { passengerIndex: 5, seat: '1A' }, a.user)).rejects.toBeInstanceOf(BadRequestException);
     await expect(seats.choose(id, { passengerIndex: 1, seat: '1A' }, a.user)).rejects.toBeInstanceOf(BadRequestException);
@@ -289,7 +289,7 @@ describe('Seat selection (FLT-28)', () => {
     const ticket = await bookings.getETicket(String(a.booking._id), a.user);
     expect(ticket.seats).toEqual([{ passengerIndex: 0, legIndex: 0, seat: '2D' }]);
     expect((await seats.forOwner(String(a.booking._id), a.user)).seats).toHaveLength(1);
-    await expect(seats.forOwner(String(a.booking._id), traveler())).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(seats.forOwner(String(a.booking._id), traveler())).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 

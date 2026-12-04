@@ -74,6 +74,9 @@ export class HotelSearchService {
     });
     if (!q.cityId && !q.countryId) invalid('City or country is required');
     stayNights(q.checkIn, q.checkOut);
+    // HTL-11: a date that is past in every time zone is refused before any hotel is read
+    if (q.checkIn < localDateAt(this.tx.clock.now(), 'Etc/GMT+12'))
+      invalid('Check-in cannot be in the past');
     integer(q.guests, 1);
     integer(q.roomCount, 1);
     if (q.minPrice !== undefined) integer(q.minPrice);

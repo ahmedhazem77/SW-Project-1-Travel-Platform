@@ -32,7 +32,7 @@ export class SeatSelectionController {
     description: 'A seat is unique per flight and cabin. Choosing again moves the passenger and frees the old seat.',
   })
   @ApiOkResponse({ type: BookingSeatsResponseDto })
-  @ApiErrors(400, 403, 404, 409)
+  @ApiErrors(400, 401, 403, 404, 409)
   choose(
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() dto: ChooseSeatDto,
@@ -45,7 +45,7 @@ export class SeatSelectionController {
   @Protected('traveler')
   @ApiOperation({ summary: 'FLT-28: Seats chosen on my booking' })
   @ApiOkResponse({ type: BookingSeatsResponseDto })
-  @ApiErrors(400, 403, 404)
+  @ApiErrors(400, 401, 403, 404)
   mine(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
     return this.seats.forOwner(id, actor);
   }

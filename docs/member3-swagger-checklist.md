@@ -47,7 +47,7 @@ Bookings, searches, dated details, room availability and calendar requests accep
 - [ ] Browse public details and `GET /api/hotels/search` using destination, dates, guests and room count. A hotel needs a feasible room selection for every night (HTL-02/11/12).
 - [ ] Verify inclusive price bounds, rating filters, pagination and stable sorting. Default page size is 10 (GEN-05). All prices are in the platform currency (PAY-04). `matchingNightlyPrice` is the cheapest room participating in a feasible selection, not a reservation total.
 - [ ] `GET /api/hotels/:id/rooms/available` shows type, beds, occupancy, nightly price and stay total, paginated with `page`/`limit` (default 10, GEN-05). Checkout is exclusive; searching does not hold inventory (HTL-15).
-- [ ] As a traveler, create an atomic 10-minute hold using `POST /api/hotel-bookings`, an `Idempotency-Key` header, and the body below. Repeating identical normalized input/key returns the same reservation (HTL-16/18).
+- [ ] As a traveler, create an atomic 10-minute hold using `POST /api/hotel-bookings`, an optional `Idempotency-Key` header (the server generates one when it is missing, so only a sent key makes retries safe), and the body below. Repeating identical normalized input/key returns the same reservation (HTL-16/18).
 
 ```json
 {
@@ -66,7 +66,7 @@ Bookings, searches, dated details, room availability and calendar requests accep
 - [ ] Race payment and expiry; at deadline equality confirmation is too late. A late charge requires Member 4 compensation and cannot recover replaced inventory. Background sweeps run every 30 seconds and dependent reads/writes also reconcile overdue holds.
 - [ ] Inspect owned reservations and details. Another traveler is denied; assigned moderators can view their hotel's reservations with guest name, dates and status, paginated (default 10); admins may inspect individual bookings (HTL-20/22).
 - [ ] Inspect `GET /api/hotels/:id/availability?checkIn=...&checkOut=...`: Held is distinct from Available; Booked includes references. Completed stays retain historical calendar visibility (HTL-08).
-- [ ] Before check-in, obtain `GET /api/hotel-bookings/:id/cancellation-quote`, review its refund, then `POST /api/hotel-bookings/:id/cancel` with `{ "quoteId": "<returned UUID>", "confirm": true }`. A changed quote is rejected (HTL-21).
+- [ ] Before check-in, obtain `POST /api/hotel-bookings/:id/cancellation-quote`, review its refund, then `POST /api/hotel-bookings/:id/cancel` with `{ "quoteId": "<returned UUID>", "confirm": true }`. A changed quote is rejected (HTL-21).
 - [ ] Verify whole-reservation release, one positive refund request, no refund request for zero amount, and repeat cancellation preserving replacement inventory.
 - [ ] Inspect Member 4's actual refund progress and notification. Action `delivered` means durable receiver acceptance, not Stripe refund completion.
 - [ ] After checkout date has passed in the snapshotted zone, the stay becomes Completed. Checkout day is ineligible. Member 6 calls `reviewEligibility` and enforces one review per completed booking, regardless of room count (HTL-23/24).

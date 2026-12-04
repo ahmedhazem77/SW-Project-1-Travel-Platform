@@ -164,6 +164,40 @@ describe('hotel HTTP and Swagger contract', () => {
       .expect(400);
     expect(await f.tx.bookings.countDocuments()).toBe(0);
   });
+  it('hides internals from moderators and owners, and quotes by POST', async () => {
+    const http = request(f.app.getHttpServer());
+    // no Idempotency-Key header: server generates one
+    const booking = await http.post('/api/hotel-bookings').send(input()).expect(201);
+    expect(booking.body.actions.every((a: object) => Object.keys(a).sort().join() === 'kind,state')).toBe(true);
+    await http.get(`/api/hotel-bookings/${booking.body.id}/cancellation-quote`).expect(404);
+    await http.post(`/api/hotel-bookings/${booking.body.id}/cancellation-quote`).expect(409); // route exists; pending booking has nothing to quote
+    f.setActor(seed.moderator);
+    const list = await http.get(`/api/hotels/${seed.hotelId}/reservations`).expect(200);
+    for (const k of ['paymentId', 'ownerId', 'actions'])
+      expect(list.body.items[0]).not.toHaveProperty(k);
+    const one = await http.get('/api/hotel-bookings/' + booking.body.id).expect(200);
+    for (const k of ['paymentId', 'ownerId', 'actions']) expect(one.body).not.toHaveProperty(k);
+  });
+  it('rejects past check-in, caps the calendar and shows inactive hotels to staff only', async () => {
+    const http = request(f.app.getHttpServer());
+    f.setActor(null);
+    await http
+      .get('/api/hotels/search')
+      .query({ countryId, checkIn: '2026-11-01', checkOut: '2026-11-03', guests: 1 })
+      .expect(400);
+    f.setActor(seed.moderator);
+    await http
+      .get(`/api/hotels/${seed.hotelId}/availability`)
+      .query({ checkIn: '2026-12-01', checkOut: '2027-12-03' })
+      .expect(400);
+    await f.tx.hotels.updateOne({ _id: seed.hotelId }, { active: false });
+    f.setActor(null);
+    await http.get('/api/hotels/' + seed.hotelId).expect(404);
+    f.setActor(seed.moderator);
+    await http.get('/api/hotels/' + seed.hotelId).expect(200);
+    f.setActor({ userId: new Types.ObjectId(), role: 'admin' });
+    await http.get('/api/hotels/' + seed.hotelId).expect(200);
+  });
   it('publishes explicit request/response schemas and no public confirmation bypass', async () => {
     const doc = SwaggerModule.createDocument(
       f.app,
