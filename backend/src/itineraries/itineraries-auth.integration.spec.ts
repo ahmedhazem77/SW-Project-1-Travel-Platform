@@ -91,6 +91,8 @@ const privateRoutes: Array<[HttpMethod, string]> = [
   ['get', `/api/itineraries/${ITINERARY_ID}/budget-summary/converted`],
   ['get', `/api/itineraries/${ITINERARY_ID}/hotels?guests=1`],
   ['get', `/api/itineraries/${ITINERARY_ID}/flights?origin=CAI`],
+  ['post', `/api/itineraries/${ITINERARY_ID}/bookings`],
+  ['get', `/api/itineraries/${ITINERARY_ID}/pdf`],
 ];
 
 describe('Itineraries and Auth integration', () => {
