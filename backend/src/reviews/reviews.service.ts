@@ -11,10 +11,19 @@ import { Types } from 'mongoose';
 import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError, runInTransaction } from '../common/transaction';
+import { HotelDependencies } from '../hotels/hotel-dependencies';
+import { Role } from '../enums/role.enum';
 import { closePendingReports } from '../reports/report-closure';
 import { ReportCloseReason, ReportStatus, ReportTargetType } from '../reports/reports.constants';
 import { Report } from '../reports/schemas/report.schema';
-import { CreateReviewDto, ListReviewsQueryDto, ReviewDto, ReviewSort, UpdateReviewDto } from './dto/review.dto';
+import {
+  CreateReviewDto,
+  ListReviewsQueryDto,
+  ReplyReviewDto,
+  ReviewDto,
+  ReviewSort,
+  UpdateReviewDto,
+} from './dto/review.dto';
 import { HotelDirectory, HotelReviewEligibility } from './member3.ports';
 import { ReviewReadService } from './review-read.service';
 import { HotelReviewStats } from './schemas/hotel-review-stats.schema';
@@ -31,6 +40,7 @@ export class ReviewsService {
     private readonly eligibility: HotelReviewEligibility,
     private readonly hotels: HotelDirectory,
     private readonly read: ReviewReadService,
+    private readonly hotelDeps: HotelDependencies,
   ) {}
 
   /**
@@ -110,6 +120,32 @@ export class ReviewsService {
       return this.reviews.findById(reviewId).session(session).lean<Review>();
     });
     return (await this.read.toDtos([updated!]))[0];
+  }
+
+  /**
+   * HTL-26: a hotel moderator assigned to the review's hotel replies, once.
+   *  - 404 review missing or hidden
+   *  - 403 not assigned to the review's hotel (Member 3's assignment check)
+   *  - 409 already replied (conditional update; safe under concurrency)
+   */
+  async reply(reviewId: Types.ObjectId, user: AuthUser, dto: ReplyReviewDto): Promise<ReviewDto> {
+    const review = await this.reviews.findOne({ _id: reviewId, isHidden: false }, { hotel: 1 }).lean<Review>();
+    if (!review) throw new NotFoundException('Review not found');
+    await this.hotelDeps.assertModerator({ userId: user.id, role: Role.HOTEL_MODERATOR }, review.hotel);
+    const updated = await this.reviews
+      .findOneAndUpdate(
+        { _id: reviewId, isHidden: false, reply: null },
+        { $set: { reply: { text: dto.text, moderatorId: user.id, at: new Date() } } },
+        { returnDocument: 'after' },
+      )
+      .lean<Review>();
+    if (!updated) {
+      if (await this.reviews.exists({ _id: reviewId, isHidden: false })) {
+        throw new ConflictException('This review already has a reply');
+      }
+      throw new NotFoundException('Review not found');
+    }
+    return (await this.read.toDtos([updated]))[0];
   }
 
   /**
