@@ -59,6 +59,10 @@ export class Post {
   @Prop({ type: [PostImageSchema], default: [] })
   images: Types.DocumentArray<PostImage>;
 
+  /** BLG-13: optional itinerary of the author attached to the post (owned by itineraries). */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Itinerary', default: null })
+  itineraryId?: Types.ObjectId | null;
+
   /** Counters kept in sync with $inc (Phase 3) so lists can sort by them without joins. */
   @Prop({ type: Number, default: 0, min: 0 })
   likeCount: number;

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Comment, CommentSchema } from '../comments/schemas/comment.schema';
 import { UserDirectoryService } from '../common/user-directory';
+import { ItinerariesModule } from '../itineraries/itineraries.module';
 import { MediaModule } from '../media/media.module';
 import { ReportModelModule } from '../reports/report-model.module';
 import { AuthorsController } from './authors.controller';
@@ -29,6 +30,7 @@ import { TagsController } from './tags.controller';
     ]),
     ReportModelModule,
     MediaModule,
+    ItinerariesModule,
   ],
   controllers: [PostsController, TagsController, AuthorsController, LikesController],
   providers: [PostsService, LikesService, UserDirectoryService],

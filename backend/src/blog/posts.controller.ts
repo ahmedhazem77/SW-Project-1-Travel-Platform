@@ -32,6 +32,7 @@ import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
 import { ImageUpload } from '../media/media.decorators';
 import { IMAGES_PER_POST_MAX } from './blog.constants';
+import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ListPostsQueryDto, MyPostsQueryDto } from './dto/list-posts-query.dto';
 import { PostDetailDto, PostSummaryDto } from './dto/post-response.dto';
@@ -121,6 +122,26 @@ export class PostsController {
     @Body() dto: UpdatePostDto,
   ): Promise<PostDetailDto> {
     return this.posts.update(id, user, dto);
+  }
+
+  @Patch(':id/itinerary')
+  @Auth(Role.USER)
+  @ApiOperation({
+    summary: 'BLG-13: Attach one of your itineraries to your post, or detach it',
+    description: 'Send {"itineraryId": "<id>"} to attach or {"itineraryId": null} to detach. ' +
+      'A private itinerary attached to a post is visible only to its owner.',
+  })
+  @ApiParam(ID_PARAM)
+  @ApiOkResponse({ type: PostDetailDto })
+  @ApiBadRequestResponse(INVALID_ID)
+  @ApiForbiddenResponse(NOT_OWNER)
+  @ApiNotFoundResponse({ description: 'Post not found, or itinerary missing / not owned by the caller' })
+  setItinerary(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: AttachItineraryDto,
+  ): Promise<PostDetailDto> {
+    return this.posts.setItinerary(id, user, dto);
   }
 
   @Delete(':id')
