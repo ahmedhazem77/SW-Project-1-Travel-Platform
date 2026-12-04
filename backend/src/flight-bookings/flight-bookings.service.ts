@@ -281,7 +281,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     if (b.status !== FlightBookingStatus.CONFIRMED) {
       throw new ConflictException(`A ${b.status} booking has nothing to cancel`);
     }
-    this.assertNotDeparted(b);
+    this.assertNotDeparted(b, 'cancelled');
     const percent = this.refundPercentOf(b, new Date());
     return {
       bookingId: String(b._id),
@@ -322,7 +322,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       return cancelled ?? this.findOwned(id, actor.userId);
     }
 
-    this.assertNotDeparted(booking);
+    this.assertNotDeparted(booking, 'cancelled');
     const result = await this.cancelConfirmed(booking, CancelledBy.USER, this.refundPercentOf(booking, now), now);
     return result.booking;
   }
@@ -345,7 +345,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     const old = booking.legs[0];
     // repeating a request that already went through is harmless
     if (String(old.flightId) === newFlightId) return booking;
-    this.assertNotDeparted(booking);
+    this.assertNotDeparted(booking, 'changed');
 
     const flight = await this.flights.findById(newFlightId);
     if (
@@ -355,8 +355,11 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       throw new BadRequestException('The new flight must fly the same route');
     }
     const cabin = flight.cabins.find((c) => c.cabinClass === old.cabinClass);
+    if (String(flight.airlineId) !== String(old.airlineId)) {
+      throw new BadRequestException('The new flight must be on the same airline, so the accepted policies stay the same');
+    }
     if (!cabin) throw new BadRequestException(`Flight ${flight.flightNumber} has no ${old.cabinClass} cabin`);
-    if (flight.status !== FlightStatus.SCHEDULED) {
+    if (flight.status !== FlightStatus.SCHEDULED || flight.departureUtc.getTime() <= Date.now()) {
       throw new ConflictException(`Flight ${flight.flightNumber} is not open for booking`);
     }
 
@@ -368,14 +371,18 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       );
     }
 
+    if (diff < 0 && !booking.paymentId) {
+      throw new ConflictException('This booking has no payment to refund the difference to');
+    }
+
     const leg = await this.buildLeg(flight, old.cabinClass, old.seats, fareMinor);
     leg.baggageMinor = old.baggageMinor;
     const actions: BookingAction[] = [];
-    if (diff < 0 && booking.paymentId) {
+    if (diff < 0) {
       // new id per change; the flightId condition below lets only one request push it
       actions.push(
         this.action(booking._id, 'refund-request', `:change:${new Types.ObjectId()}`, {
-          paymentId: booking.paymentId,
+          paymentId: booking.paymentId!,
           amountMinor: -diff,
           currency: booking.currency,
         }),
@@ -692,7 +699,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       city: a.city,
       timezone: a.timezone,
     });
-    const refundAction = b.actions.find((a) => a.kind === 'refund-request');
+    const refundAction = b.actions.findLast((a) => a.kind === 'refund-request');
     return {
       id: String(b._id),
       bookingReference: b.bookingReference,
@@ -759,9 +766,9 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return refundPercentFor(b.legs[0].policy.cancellationTiers, b.legs[0].departureUtc, now);
   }
 
-  private assertNotDeparted(b: FlightBookingDocument): void {
+  private assertNotDeparted(b: FlightBookingDocument, verb: 'cancelled' | 'changed'): void {
     if (b.legs[0].departureUtc.getTime() <= Date.now()) {
-      throw new ConflictException('A booking cannot be cancelled after departure');
+      throw new ConflictException(`A booking cannot be ${verb} after departure`);
     }
   }
 

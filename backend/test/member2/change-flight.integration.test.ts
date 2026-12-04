@@ -240,4 +240,74 @@ describe('Change flight (FLT-27)', () => {
     expect(await cabinOf(String(a._id))).toEqual({ available: 10, held: 0, booked: 0 });
     expect(await cabinOf(String(b._id))).toEqual({ available: 9, held: 0, booked: 1 });
   });
+
+  it('another airline -> 400 so the accepted policies never change silently', async () => {
+    const a = await newFlight();
+    const { user, booking } = await confirmed(String(a._id));
+    const other = await airlines.create({ name: `Other Air ${airlineSeq}`, code: `O${airlineSeq}` });
+    const otherMod: FlightActor = { userId: new Types.ObjectId(), role: 'airline_moderator' };
+    identity.assignments.set(String(otherMod.userId), String(other._id));
+    const dep = new Date(Math.ceil((Date.now() + 21 * DAY) / HOUR) * HOUR);
+    const f = await flights.create(
+      {
+        airlineId: String(other._id),
+        flightNumber: `OF${++seq}`,
+        origin: 'CAI',
+        destination: 'LHR',
+        departureLocal: formatLocalIso(dep, 'Africa/Cairo').slice(0, 16),
+        arrivalLocal: formatLocalIso(new Date(dep.getTime() + 5 * HOUR), 'Europe/London').slice(0, 16),
+      },
+      otherMod,
+    );
+    const b = await flights.addCabin(
+      String(f._id),
+      { cabinClass: CabinClass.ECONOMY, seats: 5, priceMinor: 25000, freeBags: 1, maxBagKg: 23 },
+      otherMod,
+    );
+    await expect(bookings.changeFlight(String(booking._id), String(b._id), user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(await cabinOf(String(b._id))).toEqual({ available: 5, held: 0, booked: 0 });
+  });
+
+  it('a new flight that already departed -> 409', async () => {
+    const a = await newFlight();
+    const b = await newFlight();
+    const { user, booking } = await confirmed(String(a._id));
+    await flightModel.updateOne({ _id: b._id }, { $set: { departureUtc: new Date(Date.now() - HOUR) } });
+    await expect(bookings.changeFlight(String(booking._id), String(b._id), user)).rejects.toBeInstanceOf(ConflictException);
+    expect(await cabinOf(String(b._id))).toEqual({ available: 10, held: 0, booked: 0 });
+  });
+
+  it('an old flight that already departed -> 409', async () => {
+    const a = await newFlight();
+    const b = await newFlight();
+    const { user, booking } = await confirmed(String(a._id));
+    await bookingModel.updateOne({ _id: booking._id }, { $set: { 'legs.0.departureUtc': new Date(Date.now() - HOUR) } });
+    await expect(bookings.changeFlight(String(booking._id), String(b._id), user)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('lower fare on a booking with no payment id fails closed and changes nothing', async () => {
+    const a = await newFlight({ price: 25000 });
+    const b = await newFlight({ price: 20000 });
+    const { user, booking } = await confirmed(String(a._id));
+    await bookingModel.updateOne({ _id: booking._id }, { $unset: { paymentId: 1 } });
+    await expect(bookings.changeFlight(String(booking._id), String(b._id), user)).rejects.toBeInstanceOf(ConflictException);
+    const fresh = await bookingModel.findById(booking._id);
+    expect(String(fresh!.legs[0].flightId)).toBe(String(a._id));
+    expect(await cabinOf(String(b._id))).toEqual({ available: 10, held: 0, booked: 0 });
+  });
+
+  it('after change then cancel, the refund shown is the cancellation refund', async () => {
+    const a = await newFlight({ price: 25000 });
+    const b = await newFlight({ price: 20000 });
+    const { user, booking } = await confirmed(String(a._id));
+    await bookings.changeFlight(String(booking._id), String(b._id), user);
+    await bookingModel.updateOne(
+      { _id: booking._id, 'actions.kind': 'refund-request' },
+      { $set: { 'actions.$.status': 'delivered' } },
+    );
+    const cancelled = await bookings.cancelByUser(String(booking._id), user);
+    const view = FlightBookingsService.toResponse(cancelled);
+    expect(cancelled.actions.filter((x) => x.kind === 'refund-request')).toHaveLength(2);
+    expect(view.refund?.deliveryStatus).toBe('pending');
+  });
 });
