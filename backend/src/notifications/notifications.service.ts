@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
+import { UsersService } from '../users/users.service';
+import { MailService } from './mail.service';
 import {
   Notification,
   NotificationDocument,
@@ -29,7 +31,19 @@ export class NotificationsService {
   constructor(
     @InjectModel(Notification.name)
     private readonly notificationModel: Model<NotificationDocument>,
+    private readonly usersService: UsersService,
+    private readonly mailService: MailService,
   ) {}
+
+  // GEN-01-B: email copy of a notification; never fails the notification itself
+  private async emailUser(userId: string, title: string, message: string) {
+    try {
+      const user = await this.usersService.findById(userId);
+      if (user?.email) await this.mailService.send(user.email, title, message);
+    } catch {
+      // user missing or lookup failed: the in-app notification stays
+    }
+  }
 
   /**
    * Creates one notification.
@@ -40,10 +54,12 @@ export class NotificationsService {
       throw new BadRequestException('Invalid user id');
     }
     try {
-      return await this.notificationModel.create({
+      const created = await this.notificationModel.create({
         ...input,
         userId: new Types.ObjectId(input.userId),
       });
+      await this.emailUser(input.userId, input.title, input.message);
+      return created;
     } catch (err) {
       // 11000 = duplicate sourceKey -> this action was already handled
       if ((err as { code?: number }).code === 11000 && input.sourceKey) {
