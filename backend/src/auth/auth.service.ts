@@ -21,6 +21,7 @@ import { JwtPayload } from './auth.types';
 const INVALID_CREDENTIALS = 'Invalid email or password';
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
+const RESET_COOLDOWN_MS = 60 * 1000;
 const sha256 = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
@@ -73,24 +74,29 @@ export class AuthService {
     return { message: 'Email verified' };
   }
 
-  // Identical result whether or not the email exists (no account enumeration).
+  // Identical result whether or not the email exists, or the cooldown applied
+  // (no account enumeration). Mail is not awaited so timing does not differ.
   async forgotPassword(email: string) {
     const token = randomBytes(32).toString('hex');
+    const now = Date.now();
     const user = await this.usersService.setPasswordResetToken(
       email,
       sha256(token),
-      new Date(Date.now() + RESET_TTL_MS),
+      new Date(now + RESET_TTL_MS),
+      new Date(now + RESET_TTL_MS - RESET_COOLDOWN_MS),
     );
     if (user) {
-      // MailService never throws.
-      await this.mailService.send(
-        user.email,
-        'Reset your password',
-        `Use this reset token within 30 minutes: ${token}\nIf you did not request this, ignore this email.`,
-      );
+      this.mailService
+        .send(
+          user.email,
+          'Reset your password',
+          `Your password reset token (valid for 30 minutes): ${token}\nIf you did not request this, ignore this email.`,
+        )
+        .catch(() => this.logger.warn('Password reset email failed to send'));
     }
     return {
-      message: 'If that email is registered, a reset link has been sent',
+      message:
+        'If that email is registered, password reset instructions have been sent',
     };
   }
 

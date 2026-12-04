@@ -87,15 +87,28 @@ export class UsersService {
     return user;
   }
 
-  /** Stores a reset token for an active account; returns it, or null if none. Overwrites any older token (ACC-07). */
+  /**
+   * Stores a reset token for an active account and returns it; null if there is
+   * no such account or the previous token is too recent (cooldown). Otherwise
+   * overwrites any older token (ACC-07). A token is "recent" when its expiry is
+   * after `cooldownCeiling` (expiry = issue time + TTL).
+   */
   async setPasswordResetToken(
     email: string,
     tokenHash: string,
     expiresAt: Date,
+    cooldownCeiling: Date,
   ): Promise<UserDocument | null> {
     return this.userModel
       .findOneAndUpdate(
-        { email: email.toLowerCase().trim(), status: UserStatus.ACTIVE },
+        {
+          email: email.toLowerCase().trim(),
+          status: UserStatus.ACTIVE,
+          $or: [
+            { passwordResetExpiresAt: { $exists: false } },
+            { passwordResetExpiresAt: { $lte: cooldownCeiling } },
+          ],
+        },
         {
           $set: {
             passwordResetTokenHash: tokenHash,
@@ -200,14 +213,24 @@ export class UsersService {
     const user = await this.findById(userId, true);
 
     const matches = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!matches)
-      throw new BadRequestException('Current password is incorrect');
+    if (!matches) throw new BadRequestException('Current password is incorrect');
 
     user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     user.mustChangePassword = false;
     await user.save();
+    await this.clearPasswordResetToken(userId);
 
     await this.sessionsService.revokeAllForUser(userId, currentSessionId);
+  }
+
+  // A pending emailed reset token must not outlive a password change.
+  private async clearPasswordResetToken(userId: string): Promise<void> {
+    await this.userModel
+      .updateOne(
+        { _id: userId },
+        { $unset: { passwordResetTokenHash: '', passwordResetExpiresAt: '' } },
+      )
+      .exec();
   }
 
   async setTemporaryPassword(
@@ -225,6 +248,7 @@ export class UsersService {
     user.failedLoginAttempts = 0;
     user.lockedUntil = null;
     const saved = await user.save();
+    await this.clearPasswordResetToken(targetId);
 
     await this.sessionsService.revokeAllForUser(targetId);
     return saved;
@@ -331,6 +355,7 @@ export class UsersService {
 
     user.status = UserStatus.SUSPENDED;
     const saved = await user.save();
+    await this.clearPasswordResetToken(targetId);
 
     await this.sessionsService.revokeAllForUser(targetId);
     return saved;
@@ -340,9 +365,7 @@ export class UsersService {
     const user = await this.findById(targetId);
 
     if (user.status !== UserStatus.SUSPENDED) {
-      throw new BadRequestException(
-        'Only suspended accounts can be reactivated',
-      );
+      throw new BadRequestException('Only suspended accounts can be reactivated');
     }
 
     user.status = UserStatus.ACTIVE;

@@ -26,6 +26,8 @@ const PASSWORD = 'Passw0rd1';
 describe('password reset over HTTP (ACC-07)', () => {
   let mongod: MongoMemoryServer;
   let app: INestApplication;
+  let usersService: UsersService;
+  const moduleRefUsers = () => usersService;
   let userModel: import('mongoose').Model<User>;
   const sent: string[] = [];
   const payments = { create: async () => ({ ok: true }) };
@@ -85,6 +87,7 @@ describe('password reset over HTTP (ACC-07)', () => {
     );
     await app.init();
     userModel = moduleRef.get(`${User.name}Model`);
+    usersService = moduleRef.get(UsersService);
   });
   afterAll(async () => {
     await app.close();
@@ -93,10 +96,29 @@ describe('password reset over HTTP (ACC-07)', () => {
 
   const api = () => request(app.getHttpServer());
   const EMAIL = 'rita@example.com';
-  const reqReset = (email = EMAIL) =>
+  const post = (email: string) =>
     api().post('/api/auth/forgot-password').send({ email });
+  // Ages any pending token past the 60 s cooldown, keeping it valid.
+  const reqReset = async (email = EMAIL) => {
+    await userModel.updateMany(
+      { email, passwordResetExpiresAt: { $exists: true } },
+      [
+        {
+          $set: {
+            passwordResetExpiresAt: {
+              $subtract: ['$passwordResetExpiresAt', 2 * 60 * 1000],
+            },
+          },
+        },
+      ],
+      { updatePipeline: true },
+    );
+    const res = await post(email);
+    expect(res.status).toBe(200);
+    return res;
+  };
   const tokenOf = (i: number) =>
-    /token within 30 minutes: ([a-f0-9]+)/.exec(sent[i])![1];
+    /valid for 30 minutes\): ([a-f0-9]+)/.exec(sent[i])![1];
 
   beforeAll(async () => {
     await api()
@@ -112,8 +134,8 @@ describe('password reset over HTTP (ACC-07)', () => {
   });
 
   it('known and unknown email give identical responses; mail only for known', async () => {
-    const known = await reqReset().expect(200);
-    const unknown = await reqReset('nobody@example.com').expect(200);
+    const known = await reqReset();
+    const unknown = await reqReset('nobody@example.com');
     expect(unknown.body).toEqual(known.body);
     expect(sent).toHaveLength(1);
     const user = await userModel
@@ -126,7 +148,7 @@ describe('password reset over HTTP (ACC-07)', () => {
   });
 
   it('valid reset works, old password stops, sessions revoked, token single use', async () => {
-    await reqReset().expect(200);
+    await reqReset();
     const token = tokenOf(0);
     sent.length = 0;
     const login = await api()
@@ -166,7 +188,7 @@ describe('password reset over HTTP (ACC-07)', () => {
   });
 
   it('expired token (31 minutes) is rejected', async () => {
-    await reqReset().expect(200);
+    await reqReset();
     const token = tokenOf(0);
     sent.length = 0;
     await userModel.updateOne(
@@ -180,7 +202,7 @@ describe('password reset over HTTP (ACC-07)', () => {
   });
 
   it('token expiry is 30 minutes from request', async () => {
-    await reqReset().expect(200);
+    await reqReset();
     sent.length = 0;
     const user = await userModel
       .findOne({ email: EMAIL })
@@ -191,8 +213,8 @@ describe('password reset over HTTP (ACC-07)', () => {
   });
 
   it('older token is invalid after a newer request', async () => {
-    await reqReset().expect(200);
-    await reqReset().expect(200);
+    await reqReset();
+    await reqReset();
     const [older, newer] = [tokenOf(0), tokenOf(1)];
     sent.length = 0;
     await api()
@@ -214,5 +236,44 @@ describe('password reset over HTTP (ACC-07)', () => {
       .post('/api/auth/reset-password')
       .send({ password: 'Valid1pass' })
       .expect(400);
+  });
+
+  it('cooldown: a second request within 60 s sends nothing and keeps the first token', async () => {
+    const first = await reqReset();
+    const second = await post(EMAIL).expect(200);
+    expect(second.body).toEqual(first.body);
+    expect(sent).toHaveLength(1);
+    const token = tokenOf(0);
+    sent.length = 0;
+    await api()
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'Cooldown1pass' })
+      .expect(200);
+  });
+
+  it('change-password and admin temporary password clear a pending reset token', async () => {
+    const users = moduleRefUsers();
+    await reqReset();
+    const token = tokenOf(0);
+    sent.length = 0;
+    const doc = await userModel.findOne({ email: EMAIL });
+    await users.setTemporaryPassword(doc!.id, 'Temp0rary1pw');
+    await api()
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'AfterTemp1pw' })
+      .expect(400);
+
+    await reqReset();
+    const token2 = tokenOf(0);
+    sent.length = 0;
+    await users.changePassword(doc!.id, 'Temp0rary1pw', 'Changed1pass');
+    await api()
+      .post('/api/auth/reset-password')
+      .send({ token: token2, password: 'AfterChange1' })
+      .expect(400);
+  });
+
+  it('rejects over-long email', async () => {
+    await post(`${'a'.repeat(250)}@example.com`).expect(400);
   });
 });
