@@ -23,6 +23,8 @@ import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SkipPasswordChange } from './decorators/skip-password-change.decorator';
@@ -67,6 +69,31 @@ export class AuthController {
       throw new BadRequestException('Invalid or expired verification link');
     }
     return this.authService.verifyEmail(token);
+  }
+
+  @ApiOperation({ summary: 'Request a password reset email (ACC-07)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Same response whether or not the email is registered',
+  })
+  @Post('forgot-password')
+  @HttpCode(200)
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @ApiOperation({
+    summary: 'Set a new password with an emailed token (ACC-07)',
+  })
+  @ApiResponse({ status: 200, description: 'Password reset; sessions revoked' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid, expired or used token, or weak password',
+  })
+  @Post('reset-password')
+  @HttpCode(200)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto.token, dto.password);
   }
 
   @ApiOperation({ summary: 'Log in and set auth cookies' })

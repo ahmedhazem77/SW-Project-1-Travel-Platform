@@ -20,6 +20,7 @@ import { JwtPayload } from './auth.types';
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+const RESET_TTL_MS = 30 * 60 * 1000;
 const sha256 = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
@@ -70,6 +71,32 @@ export class AuthService {
   async verifyEmail(token: string) {
     await this.usersService.verifyEmail(sha256(token));
     return { message: 'Email verified' };
+  }
+
+  // Identical result whether or not the email exists (no account enumeration).
+  async forgotPassword(email: string) {
+    const token = randomBytes(32).toString('hex');
+    const user = await this.usersService.setPasswordResetToken(
+      email,
+      sha256(token),
+      new Date(Date.now() + RESET_TTL_MS),
+    );
+    if (user) {
+      // MailService never throws.
+      await this.mailService.send(
+        user.email,
+        'Reset your password',
+        `Use this reset token within 30 minutes: ${token}\nIf you did not request this, ignore this email.`,
+      );
+    }
+    return {
+      message: 'If that email is registered, a reset link has been sent',
+    };
+  }
+
+  async resetPassword(token: string, password: string) {
+    await this.usersService.resetPassword(sha256(token), password);
+    return { message: 'Password reset' };
   }
 
   async login(dto: LoginDto) {

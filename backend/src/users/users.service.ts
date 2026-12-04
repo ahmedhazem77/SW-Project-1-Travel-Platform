@@ -87,6 +87,61 @@ export class UsersService {
     return user;
   }
 
+  /** Stores a reset token for an active account; returns it, or null if none. Overwrites any older token (ACC-07). */
+  async setPasswordResetToken(
+    email: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<UserDocument | null> {
+    return this.userModel
+      .findOneAndUpdate(
+        { email: email.toLowerCase().trim(), status: UserStatus.ACTIVE },
+        {
+          $set: {
+            passwordResetTokenHash: tokenHash,
+            passwordResetExpiresAt: expiresAt,
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .exec();
+  }
+
+  /** Single-use: the atomic update consumes the token, then all sessions are revoked (ACC-07). */
+  async resetPassword(tokenHash: string, newPassword: string): Promise<void> {
+    const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    const user = await this.userModel
+      .findOneAndUpdate(
+        {
+          passwordResetTokenHash: tokenHash,
+          passwordResetExpiresAt: { $gt: new Date() },
+          status: UserStatus.ACTIVE,
+        },
+        {
+          // The emailed token proves control of the address, so it also verifies it.
+          $set: {
+            passwordHash,
+            mustChangePassword: false,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            emailVerified: true,
+          },
+          $unset: {
+            passwordResetTokenHash: '',
+            passwordResetExpiresAt: '',
+            emailVerificationTokenHash: '',
+            emailVerificationExpiresAt: '',
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .exec();
+    if (!user) {
+      throw new BadRequestException('Invalid or expired reset token');
+    }
+    await this.sessionsService.revokeAllForUser(user.id);
+  }
+
   /** Compensation for a failed multi-step create (e.g. moderator without assignment). */
   async remove(id: string): Promise<void> {
     await this.userModel.deleteOne({ _id: id }).exec();
@@ -145,7 +200,8 @@ export class UsersService {
     const user = await this.findById(userId, true);
 
     const matches = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!matches) throw new BadRequestException('Current password is incorrect');
+    if (!matches)
+      throw new BadRequestException('Current password is incorrect');
 
     user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     user.mustChangePassword = false;
@@ -284,7 +340,9 @@ export class UsersService {
     const user = await this.findById(targetId);
 
     if (user.status !== UserStatus.SUSPENDED) {
-      throw new BadRequestException('Only suspended accounts can be reactivated');
+      throw new BadRequestException(
+        'Only suspended accounts can be reactivated',
+      );
     }
 
     user.status = UserStatus.ACTIVE;

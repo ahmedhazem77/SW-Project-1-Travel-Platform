@@ -12,6 +12,8 @@ export type UserDocument = HydratedDocument<User>;
       delete ret.passwordHash;
       delete ret.emailVerificationTokenHash;
       delete ret.emailVerificationExpiresAt;
+      delete ret.passwordResetTokenHash;
+      delete ret.passwordResetExpiresAt;
       delete ret.__v;
       return ret;
     },
@@ -78,6 +80,13 @@ export class User {
 
   @Prop({ type: Date, select: false })
   emailVerificationExpiresAt?: Date;
+
+  // Password reset (ACC-07): SHA-256 of the emailed token; a newer request overwrites it.
+  @Prop({ type: String, select: false })
+  passwordResetTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  passwordResetExpiresAt?: Date;
 
   // Set when the user deactivates their own account (ACC-12)
   @Prop({ type: Date })
