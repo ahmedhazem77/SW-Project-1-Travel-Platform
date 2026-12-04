@@ -10,6 +10,7 @@ import { AuditAction } from '../enums/audit-action.enum';
 import { QueryAuditLogsDto } from './dto/query-audit-logs.dto';
 import { AdminIntegrationsService } from './admin-integrations.service';
 import { ContentType } from './enums/content-type.enum';
+import { MailService } from '../notifications/mail.service';
 import { CreateModeratorDto } from './dto/create-moderator.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { QueryBookingsDto } from './dto/query-bookings.dto';
@@ -23,6 +24,7 @@ export class AdminService {
     private readonly assignmentsService: ModeratorAssignmentsService,
     private readonly auditService: AuditService,
     private readonly integrations: AdminIntegrationsService,
+    private readonly mailService: MailService,
   ) {}
 
   async createModerator(dto: CreateModeratorDto, adminId: string) {
@@ -57,6 +59,12 @@ export class AdminService {
       await this.usersService.remove(user.id);
       throw err;
     }
+    // Fire-and-forget: a mail problem must not fail or undo the creation
+    void this.mailService.send(
+      user.email,
+      'You have been invited as a moderator',
+      `Hello ${dto.name}, an administrator created a ${dto.role} account for you. Sign in with this email and the temporary password you were given; you must change it on first login.`,
+    ).catch(() => undefined);
     return user;
   }
 

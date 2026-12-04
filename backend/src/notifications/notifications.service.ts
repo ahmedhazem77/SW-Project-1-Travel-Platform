@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
+import { UsersService } from '../users/users.service';
+import { MailService } from './mail.service';
 import {
   Notification,
   NotificationDocument,
@@ -26,10 +29,27 @@ export interface CreateNotificationInput {
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     @InjectModel(Notification.name)
     private readonly notificationModel: Model<NotificationDocument>,
+    private readonly usersService: UsersService,
+    private readonly mailService: MailService,
   ) {}
+
+  // GEN-01-B: email copy of a notification. Fire-and-forget so SMTP latency
+  // never delays the API; never fails the notification itself.
+  private emailUsers(userIds: string[], title: string, message: string) {
+    for (const id of userIds) {
+      void (async () => {
+        const user = await this.usersService.findById(id);
+        if (user?.email) await this.mailService.send(user.email, title, message);
+      })().catch((err: Error) =>
+        this.logger.warn(`Notification email not sent: ${err.message}`),
+      );
+    }
+  }
 
   /**
    * Creates one notification.
@@ -40,10 +60,12 @@ export class NotificationsService {
       throw new BadRequestException('Invalid user id');
     }
     try {
-      return await this.notificationModel.create({
+      const created = await this.notificationModel.create({
         ...input,
         userId: new Types.ObjectId(input.userId),
       });
+      this.emailUsers([input.userId], input.title, input.message);
+      return created;
     } catch (err) {
       // 11000 = duplicate sourceKey -> this action was already handled
       if ((err as { code?: number }).code === 11000 && input.sourceKey) {
@@ -72,6 +94,7 @@ export class NotificationsService {
       userId: new Types.ObjectId(id),
     }));
     const created = await this.notificationModel.insertMany(docs);
+    this.emailUsers(validIds, input.title, input.message);
     return created.length;
   }
 
