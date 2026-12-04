@@ -91,6 +91,8 @@ const privateRoutes: Array<[HttpMethod, string]> = [
   ['get', `/api/itineraries/${ITINERARY_ID}/budget-summary/converted`],
   ['get', `/api/itineraries/${ITINERARY_ID}/hotels?guests=1`],
   ['get', `/api/itineraries/${ITINERARY_ID}/flights?origin=CAI`],
+  ['post', `/api/itineraries/${ITINERARY_ID}/bookings`],
+  ['get', `/api/itineraries/${ITINERARY_ID}/pdf`],
 ];
 
 describe('Itineraries and Auth integration', () => {
@@ -432,5 +434,62 @@ describe('Itineraries and Auth integration', () => {
     }
     expect(protectedOperations).toBeGreaterThan(0);
     expect(publicOperations).toBeGreaterThanOrEqual(2);
+  });
+  describe('booking links and PDF (ITN-27, ITN-28)', () => {
+    const binaryParser = (
+      res: request.Response,
+      cb: (err: Error | null, body: Buffer) => void,
+    ) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    };
+
+    it('serves the PDF to the owner with the right content type', async () => {
+      const id = await createItinerary(ownerCookie, 'PDF trip');
+      const res = await request(app.getHttpServer())
+        .get(`/api/itineraries/${id}/pdf`)
+        .set('Cookie', ownerCookie)
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(200);
+      expect(res.headers['content-type']).toContain('application/pdf');
+      expect((res.body as Buffer).subarray(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('refuses the PDF to a non-owner and to anonymous callers', async () => {
+      const id = await createItinerary(ownerCookie, 'PDF trip');
+      await request(app.getHttpServer())
+        .get(`/api/itineraries/${id}/pdf`)
+        .set('Cookie', otherUserCookie)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get(`/api/itineraries/${id}/pdf`)
+        .expect(401);
+    });
+
+    it('only lets the itinerary owner link bookings, and hides unknown bookings', async () => {
+      const id = await createItinerary(ownerCookie, 'Link trip');
+      const body = {
+        type: 'flight',
+        bookingId: new Types.ObjectId().toString(),
+        dayId: new Types.ObjectId().toString(),
+      };
+      await request(app.getHttpServer())
+        .post(`/api/itineraries/${id}/bookings`)
+        .set('Cookie', otherUserCookie)
+        .send(body)
+        .expect(403);
+      await request(app.getHttpServer())
+        .post(`/api/itineraries/${id}/bookings`)
+        .send(body)
+        .expect(401);
+      // owner, but the day does not exist
+      await request(app.getHttpServer())
+        .post(`/api/itineraries/${id}/bookings`)
+        .set('Cookie', ownerCookie)
+        .send(body)
+        .expect(404);
+    });
   });
 });

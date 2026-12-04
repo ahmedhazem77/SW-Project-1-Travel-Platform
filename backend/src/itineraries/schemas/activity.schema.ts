@@ -70,6 +70,13 @@ export class Activity {
     match: /^[A-Z]{3}$/,
   })
   costCurrency?: string;
+
+  // ITN-27: set when the activity was created by linking a booking.
+  @Prop({ type: String, enum: ['flight', 'hotel'] })
+  bookingType?: 'flight' | 'hotel';
+
+  @Prop({ type: MongooseSchema.Types.ObjectId })
+  bookingId?: Types.ObjectId;
 }
 
 export const ActivitySchema =
