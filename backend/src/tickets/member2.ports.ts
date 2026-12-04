@@ -1,19 +1,15 @@
-import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { Role } from '../common/auth-placeholders';
+import { Role } from '../enums/role.enum';
 import type { AuthUser } from '../common/auth-placeholders';
 
 /**
  * The e-ticket PDF (FLT-23) is built from Member 2's
- * FlightBookingsService.getETicket(id, actor). Their branch isn't merged into
- * this one yet, so the types below copy the parts of their ETicketResponseDto
- * and FlightActor that the PDF uses (same names, same types). Their service
- * already matches ETicketSource structurally, so connecting it is one line in
- * tickets.module.ts:
- *   { provide: ETicketSource, useExisting: FlightBookingsService }
- *
- * Member 2's getETicket does the access rules itself: 404 if the booking is
- * missing or not the actor's, 409 if it isn't confirmed.
+ * FlightBookingsService.getETicket(id, actor), bound in tickets.module.ts
+ * ({ provide: ETicketSource, useExisting: FlightBookingsService }). The types
+ * below are the parts of their ETicketResponseDto and FlightActor that the PDF
+ * uses. getETicket does the access rules itself: 404 if the booking is missing
+ * or not the actor's, 409 if it isn't confirmed.
  */
 
 /** Member 2's role names (src/flights/flight-dependencies.ts). */
@@ -70,25 +66,11 @@ export abstract class ETicketSource {
 }
 
 /**
- * TEMP until Member 2's branch is merged: fails closed with 503 instead of
- * inventing data.
- * TODO: { provide: ETicketSource, useExisting: FlightBookingsService }.
- */
-@Injectable()
-export class UnavailableETicketSource extends ETicketSource {
-  async getETicket(_id: string, _actor: FlightActor): Promise<ETicketData> {
-    throw new ServiceUnavailableException(
-      'Flight booking data is not available yet (waiting for the flight bookings module)',
-    );
-  }
-}
-
-/**
- * Our role names -> Member 2's. TODO (Member 1): one shared role list for the
- * whole team ('user' here vs 'traveler' in flights).
+ * Our role names -> Member 2's. Only travelers, admins and airline moderators
+ * have flight roles; anything else is refused (403).
  */
 const FLIGHT_ROLES: Partial<Record<Role, FlightRole>> = {
-  [Role.USER]: 'traveler',
+  [Role.TRAVELER]: 'traveler',
   [Role.ADMIN]: 'admin',
   [Role.AIRLINE_MODERATOR]: 'airline_moderator',
 };

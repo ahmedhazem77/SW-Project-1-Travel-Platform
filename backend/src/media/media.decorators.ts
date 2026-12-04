@@ -37,13 +37,13 @@ export function ImageUpload(field = 'images', maxCount = MAX_FILES_PER_REQUEST) 
           [field]: {
             type: 'array',
             items: { type: 'string', format: 'binary' },
-            description: `JPEG, PNG or WebP, max 5 MB each, up to ${maxCount} files`,
+            description: `JPEG or PNG, max 5 MB each, up to ${maxCount} files`,
           },
         },
       },
     }),
     ApiBadRequestResponse({ description: 'No file sent, or too many files' }),
     ApiPayloadTooLargeResponse({ description: 'A file is larger than 5 MB' }),
-    ApiUnsupportedMediaTypeResponse({ description: 'A file is not a real JPEG/PNG/WebP image' }),
+    ApiUnsupportedMediaTypeResponse({ description: 'A file is not a real JPEG/PNG image' }),
   );
 }

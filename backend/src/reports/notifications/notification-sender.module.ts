@@ -1,16 +1,16 @@
 import { Module } from '@nestjs/common';
-import { LoggingNotificationSender, NotificationSender } from './notification-sender';
+import { NotificationsModule } from '../../notifications/notifications.module';
+import { CommunityNotificationsSender } from '../../notifications/receivers/community-notifications.sender';
+import { NotificationSender } from './notification-sender';
 
 /**
  * One NotificationSender for comments (new comment on your post) and
  * moderation. Its own module so CommentsModule and ReportsModule can both use
- * it without importing each other.
+ * it without importing each other. Delivered by Member 4's NotificationsService.
  */
 @Module({
-  providers: [
-    // TODO: Member 4: swap for an adapter around their notifications service.
-    { provide: NotificationSender, useClass: LoggingNotificationSender },
-  ],
+  imports: [NotificationsModule],
+  providers: [{ provide: NotificationSender, useExisting: CommunityNotificationsSender }],
   exports: [NotificationSender],
 })
 export class NotificationSenderModule {}

@@ -2,6 +2,7 @@
  * Phase 2 checklist, steps 10-14: search, filters, tag pages, popular tags
  * and author pages. BLG-02, BLG-08, BLG-09, BLG-12.
  */
+import { Types } from 'mongoose';
 import request from 'supertest';
 import { A, B, createPost, createTestApp, TestContext } from './helpers';
 
@@ -89,12 +90,26 @@ describe('Blog search, tags and authors (e2e)', () => {
   });
 
   // ---- Step 14
-  it('P2-14 GET /authors/:A -> profile with 1 published post, displayName null (no users yet)', async () => {
+  it('P2-14 GET /authors/:A -> profile with 1 published post and the user document\'s public fields only', async () => {
+    const createdAt = new Date('2026-09-01T10:00:00.000Z');
+    await ctx.db.collection('users').insertOne({
+      _id: new Types.ObjectId(A),
+      name: 'Sara Ahmed',
+      email: 'sara@example.com',
+      passwordHash: 'x',
+      role: 'traveler',
+      status: 'active',
+      createdAt,
+    });
     const res = await request(ctx.http).get(`/api/authors/${A}`).expect(200);
-    expect(res.body.author).toEqual({ id: A, displayName: null, avatarUrl: null, memberSince: null });
+    expect(res.body.author).toEqual({ id: A, displayName: 'Sara Ahmed', avatarUrl: null, memberSince: createdAt.toISOString() });
+    expect(JSON.stringify(res.body)).not.toMatch(/sara@example|passwordHash/);
     expect(res.body.publishedPostCount).toBe(1);
     expect(ids(res)).toEqual([pyramidsId]);
   });
+
+  it('P2-14a GET /authors/:unknown (no such user, even with posts) -> 404', () =>
+    request(ctx.http).get(`/api/authors/${B}`).expect(404));
 
   it('P2-14b GET /authors/abc -> 400', () => request(ctx.http).get('/api/authors/abc').expect(400));
 });

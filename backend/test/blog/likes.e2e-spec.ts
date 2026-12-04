@@ -1,6 +1,7 @@
 /**
  * Phase 3 checklist, steps 1-7: likes, likedByMe and likeCount. BLG-06.
  */
+import { Types } from 'mongoose';
 import request from 'supertest';
 import { A, as, B, createPost, createTestApp, TestContext } from './helpers';
 
@@ -65,6 +66,8 @@ describe('Blog likes (e2e)', () => {
     await as(request(ctx.http).patch(`/api/posts/${P}`), A).send({ tags: ['egypt'] }).expect(200);
     const tag = await as(request(ctx.http).get('/api/tags/egypt/posts'), B).expect(200);
     expect(tag.body.data[0].likedByMe).toBe(true);
+    // /authors/:id is 404 for an unknown user, so the author needs a user document.
+    await ctx.db.collection('users').insertOne({ _id: new Types.ObjectId(A), name: 'Author A', status: 'active' });
     const author = await as(request(ctx.http).get(`/api/authors/${A}`), B).expect(200);
     expect(author.body.data.find((p: any) => p.id === P).likedByMe).toBe(true);
     const mine = await as(request(ctx.http).get('/api/posts/mine'), A).expect(200);

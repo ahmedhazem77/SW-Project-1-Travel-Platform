@@ -189,8 +189,12 @@ describe('hotel photos through the real media lookup', () => {
         0,
         ...Buffer.from('WEBP'),
       ]);
-    const [uJpeg, uPng, uWebp] = await media.saveImages(
-      [jpeg, png, webp],
+    // WebP is no longer accepted by the media service (JPG/PNG only).
+    await expect(
+      media.saveImages([webp], moderator.userId),
+    ).rejects.toMatchObject({ status: 415 });
+    const [uJpeg, uPng] = await media.saveImages(
+      [jpeg, png],
       moderator.userId,
     );
     await expect(
@@ -201,19 +205,16 @@ describe('hotel photos through the real media lookup', () => {
         { id: uJpeg.id, url: uJpeg.url },
       ],
     });
-    await expect(
-      hotels.update(moderator, hotelId, { photoIds: [uWebp.id] }),
-    ).rejects.toMatchObject({ status: 400 });
     const [other] = await media.saveImages([jpeg], new Types.ObjectId());
     await expect(
       hotels.update(moderator, hotelId, { photoIds: [other.id] }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      hotels.create(admin, profile([other.id, uWebp.id])),
+      hotels.create(admin, profile([other.id, await seed('image/webp')])),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
       hotels.create(admin, profile([other.id])),
     ).resolves.toMatchObject({ photos: [{ id: other.id }] });
-    expect(stored).toHaveLength(4);
+    expect(stored).toHaveLength(3);
   });
 });

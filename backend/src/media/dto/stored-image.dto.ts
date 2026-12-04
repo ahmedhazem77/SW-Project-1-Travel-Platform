@@ -11,7 +11,7 @@ export class StoredImageDto {
   @ApiProperty({ example: '3f1c2b9e-8d7a-4c1e-9b2f-0a1b2c3d4e5f.jpg' })
   filename: string;
 
-  @ApiProperty({ example: 'image/jpeg', enum: ['image/jpeg', 'image/png', 'image/webp'] })
+  @ApiProperty({ example: 'image/jpeg', enum: ['image/jpeg', 'image/png'] })
   mimeType: string;
 
   @ApiProperty({ example: 204800, description: 'Size in bytes' })
