@@ -1770,6 +1770,52 @@ const filter: Record<string, unknown> & {
     }
   }
 
+  /**
+   * Read-only lookup for other modules (blog). Returns a summary only if the
+   * itinerary exists and `viewerId` may read it (owner, or the itinerary is public).
+   */
+  async findReadableSummaries(
+    itineraryIds: Types.ObjectId[],
+    viewerId?: string,
+  ): Promise<
+    Map<
+      string,
+      { id: string; title: string; startDate: Date; visibility: ItineraryVisibility }
+    >
+  > {
+    if (!itineraryIds.length) return new Map();
+    const docs = await this.itineraryModel
+      .find(
+        { _id: { $in: itineraryIds } },
+        { title: 1, startDate: 1, visibility: 1, ownerId: 1 },
+      )
+      .lean();
+    const readable = docs.filter(
+      (d) =>
+        d.visibility === ItineraryVisibility.PUBLIC ||
+        d.ownerId.toString() === viewerId,
+    );
+    return new Map(
+      readable.map((d) => [
+        d._id.toString(),
+        {
+          id: d._id.toString(),
+          title: d.title,
+          startDate: d.startDate,
+          visibility: d.visibility,
+        },
+      ]),
+    );
+  }
+
+  /** True if the itinerary exists and is owned by `ownerId`. */
+  async isOwnedBy(itineraryId: Types.ObjectId, ownerId: string): Promise<boolean> {
+    return !!(await this.itineraryModel.exists({
+      _id: itineraryId,
+      ownerId: new Types.ObjectId(ownerId),
+    }));
+  }
+
   private async validateCountryIds(countryIds: string[]): Promise<void> {
     if (countryIds.length === 0) {
       throw new BadRequestException(

@@ -17,6 +17,7 @@ import {
   unknownAuthor,
   UserDirectoryService,
 } from '../common/user-directory';
+import { ItinerariesService } from '../itineraries/itineraries.service';
 import { MediaService } from '../media/media.service';
 import { EXCERPT_LENGTH, IMAGES_PER_POST_MAX } from './blog.constants';
 import { CreatePostDto } from './dto/create-post.dto';
@@ -34,6 +35,7 @@ import {
   PostSummaryDto,
   TagCountDto,
 } from './dto/post-response.dto';
+import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { Comment } from '../comments/schemas/comment.schema';
 import { runInTransaction } from '../common/transaction';
@@ -97,6 +99,7 @@ export class PostsService {
     private readonly media: MediaService,
     private readonly users: UserDirectoryService,
     private readonly likes: LikesService,
+    private readonly itineraries: ItinerariesService,
   ) {}
 
   // ---------------------------------------------------------------- create / read
@@ -284,6 +287,21 @@ export class PostsService {
     return (post.images ?? []).map((img) => img.filename);
   }
 
+  /** BLG-13: author attaches one of their own itineraries, or detaches (null). */
+  async setItinerary(id: Types.ObjectId, user: AuthUser, dto: AttachItineraryDto): Promise<PostDetailDto> {
+    await this.loadForAuthor(id, user);
+    const itineraryId = dto.itineraryId ? new Types.ObjectId(dto.itineraryId) : null;
+    if (itineraryId && !(await this.itineraries.isOwnedBy(itineraryId, user.id.toString()))) {
+      // Same answer for missing and someone else's, so itinerary ids don't leak.
+      throw new NotFoundException('Itinerary not found');
+    }
+    const updated = await this.posts
+      .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: { itineraryId } }, { returnDocument: 'after' })
+      .lean<LeanPost>();
+    if (!updated) throw new NotFoundException('Post not found');
+    return this.toDetail(updated, true, user);
+  }
+
   // ---------------------------------------------------------------- images (BLG-10, GEN-08)
 
   async addImages(
@@ -401,7 +419,16 @@ export class PostsService {
       this.authorsFor([post]),
       this.likedFor([post], viewer),
     ]);
-    return { ...this.baseFields(post, authors, isAuthor, liked), content: post.content };
+    const itinerary = post.itineraryId
+      ? (await this.itineraries.findReadableSummaries([post.itineraryId], viewer?.id?.toString())).get(
+          post.itineraryId.toString(),
+        )
+      : undefined;
+    return {
+      ...this.baseFields(post, authors, isAuthor, liked),
+      content: post.content,
+      ...(itinerary ? { itinerary } : {}),
+    };
   }
 
   /** Guests: undefined (likedByMe omitted). Logged in: ids of the given posts they liked. */

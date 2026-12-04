@@ -73,8 +73,28 @@ export class PostSummaryDto extends PostBaseDto {
   excerpt: string;
 }
 
+export class PostItineraryDto {
+  @ApiProperty({ example: '6735f0c2a1b2c3d4e5f60800' })
+  id: string;
+
+  @ApiProperty({ example: 'Cairo and Luxor' })
+  title: string;
+
+  @ApiProperty({ example: '2026-12-20T00:00:00.000Z' })
+  startDate: Date;
+
+  @ApiProperty({ enum: ['private', 'public'] })
+  visibility: string;
+}
+
 /** Full post (GET /posts/:id and write responses). */
 export class PostDetailDto extends PostBaseDto {
+  @ApiPropertyOptional({
+    type: PostItineraryDto,
+    description: 'BLG-13: attached itinerary summary; omitted if none, or the viewer cannot read it (private)',
+  })
+  itinerary?: PostItineraryDto;
+
   @ApiProperty({ example: 'Day 1: the Pyramids of Giza. Go early to avoid the crowds...' })
   content: string;
 }
