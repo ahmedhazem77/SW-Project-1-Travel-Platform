@@ -1,3 +1,4 @@
+import { UnknownElementException } from '@nestjs/core/errors/exceptions/unknown-element.exception';
 import type { ModuleRef } from '@nestjs/core';
 import type { BookingType } from '../payments/gateways/booking-gateway';
 import { RefundsService } from './refunds.service';
@@ -17,8 +18,10 @@ export async function refundStatusOf(
   let refunds: RefundsService;
   try {
     refunds = moduleRef.get(RefundsService, { strict: false });
-  } catch {
-    return undefined;
+  } catch (err) {
+    // only the "Refunds is not in this app" case means no refund to show
+    if (err instanceof UnknownElementException) return undefined;
+    throw err;
   }
   const [latest] = await refunds.findByBooking(bookingType, bookingId);
   return latest?.status;
