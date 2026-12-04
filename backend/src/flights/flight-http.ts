@@ -30,6 +30,7 @@ const messages = {
   403: 'Not allowed',
   404: 'Not found',
   409: 'Conflicts with the current state',
+  501: 'Not supported yet',
   503: 'A required integration is not available yet',
 } as const;
 
