@@ -51,17 +51,13 @@ describe('Itinerary provider-search integrations', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       {
-        findById: jest.fn<() => unknown>().mockReturnValue({
-          select: jest.fn<() => unknown>().mockReturnThis(),
-          lean: jest.fn<() => unknown>().mockReturnThis(),
-          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
-            name: 'Rome',
-            code: 'rome',
-          }),
+        findCity: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          name: 'Rome',
+          code: 'rome',
         }),
       } as never,
+      {} as never,
       {
         list: jest.fn<() => Promise<unknown>>()
           .mockResolvedValue({ items: [airport] }),
@@ -90,17 +86,13 @@ describe('Itinerary provider-search integrations', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       {
-        findById: jest.fn<() => unknown>().mockReturnValue({
-          select: jest.fn<() => unknown>().mockReturnThis(),
-          lean: jest.fn<() => unknown>().mockReturnThis(),
-          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
-            name: 'Rome',
-            code: 'rome',
-          }),
+        findCity: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          name: 'Rome',
+          code: 'rome',
         }),
       } as never,
+      {} as never,
       {
         list: jest.fn<() => Promise<unknown>>().mockResolvedValue({
           items: [{
@@ -146,17 +138,13 @@ describe('Itinerary provider-search integrations', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       {
-        findById: jest.fn<() => unknown>().mockReturnValue({
-          select: jest.fn<() => unknown>().mockReturnThis(),
-          lean: jest.fn<() => unknown>().mockReturnThis(),
-          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
-            name: 'Rome',
-            code: 'rome',
-          }),
+        findCity: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          name: 'Rome',
+          code: 'rome',
         }),
       } as never,
+      {} as never,
       {
         list: jest.fn<() => Promise<unknown>>().mockResolvedValue({
           items: [{
@@ -192,17 +180,13 @@ describe('Itinerary provider-search integrations', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       {
-        findById: jest.fn<() => unknown>().mockReturnValue({
-          select: jest.fn<() => unknown>().mockReturnThis(),
-          lean: jest.fn<() => unknown>().mockReturnThis(),
-          exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({
-            name: 'Rome',
-            code: 'rome',
-          }),
+        findCity: jest.fn<() => Promise<unknown>>().mockResolvedValue({
+          name: 'Rome',
+          code: 'rome',
         }),
       } as never,
+      {} as never,
       {
         list: jest.fn<() => Promise<unknown>>().mockResolvedValue({
           items: [

@@ -40,8 +40,8 @@ import { UsersService } from '../users/users.service';
 import { FindMyItinerariesDto } from './dto/find-my-itineraries.dto';
 import { CityGroupSummary } from './interfaces/budget-summary.interface';
 import { UserStatus } from '../enums/user-status.enum';
-import { Country } from '../reference/schemas/country.schema';
-import { City } from '../reference/schemas/city.schema';
+import { ReferenceLookupService } from '../reference/reference-lookup.service';
+import { CurrencyService } from '../reference/currency.service';
 import { AirportsService } from '../flights/airports.service';
 
 function currencyDecimals(currency: string): number {
@@ -63,6 +63,8 @@ export interface PublicAuthor {
   name: string;
 }
 
+const MAX_ITINERARY_DAYS = 60;
+
 @Injectable()
 export class ItinerariesService {
   private readonly logger = new Logger(ItinerariesService.name);
@@ -72,10 +74,8 @@ export class ItinerariesService {
     private readonly exchangeRatesService: ExchangeRatesService,
     private readonly mediaService: MediaService,
     private readonly usersService: UsersService,
-    @InjectModel(Country.name)
-    private readonly countryModel: Model<Country>,
-    @InjectModel(City.name)
-    private readonly cityModel: Model<City>,
+    private readonly reference: ReferenceLookupService,
+    private readonly currencies: CurrencyService,
     private readonly airportsService: AirportsService,
   ) {}
 
@@ -250,11 +250,7 @@ export class ItinerariesService {
         'Add at least one itinerary day before searching for flights',
       );
     }
-    const city = await this.cityModel
-      .findById(firstDay.cityId)
-      .select('name code')
-      .lean()
-      .exec();
+    const city = await this.reference.findCity(firstDay.cityId);
     if (!city) {
       throw new BadRequestException(
         'The itinerary first-day city is not in reference data',
@@ -387,26 +383,45 @@ export class ItinerariesService {
       [dto.cityId],
       itinerary.countryIds,
     );
-    // Determine the position of the new day
-
-const nextOrder = itinerary.days.length + 1;
-
-if (nextOrder > 60) {
-  throw new BadRequestException(
-    'An itinerary cannot exceed 60 days',
-  );
-}
-
-itinerary.days.push({
-  order: nextOrder,
-  cityId: new Types.ObjectId(dto.cityId),
-  notes: dto.notes ?? '',
-  activities: [],
-  budgets: [],
-});
-
-    // Save the updated itinerary document
-    return itinerary.save();
+    // The 60-day cap and the new day's order are decided inside one
+    // conditional update, so concurrent requests cannot exceed the cap.
+    const updated = await this.itineraryModel
+      .findOneAndUpdate(
+        {
+          _id: itinerary._id,
+          $expr: { $lt: [{ $size: '$days' }, MAX_ITINERARY_DAYS] },
+        },
+        [
+          {
+            $set: {
+              days: {
+                $concatArrays: [
+                  '$days',
+                  [
+                    {
+                      _id: new Types.ObjectId(),
+                      order: { $add: [{ $size: '$days' }, 1] },
+                      cityId: new Types.ObjectId(dto.cityId),
+                      notes: dto.notes ?? '',
+                      activities: [],
+                      budgets: [],
+                    },
+                  ],
+                ],
+              },
+              updatedAt: '$$NOW',
+            },
+          },
+        ],
+        { returnDocument: 'after', updatePipeline: true },
+      )
+      .exec();
+    if (!updated) {
+      throw new BadRequestException(
+        `An itinerary cannot exceed ${MAX_ITINERARY_DAYS} days`,
+      );
+    }
+    return updated;
   }
 
   async updateDay(
@@ -715,6 +730,7 @@ if (dto.notes !== undefined) {
       throw new BadRequestException('At least one image is required');
     }
     // Apply an activity-wide cap, not merely a per-request limit.
+    // Product cap: an activity holds at most 5 images, enforced here before upload.
     const MAX_ACTIVITY_IMAGES = 5;
     if (activity.images.length + files.length > MAX_ACTIVITY_IMAGES) {
       throw new BadRequestException(
@@ -831,6 +847,11 @@ if (dto.notes !== undefined) {
     );
     if (!day) {
       throw new NotFoundException('Day not found');
+    }
+    if (!(await this.currencies.isSupportedCurrency(dto.currency))) {
+      throw new BadRequestException(
+        `Currency ${dto.currency} is not supported`,
+      );
     }
     // 4. Add the budget entry
     day.budgets.push({
@@ -1504,33 +1525,19 @@ const filter: Record<string, unknown> & {
         '\\$&',
       );
       const nameMatcher = new RegExp(escapedSearch, 'i');
-      const [countries, cities] = await Promise.all([
-        this.countryModel
-          .find({
-            $or: [{ name: nameMatcher }, { code: nameMatcher }],
-          })
-          .select('_id')
-          .lean()
-          .exec(),
-        this.cityModel
-          .find({
-            $or: [{ name: nameMatcher }, { code: nameMatcher }],
-          })
-          .select('_id')
-          .lean()
-          .exec(),
-      ]);
+      const { countryIds, cityIds } =
+        await this.reference.searchIds(nameMatcher);
       const keywordMatches: Record<string, unknown>[] = [
         { title: { $regex: escapedSearch, $options: 'i' } },
       ];
-      if (countries.length) {
+      if (countryIds.length) {
         keywordMatches.push({
-          countryIds: { $in: countries.map((country) => country._id) },
+          countryIds: { $in: countryIds },
         });
       }
-      if (cities.length) {
+      if (cityIds.length) {
         keywordMatches.push({
-          'days.cityId': { $in: cities.map((city) => city._id) },
+          'days.cityId': { $in: cityIds },
         });
       }
       filter.$or = keywordMatches;
@@ -1769,13 +1776,7 @@ const filter: Record<string, unknown> & {
         'At least one itinerary country is required',
       );
     }
-    const ids = countryIds.map((id) => new Types.ObjectId(id));
-    const countries = await this.countryModel
-      .find({ _id: { $in: ids } })
-      .select('_id')
-      .lean()
-      .exec();
-    if (countries.length !== ids.length) {
+    if (!(await this.reference.allCountriesExist(countryIds))) {
       throw new BadRequestException(
         'One or more selected countries do not exist',
       );
@@ -1786,23 +1787,7 @@ const filter: Record<string, unknown> & {
     cityIds: string[],
     countryIds: Types.ObjectId[],
   ): Promise<void> {
-    const ids = Array.from(new Set(cityIds)).map(
-      (id) => new Types.ObjectId(id),
-    );
-    const cities = await this.cityModel
-      .find({ _id: { $in: ids } })
-      .select('_id country')
-      .lean()
-      .exec();
-    if (
-      cities.length !== ids.length ||
-      cities.some(
-        (city) =>
-          !countryIds.some(
-            (countryId) => countryId.toString() === city.country.toString(),
-          ),
-      )
-    ) {
+    if (!(await this.reference.allCitiesInCountries(cityIds, countryIds))) {
       throw new BadRequestException(
         'Each itinerary city must exist and belong to a selected country',
       );

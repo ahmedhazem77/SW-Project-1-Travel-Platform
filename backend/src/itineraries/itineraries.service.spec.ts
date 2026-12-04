@@ -17,6 +17,8 @@ import { MediaService } from '../media/media.service';
 import { UsersService } from '../users/users.service';
 import { Country } from '../reference/schemas/country.schema';
 import { City } from '../reference/schemas/city.schema';
+import { ReferenceLookupService } from '../reference/reference-lookup.service';
+import { CurrencyService } from '../reference/currency.service';
 import { AirportsService } from '../flights/airports.service';
 import { UserStatus } from '../enums/user-status.enum';
 import { AddTransportCostDto } from './dto/add-transport-cost.dto';
@@ -30,6 +32,7 @@ describe('ItinerariesService', () => {
 
   const saveMock = jest.fn<() => Promise<unknown>>();
   const findByIdMock = jest.fn<(id: string) => unknown>();
+  const findOneAndUpdateMock = jest.fn<(...args: unknown[]) => unknown>();
   const findOneMock = jest.fn<(...args: unknown[]) => unknown>();
   const getRatesMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const findUserMock = jest.fn<
@@ -46,6 +49,7 @@ describe('ItinerariesService', () => {
   const referenceFindMock = jest.fn<
     (filter: Record<string, unknown>) => unknown
   >();
+  const isSupportedCurrencyMock = jest.fn<(code: string) => Promise<boolean>>();
   const cityFindByIdMock = jest.fn<(...args: unknown[]) => unknown>();
 
   const referenceQuery = (value: unknown) => ({
@@ -67,6 +71,7 @@ describe('ItinerariesService', () => {
     {
       findById: findByIdMock,
       findOne: findOneMock,
+      findOneAndUpdate: findOneAndUpdateMock,
       find: findMock,
       countDocuments: countDocumentsMock,
       distinct: distinctMock,
@@ -78,6 +83,7 @@ describe('ItinerariesService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    isSupportedCurrencyMock.mockResolvedValue(true);
     findUserMock.mockResolvedValue({
       name: 'Itinerary author',
       preferredCurrency: 'EUR',
@@ -101,6 +107,11 @@ describe('ItinerariesService', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         ItinerariesService,
+        ReferenceLookupService,
+        {
+          provide: CurrencyService,
+          useValue: { isSupportedCurrency: isSupportedCurrencyMock },
+        },
         {
           provide: getModelToken(Itinerary.name),
           useValue: itineraryModelMock,
@@ -298,35 +309,71 @@ describe('ItinerariesService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('should add a day with the correct order', async () => {
+  it('adds a day through one conditional update capped at 60 days', async () => {
     const userId = new Types.ObjectId().toString();
     const itineraryId = new Types.ObjectId().toString();
     const cityId = new Types.ObjectId().toString();
-
     const itinerary = {
+      _id: new Types.ObjectId(itineraryId),
       ownerId: new Types.ObjectId(userId),
-      days: [
-        { order: 1, cityId: new Types.ObjectId() },
-        { order: 2, cityId: new Types.ObjectId() },
-      ],
+      days: [],
       countryIds: [referenceCountryId],
       save: resolvedMock(undefined),
     };
+    const updated = { days: [{ order: 1 }] };
+    findByIdMock.mockReturnValue({ exec: resolvedMock(itinerary) });
+    findOneAndUpdateMock.mockReturnValue({ exec: resolvedMock(updated) });
 
-    findByIdMock.mockReturnValue({
-      exec: resolvedMock(itinerary),
-    });
+    const result = await service.addDay(itineraryId, userId, { cityId });
 
-    await service.addDay(
-      itineraryId,
-      userId,
-      { cityId },
-    );
+    expect(result).toBe(updated);
+    const [filter] = findOneAndUpdateMock.mock.calls[0] as [
+      { _id: Types.ObjectId; $expr: unknown },
+    ];
+    expect(filter.$expr).toEqual({ $lt: [{ $size: '$days' }, 60] });
+    expect(itinerary.save).not.toHaveBeenCalled();
+  });
 
-    expect(itinerary.days).toHaveLength(3);
-    expect(itinerary.days[2].order).toBe(3);
-    expect(itinerary.days[2].cityId.toString()).toBe(cityId);
-    expect(itinerary.save).toHaveBeenCalledTimes(1);
+  it('rejects a day when the conditional update finds the itinerary full', async () => {
+    const userId = new Types.ObjectId().toString();
+    const itineraryId = new Types.ObjectId().toString();
+    const itinerary = {
+      _id: new Types.ObjectId(itineraryId),
+      ownerId: new Types.ObjectId(userId),
+      days: [],
+      countryIds: [referenceCountryId],
+    };
+    findByIdMock.mockReturnValue({ exec: resolvedMock(itinerary) });
+    findOneAndUpdateMock.mockReturnValue({ exec: resolvedMock(null) });
+
+    await expect(
+      service.addDay(itineraryId, userId, {
+        cityId: new Types.ObjectId().toString(),
+      }),
+    ).rejects.toThrow('An itinerary cannot exceed 60 days');
+  });
+
+  it('rejects a budget entry in a regex-valid but unsupported currency', async () => {
+    const userId = new Types.ObjectId().toString();
+    const itineraryId = new Types.ObjectId().toString();
+    const dayId = new Types.ObjectId();
+    const itinerary = {
+      ownerId: new Types.ObjectId(userId),
+      days: [{ _id: dayId, budgets: [] as unknown[] }],
+      save: resolvedMock(undefined),
+    };
+    findByIdMock.mockReturnValue({ exec: resolvedMock(itinerary) });
+    isSupportedCurrencyMock.mockResolvedValue(false);
+
+    await expect(
+      service.addBudgetEntry(itineraryId, dayId.toString(), userId, {
+        category: 'food',
+        amountMinor: 100,
+        currency: 'ZZZ',
+      } as never),
+    ).rejects.toThrow(BadRequestException);
+    expect(itinerary.days[0].budgets).toHaveLength(0);
+    expect(itinerary.save).not.toHaveBeenCalled();
   });
 
   it('should update a day without changing its activities or order', async () => {
