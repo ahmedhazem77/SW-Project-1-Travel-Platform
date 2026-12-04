@@ -1,3 +1,11 @@
+import { runInTransaction } from '../common/transaction';
+import { closePendingReports } from '../reports/report-closure';
+import {
+  ReportCloseReason,
+  ReportStatus,
+  ReportTargetType,
+} from '../reports/reports.constants';
+import { Report } from '../reports/schemas/report.schema';
 import {
   BadRequestException,
   ConflictException,
@@ -7,8 +15,8 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import type { ClientSession } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import type { ClientSession, Connection } from 'mongoose';
 import { Model, Types } from 'mongoose';
 import {
   Itinerary,
@@ -78,6 +86,8 @@ export class ItinerariesService {
     private readonly reference: ReferenceLookupService,
     private readonly currencies: CurrencyService,
     private readonly airportsService: AirportsService,
+    @InjectConnection() private readonly connection: Connection,
+    @InjectModel(Report.name) private readonly reports: Model<Report>,
   ) {}
 
 
@@ -383,7 +393,20 @@ export class ItinerariesService {
         activity.images.map((image) => image.filename),
       ),
     );
-    await itinerary.deleteOne();
+    await runInTransaction(this.connection, async (session) => {
+      await itinerary.deleteOne({ session });
+      // Pending reports on the itinerary are closed automatically (GEN-09).
+      await closePendingReports(
+        this.reports,
+        ReportTargetType.ITINERARY,
+        [itinerary._id],
+        {
+          status: ReportStatus.CLOSED,
+          closeReason: ReportCloseReason.CONTENT_DELETED_BY_AUTHOR,
+        },
+        session,
+      );
+    });
     await this.cleanupUnreferencedImages(filenames);
   }
 

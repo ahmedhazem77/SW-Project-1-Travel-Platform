@@ -6,7 +6,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { getModelToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import { jest } from '@jest/globals';
@@ -121,6 +121,8 @@ describe('ItinerariesService', () => {
           provide: CurrencyService,
           useValue: { isSupportedCurrency: isSupportedCurrencyMock },
         },
+        { provide: getModelToken('Report'), useValue: {} },
+        { provide: getConnectionToken(), useValue: {} },
         {
           provide: getModelToken(Itinerary.name),
           useValue: itineraryModelMock,

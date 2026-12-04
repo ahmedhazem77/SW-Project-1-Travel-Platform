@@ -62,6 +62,8 @@ describe('Itinerary provider-search integrations', () => {
         list: jest.fn<() => Promise<unknown>>()
           .mockResolvedValue({ items: [airport] }),
       } as never,
+      {} as never,
+      {} as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue(itinerary as never);
 
@@ -113,6 +115,8 @@ describe('Itinerary provider-search integrations', () => {
           timezone: 'Europe/Rome',
         }),
       } as never,
+      {} as never,
+      {} as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue({
       ownerId: new Types.ObjectId(userId),
@@ -160,6 +164,8 @@ describe('Itinerary provider-search integrations', () => {
           city: 'London',
         }),
       } as never,
+      {} as never,
+      {} as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue({
       ownerId: new Types.ObjectId(userId),
@@ -205,6 +211,8 @@ describe('Itinerary provider-search integrations', () => {
           ],
         }),
       } as never,
+      {} as never,
+      {} as never,
     );
     jest.spyOn(service, 'findOne').mockResolvedValue({
       ownerId: new Types.ObjectId(userId),

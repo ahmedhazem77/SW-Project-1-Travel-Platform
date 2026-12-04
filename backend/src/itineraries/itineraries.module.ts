@@ -29,6 +29,7 @@ import { ItineraryPdfService } from './itinerary-pdf.service';
 
 import { MediaModule } from '../media/media.module';
 import { UsersModule } from '../users/users.module';
+import { ReportModelModule } from '../reports/report-model.module';
 import { ReferenceModule } from '../reference/reference.module';
 import {
   ExchangeRate,
@@ -45,6 +46,7 @@ import {
       { name: Itinerary.name, schema: ItinerarySchema },
       { name: ExchangeRate.name, schema: ExchangeRateSchema },
     ]),
+    ReportModelModule,
     FlightsModule,
     HotelsModule,
     FlightBookingsModule,

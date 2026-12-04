@@ -1,3 +1,4 @@
+import { Report, ReportSchema } from '../reports/schemas/report.schema';
 
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
@@ -56,6 +57,7 @@ describe('Itineraries MongoDB persistence', () => {
           },
           { name: Country.name, schema: CountrySchema },
           { name: City.name, schema: CitySchema },
+          { name: Report.name, schema: ReportSchema },
         ]),
       ],
       providers: [
