@@ -42,6 +42,7 @@ import {
   ModeratorBookingsResponseDto,
   PassengerInputDto,
 } from './dto/flight-booking.dto';
+import { SeatSelectionService } from './seat-selection.service';
 import { FlightHoldsService } from './flight-holds.service';
 import {
   BookingAction,
@@ -88,6 +89,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     private readonly inventory: FlightInventoryService,
     private readonly dependencies: FlightDependencies,
     private readonly moduleRef: ModuleRef,
+    private readonly seats: SeatSelectionService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -278,7 +280,8 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
   async viewOwned(id: string, userId: Types.ObjectId): Promise<FlightBookingResponseDto> {
     const booking = await this.findOwned(id, userId);
     const refundStatus = await refundStatusOf(this.moduleRef, 'flight', String(booking._id));
-    return { ...FlightBookingsService.toResponse(booking), refundStatus };
+    const { seats } = await this.seats.forBooking(booking._id);
+    return { ...FlightBookingsService.toResponse(booking), refundStatus, seats };
   }
 
   // FLT-23: only the data. Member 6 builds the PDF from it.
@@ -296,6 +299,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       totalPriceMinor: b.totalPriceMinor,
       currency: b.currency,
       confirmedAt: b.confirmedAt ?? b.updatedAt ?? new Date(),
+      seats: (await this.seats.forBooking(b._id)).seats,
     };
   }
 
@@ -342,7 +346,10 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
           },
           { returnDocument: 'after', session },
         );
-        if (updated) await this.releaseSeats(updated.legs, 'held', session);
+        if (updated) {
+          await this.releaseSeats(updated.legs, 'held', session);
+          await this.seats.releaseForBooking(updated._id, session);
+        }
         return updated;
       });
       return cancelled ?? this.findOwned(id, actor.userId);
@@ -486,6 +493,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       );
       if (!updated) return false;
       await this.releaseSeats(updated.legs, 'held', session);
+      await this.seats.releaseForBooking(updated._id, session);
       return true;
     });
   }
@@ -742,7 +750,10 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
         },
         { returnDocument: 'after', session },
       );
-      if (doc) await this.releaseSeats(doc.legs, 'booked', session);
+      if (doc) {
+        await this.releaseSeats(doc.legs, 'booked', session);
+        await this.seats.releaseForBooking(doc._id, session);
+      }
       return doc;
     });
     if (updated) return { booking: updated, changed: true };

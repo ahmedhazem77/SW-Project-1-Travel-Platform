@@ -28,6 +28,7 @@ import {
 import { CreateHoldDto, HoldResponseDto } from './dto/flight-hold.dto';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightHoldsService } from './flight-holds.service';
+import { SeatSelectionService } from './seat-selection.service';
 
 @ApiTags('Flight Bookings')
 @Controller('flight-bookings')
@@ -36,6 +37,7 @@ export class FlightBookingsController {
   constructor(
     private readonly bookings: FlightBookingsService,
     private readonly holds: FlightHoldsService,
+    private readonly seats: SeatSelectionService,
   ) {}
 
   @Post('hold')
