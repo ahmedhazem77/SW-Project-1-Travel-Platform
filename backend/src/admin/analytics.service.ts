@@ -7,6 +7,7 @@ import type { AnalyticsDto, ProviderRevenueDto } from './dto/analytics.dto';
 
 interface ProviderGross {
   providerId: string;
+  currency: string;
   bookings: number;
   grossMinor: number;
   bookingIds: string[];
@@ -48,6 +49,7 @@ export class AnalyticsService {
       const refundedMinor = g.bookingIds.reduce((sum, id) => sum + (refunded.get(id) ?? 0), 0);
       return {
         providerId: g.providerId,
+        currency: g.currency,
         bookings: g.bookings,
         grossMinor: g.grossMinor,
         refundedMinor,

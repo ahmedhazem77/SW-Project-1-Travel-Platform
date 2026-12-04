@@ -37,17 +37,17 @@ describe('admin analytics (BON-01)', () => {
   }
 
   // Raw inserts: validation of the full booking shape is not what is under test.
-  async function flight(airlineId: Types.ObjectId, totalPriceMinor: number, status: FlightBookingStatus, confirmedAt: string) {
+  async function flight(airlineId: Types.ObjectId, totalPriceMinor: number, status: FlightBookingStatus, confirmedAt: string, currency = 'USD') {
     const _id = new Types.ObjectId();
     await app.get<Model<FlightBooking>>(getModelToken(FlightBooking.name)).collection.insertOne({
-      _id, userId, bookingReference: String(_id), holdId: new Types.ObjectId(), status, confirmedAt: new Date(confirmedAt), totalPriceMinor, legs: [{ airlineId }],
+      _id, userId, bookingReference: String(_id), holdId: new Types.ObjectId(), status, currency, confirmedAt: new Date(confirmedAt), totalPriceMinor, legs: [{ airlineId }],
     });
     return _id;
   }
-  async function hotel(hotelId: Types.ObjectId, total: number, status: string, confirmedAt?: string) {
+  async function hotel(hotelId: Types.ObjectId, total: number, status: string, confirmedAt?: string, extra: Record<string, unknown> = {}) {
     const _id = new Types.ObjectId();
     await app.get<Model<unknown>>(getModelToken('HotelBooking')).collection.insertOne({
-      _id, ownerId: userId, idempotencyKey: String(_id), hotelId, total, status, ...(confirmedAt ? { confirmedAt: new Date(confirmedAt) } : {}),
+      _id, ownerId: userId, idempotencyKey: String(_id), hotelId, total, currency: 'USD', status, ...(confirmedAt ? { confirmedAt: new Date(confirmedAt) } : {}), ...extra,
     });
     return _id;
   }
@@ -81,12 +81,16 @@ describe('admin analytics (BON-01)', () => {
     await flight(airlineA, 99999, FlightBookingStatus.CONFIRMED, '2026-10-01T00:00:00Z'); // before the period
     await flight(airlineA, 99999, FlightBookingStatus.EXPIRED, '2026-11-12T00:00:00Z'); // never paid
     await flight(airlineB, 5000, FlightBookingStatus.CONFIRMED, '2026-11-20T00:00:00Z');
+    await flight(airlineA, 700, FlightBookingStatus.CONFIRMED, '2026-11-15T00:00:00Z', 'EUR'); // own row, never added to USD
     await refund('flight', cancelled, 15000, RefundStatus.REFUNDED);
     await refund('flight', cancelled, 777, RefundStatus.PENDING); // not yet money back
 
     await hotel(hotelX, 30000, 'confirmed', '2026-11-05T00:00:00Z');
     const hc = await hotel(hotelX, 8000, 'cancelled', '2026-11-06T00:00:00Z');
     await hotel(hotelX, 4000, 'completed', '2026-11-07T00:00:00Z');
+    // Created before confirmedAt existed: dated by updatedAt
+    await hotel(hotelX, 1000, 'confirmed', undefined, { updatedAt: new Date('2026-11-08T00:00:00Z'), createdAt: new Date('2026-10-01T00:00:00Z') });
+    await hotel(hotelX, 99999, 'confirmed', undefined, { updatedAt: new Date('2026-10-08T00:00:00Z') }); // legacy, outside the period
     await hotel(hotelX, 99999, 'pending'); // never confirmed
     await hotel(hotelX, 99999, 'confirmed', '2026-12-30T00:00:00Z'); // after the period
     await refund('hotel', hc, 6000, RefundStatus.REFUNDED);
@@ -102,17 +106,21 @@ describe('admin analytics (BON-01)', () => {
 
   it('totals gross, refunded and net per airline and hotel for the period', async () => {
     const res = await admin.get('/api/admin/analytics' + query).expect(200);
-    const byId = (rows: { providerId: string }[], id: Types.ObjectId) => rows.find((r) => r.providerId === String(id));
+    const byId = (rows: { providerId: string; currency: string }[], id: Types.ObjectId) =>
+      rows.find((r) => r.providerId === String(id) && r.currency === 'USD');
     expect(res.body.period.from).toBe('2026-11-01T00:00:00.000Z');
-    expect(res.body.flights).toHaveLength(2);
+    expect(res.body.flights).toHaveLength(3);
     expect(byId(res.body.flights, airlineA)).toEqual({
-      providerId: String(airlineA), bookings: 2, grossMinor: 30000, refundedMinor: 15000, netMinor: 15000,
+      providerId: String(airlineA), currency: 'USD', bookings: 2, grossMinor: 30000, refundedMinor: 15000, netMinor: 15000,
+    });
+    expect(res.body.flights.filter((r: { providerId: string }) => r.providerId === String(airlineA))).toContainEqual({
+      providerId: String(airlineA), currency: 'EUR', bookings: 1, grossMinor: 700, refundedMinor: 0, netMinor: 700,
     });
     expect(byId(res.body.flights, airlineB)).toEqual({
-      providerId: String(airlineB), bookings: 1, grossMinor: 5000, refundedMinor: 0, netMinor: 5000,
+      providerId: String(airlineB), currency: 'USD', bookings: 1, grossMinor: 5000, refundedMinor: 0, netMinor: 5000,
     });
     expect(res.body.hotels).toEqual([
-      { providerId: String(hotelX), bookings: 3, grossMinor: 42000, refundedMinor: 6000, netMinor: 36000 },
+      { providerId: String(hotelX), currency: 'USD', bookings: 4, grossMinor: 43000, refundedMinor: 6000, netMinor: 37000 },
     ]);
   });
 

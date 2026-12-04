@@ -45,7 +45,10 @@ export class AdminController {
   ) {}
 
   @Get('analytics')
-  @ApiOperation({ summary: 'Bookings and revenue per airline and hotel for a period (BON-01)' })
+  @ApiOperation({ summary: 'Bookings and revenue per airline and hotel for a period (BON-01)',
+    description:
+      'Bookings confirmed between from and to (inclusive instants), including ones cancelled later. Refunded counts refunds with status REFUNDED for those bookings, even if made after the period. One row per provider and currency.',
+  })
   @ApiResponse({ status: 200, type: AnalyticsDto })
   @ApiResponse({ status: 400, description: 'Invalid dates or from after to' })
   getAnalytics(@Query() query: QueryAnalyticsDto) {
