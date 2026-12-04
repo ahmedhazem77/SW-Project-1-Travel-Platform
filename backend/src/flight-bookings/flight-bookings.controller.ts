@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Query,
   UsePipes,
@@ -19,6 +20,7 @@ import type { FlightActor } from '../flights/flight-dependencies';
 import { ApiErrors, flightValidation, ParseObjectIdPipe } from '../flights/flight-http';
 import {
   CancellationQuoteDto,
+  ChangeFlightDto,
   CreateFlightBookingDto,
   ETicketResponseDto,
   FlightBookingListQueryDto,
@@ -107,6 +109,25 @@ export class FlightBookingsController {
   @ApiErrors(404, 409)
   async cancel(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
     return FlightBookingsService.toResponse(await this.bookings.cancelByUser(id, actor));
+  }
+
+  @Patch(':id/change-flight')
+  @Protected('traveler')
+  @ApiOperation({
+    summary: 'FLT-27: Move my confirmed one-way booking to another flight (same route and cabin)',
+    description:
+      'Same fare: swaps. Cheaper: swaps and the difference is refunded through Payments. ' +
+      'More expensive: 501, because an extra payment is not supported yet. Seats on the new flight are ' +
+      'taken and the old ones released together; chosen seats are cleared. Repeating the request is harmless.',
+  })
+  @ApiOkResponse({ type: FlightBookingResponseDto })
+  @ApiErrors(400, 403, 404, 409, 501)
+  async changeFlight(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() dto: ChangeFlightDto,
+    @CurrentFlightActor() actor: FlightActor,
+  ) {
+    return FlightBookingsService.toResponse(await this.bookings.changeFlight(id, dto.newFlightId, actor));
   }
 
   @Get(':id/e-ticket')

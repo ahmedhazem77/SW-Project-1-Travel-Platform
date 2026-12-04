@@ -194,6 +194,12 @@ export class FlightBookingPageDto {
   @ApiProperty({ type: PageMetaDto }) meta: PageMetaDto;
 }
 
+export class ChangeFlightDto {
+  @ApiProperty({ description: 'The flight to move to: same route and cabin, one-way confirmed bookings only' })
+  @IsMongoId()
+  newFlightId: string;
+}
+
 export class CancellationQuoteDto {
   @ApiProperty() bookingId: string;
   @ApiProperty({ description: 'From the outbound flight tiers the user accepted' }) refundPercent: number;

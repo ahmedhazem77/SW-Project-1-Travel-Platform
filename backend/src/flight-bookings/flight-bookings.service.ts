@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
+  NotImplementedException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -22,13 +24,14 @@ import { FlightEventsListener, PreviousSchedule } from '../flights/flight-events
 import { FlightInventoryService } from '../flights/flight-inventory.service';
 import {
   ageOn,
+  fareFor,
   PassengerCounts,
   passengerTypeFor,
   refundAmountFor,
   refundPercentFor,
 } from '../flights/flight-rules';
 import { FlightsService } from '../flights/flights.service';
-import { FlightDocument, FlightStatus } from '../flights/schemas/flight.schema';
+import { CabinClass, FlightDocument, FlightStatus } from '../flights/schemas/flight.schema';
 import { formatLocalIso } from '../flights/time';
 import {
   BookingGroup,
@@ -117,43 +120,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       if (flight.status !== FlightStatus.SCHEDULED) {
         throw new ConflictException(`Flight ${flight.flightNumber} is not open for booking`);
       }
-      // the hold was taken while the airline was active, so it still converts if the airline was deactivated since
-      const airline = await this.airlines.findById(flight.airlineId);
-      const cabin = flight.cabins.find((c) => c.cabinClass === hl.cabinClass);
-      const airports = await this.airports.findByIds([
-        String(flight.originAirportId),
-        String(flight.destinationAirportId),
-      ]);
-      const o = airports.get(String(flight.originAirportId));
-      const d = airports.get(String(flight.destinationAirportId));
-      if (!cabin || !o || !d) throw new NotFoundException('Flight data is incomplete');
-      legs.push({
-        flightId: flight._id,
-        airlineId: airline._id,
-        airlineName: airline.name,
-        airlineCode: airline.code,
-        flightNumber: flight.flightNumber,
-        cabinClass: hl.cabinClass,
-        seats: hl.seats,
-        origin: { airportId: o._id, iataCode: o.iataCode, name: o.name, city: o.city, timezone: o.timezone },
-        destination: { airportId: d._id, iataCode: d.iataCode, name: d.name, city: d.city, timezone: d.timezone },
-        departureUtc: flight.departureUtc,
-        arrivalUtc: flight.arrivalUtc,
-        fareMinor: hl.fareMinor,
-        baggageMinor: 0,
-        policy: {
-          baggageVersion: airline.baggagePolicy.version,
-          cancellationVersion: airline.cancellationPolicy.version,
-          cancellationTiers: airline.cancellationPolicy.tiers.map((t) => ({
-            daysBeforeDeparture: t.daysBeforeDeparture,
-            refundPercent: t.refundPercent,
-          })),
-          freeBags: cabin.freeBags,
-          maxBagKg: cabin.maxBagKg,
-          extraBagPriceMinor: airline.baggagePolicy.extraBagPriceMinor,
-          maxExtraBags: airline.baggagePolicy.maxExtraBags,
-        },
-      });
+      legs.push(await this.buildLeg(flight, hl.cabinClass, hl.seats, hl.fareMinor));
     }
 
     const passengers = this.checkPassengers(dto.passengers, hold.passengers, legs[0].departureUtc);
@@ -314,7 +281,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     if (b.status !== FlightBookingStatus.CONFIRMED) {
       throw new ConflictException(`A ${b.status} booking has nothing to cancel`);
     }
-    this.assertNotDeparted(b);
+    this.assertNotDeparted(b, 'cancelled');
     const percent = this.refundPercentOf(b, new Date());
     return {
       bookingId: String(b._id),
@@ -355,9 +322,95 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       return cancelled ?? this.findOwned(id, actor.userId);
     }
 
-    this.assertNotDeparted(booking);
+    this.assertNotDeparted(booking, 'cancelled');
     const result = await this.cancelConfirmed(booking, CancelledBy.USER, this.refundPercentOf(booking, now), now);
     return result.booking;
+  }
+
+  // ------------------------------------------------------ change flight
+
+  // FLT-27: move a confirmed one-way booking to another flight on the same route and cabin.
+  // Same fare: swap. Cheaper: swap and ask Payments to refund exactly the difference (through the
+  // saved refund-request action). Dearer: the extra charge would need a second payment on a booking
+  // that Payments allows one payment for, so it is refused (501) before anything changes.
+  // New and old seats move in one transaction: any failure leaves the booking as it was.
+  async changeFlight(id: string, newFlightId: string, actor: FlightActor): Promise<FlightBookingDocument> {
+    const booking = await this.bookingModel.findById(id);
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (!booking.userId.equals(actor.userId)) throw new ForbiddenException('Not your booking');
+    if (booking.status !== FlightBookingStatus.CONFIRMED) {
+      throw new BadRequestException('Only a confirmed booking can change flight');
+    }
+    if (booking.legs.length !== 1) throw new BadRequestException('Only a one-way booking can change flight');
+    const old = booking.legs[0];
+    // repeating a request that already went through is harmless
+    if (String(old.flightId) === newFlightId) return booking;
+    this.assertNotDeparted(booking, 'changed');
+
+    const flight = await this.flights.findById(newFlightId);
+    if (
+      String(flight.originAirportId) !== String(old.origin.airportId) ||
+      String(flight.destinationAirportId) !== String(old.destination.airportId)
+    ) {
+      throw new BadRequestException('The new flight must fly the same route');
+    }
+    const cabin = flight.cabins.find((c) => c.cabinClass === old.cabinClass);
+    if (String(flight.airlineId) !== String(old.airlineId)) {
+      throw new BadRequestException('The new flight must be on the same airline, so the accepted policies stay the same');
+    }
+    if (!cabin) throw new BadRequestException(`Flight ${flight.flightNumber} has no ${old.cabinClass} cabin`);
+    if (flight.status !== FlightStatus.SCHEDULED || flight.departureUtc.getTime() <= Date.now()) {
+      throw new ConflictException(`Flight ${flight.flightNumber} is not open for booking`);
+    }
+
+    const fareMinor = fareFor(cabin.priceMinor, booking.passengerCounts);
+    const diff = fareMinor - old.fareMinor;
+    if (diff > 0) {
+      throw new NotImplementedException(
+        'Changing to a more expensive flight needs an extra payment, which Payments does not support yet',
+      );
+    }
+
+    if (diff < 0 && !booking.paymentId) {
+      throw new ConflictException('This booking has no payment to refund the difference to');
+    }
+
+    const leg = await this.buildLeg(flight, old.cabinClass, old.seats, fareMinor);
+    leg.baggageMinor = old.baggageMinor;
+    const actions: BookingAction[] = [];
+    if (diff < 0) {
+      // new id per change; the flightId condition below lets only one request push it
+      actions.push(
+        this.action(booking._id, 'refund-request', `:change:${new Types.ObjectId()}`, {
+          paymentId: booking.paymentId!,
+          amountMinor: -diff,
+          currency: booking.currency,
+        }),
+      );
+    }
+
+    return this.connection.transaction(async (session) => {
+      if (!(await this.inventory.hold(flight._id, old.cabinClass, old.seats, session))) {
+        throw new ConflictException('Not enough seats left on the new flight');
+      }
+      await this.inventory.confirmHeld(flight._id, old.cabinClass, old.seats, session);
+      const doc = await this.bookingModel.findOneAndUpdate(
+        { _id: booking._id, status: FlightBookingStatus.CONFIRMED, 'legs.0.flightId': old.flightId },
+        {
+          $set: {
+            legs: [leg],
+            fareTotalMinor: booking.fareTotalMinor + diff,
+            totalPriceMinor: booking.totalPriceMinor + diff,
+          },
+          ...(actions.length ? { $push: { actions: { $each: actions } } } : {}),
+        },
+        { returnDocument: 'after', session },
+      );
+      if (!doc) throw new ConflictException('The booking changed meanwhile, please try again');
+      await this.inventory.releaseBooked(old.flightId, old.cabinClass, old.seats, session);
+      await this.seats.releaseForBooking(booking._id, session);
+      return doc;
+    });
   }
 
   // ------------------------------------------- for Member 4 (payments)
@@ -646,7 +699,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       city: a.city,
       timezone: a.timezone,
     });
-    const refundAction = b.actions.find((a) => a.kind === 'refund-request');
+    const refundAction = b.actions.findLast((a) => a.kind === 'refund-request');
     return {
       id: String(b._id),
       bookingReference: b.bookingReference,
@@ -713,9 +766,9 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return refundPercentFor(b.legs[0].policy.cancellationTiers, b.legs[0].departureUtc, now);
   }
 
-  private assertNotDeparted(b: FlightBookingDocument): void {
+  private assertNotDeparted(b: FlightBookingDocument, verb: 'cancelled' | 'changed'): void {
     if (b.legs[0].departureUtc.getTime() <= Date.now()) {
-      throw new ConflictException('A booking cannot be cancelled after departure');
+      throw new ConflictException(`A booking cannot be ${verb} after departure`);
     }
   }
 
@@ -758,6 +811,47 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     });
     if (updated) return { booking: updated, changed: true };
     return { booking: (await this.bookingModel.findById(booking._id))!, changed: false };
+  }
+
+  // The booking's copy of a flight leg: flight data, airline policy and the fare, fixed at this moment.
+  // The airline need not be active: a hold taken earlier still converts after a deactivation.
+  private async buildLeg(flight: FlightDocument, cabinClass: CabinClass, seats: number, fareMinor: number): Promise<BookingLeg> {
+    const airline = await this.airlines.findById(flight.airlineId);
+    const cabin = flight.cabins.find((c) => c.cabinClass === cabinClass);
+    const airports = await this.airports.findByIds([
+      String(flight.originAirportId),
+      String(flight.destinationAirportId),
+    ]);
+    const o = airports.get(String(flight.originAirportId));
+    const d = airports.get(String(flight.destinationAirportId));
+    if (!cabin || !o || !d) throw new NotFoundException('Flight data is incomplete');
+    return {
+      flightId: flight._id,
+      airlineId: airline._id,
+      airlineName: airline.name,
+      airlineCode: airline.code,
+      flightNumber: flight.flightNumber,
+      cabinClass,
+      seats,
+      origin: { airportId: o._id, iataCode: o.iataCode, name: o.name, city: o.city, timezone: o.timezone },
+      destination: { airportId: d._id, iataCode: d.iataCode, name: d.name, city: d.city, timezone: d.timezone },
+      departureUtc: flight.departureUtc,
+      arrivalUtc: flight.arrivalUtc,
+      fareMinor,
+      baggageMinor: 0,
+      policy: {
+        baggageVersion: airline.baggagePolicy.version,
+        cancellationVersion: airline.cancellationPolicy.version,
+        cancellationTiers: airline.cancellationPolicy.tiers.map((t) => ({
+          daysBeforeDeparture: t.daysBeforeDeparture,
+          refundPercent: t.refundPercent,
+        })),
+        freeBags: cabin.freeBags,
+        maxBagKg: cabin.maxBagKg,
+        extraBagPriceMinor: airline.baggagePolicy.extraBagPriceMinor,
+        maxExtraBags: airline.baggagePolicy.maxExtraBags,
+      },
+    };
   }
 
   private action(
