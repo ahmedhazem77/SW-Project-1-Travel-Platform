@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiCookieAuth,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -22,6 +23,7 @@ import { PaymentsService } from './payments.service';
 import { BookingParamsDto } from './dto/payment.dto';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { VerifiedUserGuard } from '../auth/guards/verified-user.guard';
 import { ACCESS_COOKIE } from '../auth/cookie.util';
 
 // PAY-02: show the provider's policies and accept them before paying
@@ -59,6 +61,8 @@ export class BookingPoliciesController {
 
   @Post(':type/:id/accept-policies')
   @HttpCode(200)
+  @UseGuards(VerifiedUserGuard)
+  @ApiForbiddenResponse({ description: 'Email not verified' })
   @ApiOperation({
     summary: 'Accept the policies (stored with a timestamp) (PAY-02)',
   })

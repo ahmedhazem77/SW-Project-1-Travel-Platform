@@ -51,10 +51,11 @@ export class AdminIntegrationsService {
     type: ProviderType,
     providerId: string,
     status: ProviderStatus,
+    adminId: string,
   ): Promise<void> {
     if (type === ProviderType.HOTEL) {
       await this.hotels.setProviderState(
-        { userId: new Types.ObjectId(), role: 'admin' },
+        { userId: new Types.ObjectId(adminId), role: 'admin' },
         new Types.ObjectId(providerId),
         status === 'active',
       );

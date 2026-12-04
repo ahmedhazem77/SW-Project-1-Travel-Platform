@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -74,6 +75,9 @@ export class NotificationsService {
         });
         if (existing) return existing;
       }
+      if ((err as { code?: number }).code === 11000) {
+        throw new ConflictException('Duplicate notification');
+      }
       throw err;
     }
   }
@@ -89,12 +93,27 @@ export class NotificationsService {
     const validIds = [...new Set(userIds)].filter((id) => isValidObjectId(id));
     if (validIds.length === 0) return 0;
 
-    const docs = validIds.map((id) => ({
+    // With a sourceKey each recipient gets the key `${sourceKey}:${userId}`,
+    // so repeating the same action never notifies anyone twice.
+    const { sourceKey } = input;
+    let recipients = validIds;
+    if (sourceKey) {
+      const taken = await this.notificationModel
+        .find({ sourceKey: { $in: validIds.map((id) => `${sourceKey}:${id}`) } })
+        .select('sourceKey')
+        .lean();
+      const done = new Set(taken.map((n) => n.sourceKey));
+      recipients = validIds.filter((id) => !done.has(`${sourceKey}:${id}`));
+      if (recipients.length === 0) return 0;
+    }
+
+    const docs = recipients.map((id) => ({
       ...input,
+      ...(sourceKey ? { sourceKey: `${sourceKey}:${id}` } : {}),
       userId: new Types.ObjectId(id),
     }));
     const created = await this.notificationModel.insertMany(docs);
-    this.emailUsers(validIds, input.title, input.message);
+    this.emailUsers(recipients, input.title, input.message);
     return created.length;
   }
 

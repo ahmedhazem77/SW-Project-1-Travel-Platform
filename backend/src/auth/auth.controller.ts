@@ -45,7 +45,7 @@ export class AuthController {
     private readonly usersService: UsersService,
   ) {}
 
-  @ApiOperation({ summary: 'Register a traveler account' })
+  @ApiOperation({ summary: 'Register a traveler account (ACC-01)' })
   @ApiResponse({ status: 201, description: 'Account created' })
   @ApiResponse({ status: 400, description: 'Validation failed' })
   @ApiResponse({ status: 409, description: 'Email already registered' })
@@ -96,12 +96,18 @@ export class AuthController {
     return this.authService.resetPassword(dto.token, dto.password);
   }
 
-  @ApiOperation({ summary: 'Log in and set auth cookies' })
+  @ApiOperation({ summary: 'Log in and set auth cookies (ACC-04, ACC-05)' })
   @ApiResponse({
     status: 200,
     description: 'Logged in; access and refresh cookies set',
   })
+  @ApiResponse({ status: 400, description: 'Validation failed' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  @ApiResponse({ status: 403, description: 'Account suspended' })
+  @ApiResponse({
+    status: 423,
+    description: 'Account temporarily locked after repeated failed logins',
+  })
   @Post('login')
   @HttpCode(200)
   async login(
@@ -133,8 +139,11 @@ export class AuthController {
     return { message: 'Token refreshed' };
   }
 
-  @ApiOperation({ summary: 'Log out and clear auth cookies' })
-  @ApiResponse({ status: 200, description: 'Logged out' })
+  @ApiOperation({ summary: 'Log out and clear auth cookies (ACC-06)' })
+  @ApiResponse({
+    status: 200,
+    description: 'Logged out; always succeeds, even without a valid session',
+  })
   @Post('logout')
   @HttpCode(200)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -146,13 +155,13 @@ export class AuthController {
     return { message: 'Logged out' };
   }
 
-  @ApiOperation({ summary: 'Change the current password' })
+  @ApiOperation({ summary: 'Change the current password (ACC-08)' })
   @ApiResponse({ status: 200, description: 'Password changed' })
-  @ApiResponse({ status: 400, description: 'Validation failed' })
   @ApiResponse({
-    status: 401,
-    description: 'Not authenticated or wrong current password',
+    status: 400,
+    description: 'Validation failed or current password is incorrect',
   })
+  @ApiResponse({ status: 401, description: 'Not authenticated' })
   @Patch('change-password')
   @ApiCookieAuth(ACCESS_COOKIE)
   @UseGuards(JwtAuthGuard)
@@ -170,7 +179,7 @@ export class AuthController {
     return { message: 'Password changed' };
   }
 
-  @ApiOperation({ summary: 'Get the authenticated account' })
+  @ApiOperation({ summary: 'Get the authenticated account (ACC-04, ACC-19)' })
   @ApiResponse({ status: 200, description: 'Current account' })
   @ApiResponse({ status: 401, description: 'Not authenticated' })
   @Get('me')

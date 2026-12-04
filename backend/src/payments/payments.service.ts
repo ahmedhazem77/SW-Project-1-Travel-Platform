@@ -510,6 +510,10 @@ export class PaymentsService {
           $set: {
             settleLockUntil: null,
             lastSettleError: (err as Error).message,
+            // Out of retries: flag it so a person can find it
+            ...(claimed.settleAttempts + 1 >= MAX_SETTLE_ATTEMPTS
+              ? { reconcileGaveUpAt: new Date() }
+              : {}),
           },
           $inc: { settleAttempts: 1 },
         },

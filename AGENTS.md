@@ -25,7 +25,7 @@ module only through a PR they review.
 | 1 | `Pra1m3` | Auth, users, admin, roles | `auth`, `users`, `admin`, `enums`, `types` | `feature/ACC-01-auth-and-admin` | — |
 | 2 | `muhanndhany16008825` | Airlines, flights, flight bookings | `airlines`, `flights`, `flight-bookings` | `feature/member2-FLT-flights-and-flight-bookings` | `docs/member2-flights.md` |
 | 3 | `Xart3mis` (Yassin Diab) | Hotels, rooms, hotel bookings | `hotels`, `rooms`, `hotel-bookings` | `feature/HTL-member3-hotels` | [Member 3 notes](#member-3-hotels-rooms-hotel-bookings) |
-| 4 | `Yassin-Fady-Mahmoud` | Payments, refunds, notifications | `payments`, `refunds`, `notifications` | `feature/PAY-01-payments-notifications` | — |
+| 4 | `Yassin-Fady-Mahmoud` | Payments, refunds, notifications | `payments`, `refunds`, `notifications` | `feature/PAY-01-payments-notifications` | `docs/member4-payments.md` |
 | 5 | `ahmedhazem77` | Itineraries | `itineraries` | `feature/ITN-01-itineraries` | — |
 | 6 | `Yassin06733` | Blog, comments, reports, reviews, reference data, media, tickets | `blog`, `comments`, `reports`, `reviews`, `reference`, `media`, `tickets` | `feature/BLG-blog-community` | `docs/member6.md`, `docs/integration/` |
 

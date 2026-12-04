@@ -28,7 +28,12 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
-import { CreatePaymentDto, RetryPaymentDto } from './dto/payment.dto';
+import {
+  CreatePaymentDto,
+  PaymentViewDto,
+  RetryPaymentDto,
+  WebhookReceivedDto,
+} from './dto/payment.dto';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { VerifiedUserGuard } from '../auth/guards/verified-user.guard';
@@ -55,6 +60,7 @@ export class PaymentsController {
     summary: 'Pay for a pending flight/hotel booking with Stripe (PAY-01)',
   })
   @ApiCreatedResponse({
+    type: PaymentViewDto,
     description: 'Payment sent to Stripe (status PENDING until verified)',
   })
   @ApiResponse({ status: 402, description: 'Card declined - you can retry' })
@@ -75,7 +81,7 @@ export class PaymentsController {
     summary:
       'Stripe webhook - called by Stripe only (signature is checked) (PAY-01)',
   })
-  @ApiOkResponse({ description: '{ received: true }' })
+  @ApiOkResponse({ type: WebhookReceivedDto })
   @ApiBadRequestResponse({ description: 'Missing or invalid Stripe signature' })
   webhook(
     @Req() req: RawBodyRequest<Request>,
@@ -93,6 +99,7 @@ export class PaymentsController {
     summary: 'Retry a FAILED payment before the hold expires (PAY-01)',
   })
   @ApiParam({ name: 'id', description: 'Payment _id' })
+  @ApiOkResponse({ type: PaymentViewDto, description: 'Payment after the retry' })
   @ApiResponse({ status: 402, description: 'Card declined again' })
   @ApiConflictResponse({ description: 'Not FAILED, or the hold expired' })
   retry(
@@ -110,6 +117,7 @@ export class PaymentsController {
   @ApiOperation({ summary: 'See one of my payments and its status (PAY-01)' })
   @ApiParam({ name: 'id', description: 'Payment _id' })
   @ApiOkResponse({
+    type: PaymentViewDto,
     description: 'Status is PENDING, SUCCEEDED, FAILED or CANCELLED',
   })
   @ApiNotFoundResponse({ description: 'Not found or not yours' })

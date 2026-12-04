@@ -77,6 +77,11 @@ export class Payment {
 
   @Prop({ type: String, default: null })
   lastSettleError: string | null;
+
+  // Set when the job stopped retrying: a succeeded charge whose booking was
+  // never confirmed. A person must look at it (query: reconcileGaveUpAt set).
+  @Prop({ type: Date, default: null })
+  reconcileGaveUpAt: Date | null;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);

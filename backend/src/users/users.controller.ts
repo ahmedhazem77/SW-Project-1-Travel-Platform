@@ -30,7 +30,7 @@ import { ACCESS_COOKIE, clearAuthCookies } from '../auth/cookie.util';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  @ApiOperation({ summary: 'Get own profile' })
+  @ApiOperation({ summary: 'Get own profile (ACC-11)' })
   @ApiResponse({ status: 200, description: 'Profile' })
   @ApiResponse({ status: 401, description: 'Not authenticated' })
   @Get('me')
@@ -38,7 +38,7 @@ export class UsersController {
     return this.usersService.findById(user.userId);
   }
 
-  @ApiOperation({ summary: 'Update own profile' })
+  @ApiOperation({ summary: 'Update own profile (ACC-09)' })
   @ApiResponse({ status: 200, description: 'Updated profile' })
   @ApiResponse({ status: 400, description: 'Validation failed' })
   @ApiResponse({ status: 401, description: 'Not authenticated' })
@@ -47,9 +47,18 @@ export class UsersController {
     return this.usersService.updateProfile(user.userId, dto);
   }
 
-  @ApiOperation({ summary: 'Deactivate own account' })
+  @ApiOperation({ summary: 'Deactivate own account (ACC-12)' })
   @ApiResponse({ status: 200, description: 'Account deactivated' })
+  @ApiResponse({ status: 400, description: 'Admin accounts cannot be deactivated' })
   @ApiResponse({ status: 401, description: 'Not authenticated' })
+  @ApiResponse({
+    status: 409,
+    description: 'Already deactivated, or upcoming confirmed bookings exist',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'Booking check unavailable; the account is left unchanged',
+  })
   @Delete('me')
   @HttpCode(200)
   async deactivate(

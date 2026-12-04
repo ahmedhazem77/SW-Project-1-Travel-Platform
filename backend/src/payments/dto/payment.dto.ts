@@ -53,3 +53,30 @@ export class BookingParamsDto {
   @IsMongoId()
   id: string;
 }
+
+// Response shapes (Swagger only)
+export class PaymentViewDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ enum: BOOKING_TYPES }) bookingType: BookingType;
+  @ApiProperty() bookingId: string;
+  @ApiProperty({ description: 'Exact integer in minor units (cents)' })
+  amountMinor: number;
+  @ApiProperty({ description: 'amountMinor / 100, for display only' })
+  amount: number;
+  @ApiProperty({ example: 'USD' }) currency: string;
+  @ApiProperty({ enum: ['PENDING', 'SUCCEEDED', 'FAILED', 'CANCELLED'] })
+  status: string;
+  @ApiProperty({ nullable: true, type: String }) failureMessage: string | null;
+  @ApiProperty() attempts: number;
+  @ApiProperty({ description: 'True once the booking module confirmed it' })
+  bookingSettled: boolean;
+  @ApiProperty({ description: 'Minor units already refunded' })
+  refundedMinor: number;
+  @ApiProperty({ nullable: true, type: String })
+  stripePaymentIntentId: string | null;
+  @ApiProperty({ required: false }) message?: string;
+}
+
+export class WebhookReceivedDto {
+  @ApiProperty({ example: true }) received: boolean;
+}

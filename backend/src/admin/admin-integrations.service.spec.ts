@@ -11,6 +11,7 @@ import { AdminIntegrationsService } from './admin-integrations.service';
 
 describe('AdminIntegrationsService', () => {
   const id = new Types.ObjectId().toString();
+  const adminId = new Types.ObjectId().toString();
   const airlines = { findById: jest.fn<(...args: any[]) => Promise<any>>(), setStatus: jest.fn<(...args: any[]) => Promise<any>>() };
   const hotels = { exists: jest.fn<(...args: any[]) => Promise<any>>(), setProviderState: jest.fn<(...args: any[]) => Promise<any>>() };
   const flightBookings = { listForAdmin: jest.fn<(...args: any[]) => Promise<any>>() };
@@ -41,11 +42,12 @@ describe('AdminIntegrationsService', () => {
   });
 
   it('sets provider status through the owning services', async () => {
-    await service.setProviderStatus(ProviderType.AIRLINE, id, 'inactive');
+    await service.setProviderStatus(ProviderType.AIRLINE, id, 'inactive', adminId);
     expect(airlines.setStatus).toHaveBeenCalledWith(id, AirlineStatus.INACTIVE);
-    await service.setProviderStatus(ProviderType.HOTEL, id, 'active');
+    await service.setProviderStatus(ProviderType.HOTEL, id, 'active', adminId);
     expect(hotels.setProviderState.mock.calls[0][2]).toBe(true);
     expect(hotels.setProviderState.mock.calls[0][0]).toMatchObject({ role: 'admin' });
+    expect(String(hotels.setProviderState.mock.calls[0][0].userId)).toBe(adminId);
   });
 
   it('lists bookings by type, or both without a type', async () => {

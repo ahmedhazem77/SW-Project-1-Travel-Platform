@@ -296,6 +296,19 @@ describe('Webhook recovery', () => {
     expect(t.confirmPayment).toHaveBeenCalledTimes(2);
   });
 
+  it('gives up after MAX_SETTLE_ATTEMPTS and flags the payment for a person', async () => {
+    const t = setup();
+    const p = await t.pay();
+    t.payments.get(p.id).settleAttempts = 19;
+    t.confirmPayment.mockRejectedValue(new Error('flight module unavailable'));
+    await t.service.reconcileStuckPayments(t.later());
+    expect(t.payments.get(p.id)).toMatchObject({ bookingSettled: false, settleAttempts: 20 });
+    expect(t.payments.get(p.id).reconcileGaveUpAt).toBeInstanceOf(Date);
+    t.confirmPayment.mockClear();
+    await t.service.reconcileStuckPayments(t.later());
+    expect(t.confirmPayment).not.toHaveBeenCalled();
+  });
+
   it('webhook never arrives -> background job asks Stripe and confirms the booking', async () => {
     const t = setup();
     const p = await t.pay();

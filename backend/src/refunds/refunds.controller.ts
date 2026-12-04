@@ -8,6 +8,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { RefundViewDto } from './dto/refund-response.dto';
 import { RefundsService } from './refunds.service';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -24,7 +25,7 @@ export class RefundsController {
   @Get(':id')
   @ApiOperation({ summary: 'See one of my refunds and its status (PAY-03)' })
   @ApiParam({ name: 'id', description: 'Refund _id' })
-  @ApiOkResponse({ description: 'Status is PENDING, REFUNDED or FAILED' })
+  @ApiOkResponse({ type: RefundViewDto, description: 'Status is PENDING, REFUNDED or FAILED' })
   @ApiNotFoundResponse({ description: 'Not found or not yours' })
   findOne(@CurrentUserId() userId: string, @Param('id') id: string) {
     return this.refundsService.findOwned(userId, id);

@@ -44,3 +44,30 @@ describe('AdminService.createModerator rollback', () => {
     expect(users.remove).not.toHaveBeenCalled();
   });
 });
+
+describe('AdminService notifications are best-effort', () => {
+  const fn = () => jest.fn<(...args: any[]) => Promise<any>>();
+  const users = { suspend: fn(), reactivate: fn() };
+  const assignments = { findActiveByProvider: fn() };
+  const audit = { log: fn() };
+  const integrations = { notify: fn(), providerExists: fn(), setProviderStatus: fn() };
+  const service = new AdminService(users as never, assignments as never, audit as never, integrations as never, {} as never);
+  beforeEach(() => {
+    jest.clearAllMocks();
+    integrations.notify.mockRejectedValue(new Error('notify down'));
+  });
+
+  it('suspend and reactivate still succeed when notify fails', async () => {
+    users.suspend.mockResolvedValue({ id: 'u' });
+    users.reactivate.mockResolvedValue({ id: 'u' });
+    await expect(service.suspend('u', 'a')).resolves.toEqual({ id: 'u' });
+    await expect(service.reactivate('u', 'a')).resolves.toEqual({ id: 'u' });
+  });
+
+  it('provider toggle still succeeds and passes the admin id when notify fails', async () => {
+    integrations.providerExists.mockResolvedValue(true);
+    assignments.findActiveByProvider.mockResolvedValue([{ userId: { toString: () => 'm1' } }]);
+    await expect(service.setProviderActive('hotel' as never, 'p', false, 'a')).resolves.toBeDefined();
+    expect(integrations.setProviderStatus).toHaveBeenCalledWith('hotel', 'p', 'inactive', 'a');
+  });
+});

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { Role } from '../enums/role.enum';
@@ -19,6 +19,8 @@ import { ResolveReportDto } from './dto/resolve-report.dto';
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly assignmentsService: ModeratorAssignmentsService,
@@ -72,6 +74,19 @@ export class AdminService {
     return this.usersService.findAll(query);
   }
 
+  /** State has already changed: a notification failure is logged, never surfaced. */
+  private async notifyBestEffort(
+    ...args: Parameters<AdminIntegrationsService['notify']>
+  ): Promise<void> {
+    try {
+      await this.integrations.notify(...args);
+    } catch (err) {
+      this.logger.warn(
+        `Notification '${args[1]}' to ${args[0]} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
   async suspend(targetId: string, adminId: string) {
     const user = await this.usersService.suspend(targetId);
     await this.auditService.log({
@@ -80,7 +95,7 @@ export class AdminService {
       targetType: 'user',
       targetId,
     });
-    await this.integrations.notify(
+    await this.notifyBestEffort(
       targetId,
       'account_suspended',
       'Account suspended',
@@ -97,7 +112,7 @@ export class AdminService {
       targetType: 'user',
       targetId,
     });
-    await this.integrations.notify(
+    await this.notifyBestEffort(
       targetId,
       'account_reactivated',
       'Account reactivated',
@@ -138,6 +153,7 @@ export class AdminService {
       type,
       providerId,
       active ? 'active' : 'inactive',
+      adminId,
     );
     await this.auditService.log({
       actorId: adminId,
@@ -154,7 +170,7 @@ export class AdminService {
     );
     await Promise.all(
       moderators.map((m) =>
-        this.integrations.notify(
+        this.notifyBestEffort(
           m.userId.toString(),
           active ? 'provider_reactivated' : 'provider_deactivated',
           active ? 'Provider reactivated' : 'Provider deactivated',

@@ -8,6 +8,7 @@ describe('NotificationsService email', () => {
   const model = {
     create: jest.fn<(d: unknown) => Promise<unknown>>(async (d) => d),
     insertMany: jest.fn<(d: unknown[]) => Promise<unknown[]>>(async (d) => d),
+    find: jest.fn<(f: unknown) => unknown>(),
   };
   const users = { findById: jest.fn<(id: string) => Promise<unknown>>() };
   const mail = { send: jest.fn<(...a: string[]) => Promise<void>>(async () => undefined) };
@@ -38,6 +39,23 @@ describe('NotificationsService email', () => {
     await service.createForMany([userId, other], { type: input.type, title: 'T', message: 'M' });
     await flush();
     expect(mail.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('createForMany with a sourceKey skips recipients already notified and uses per-recipient keys', async () => {
+    const other = new Types.ObjectId().toHexString();
+    users.findById.mockResolvedValue({ email: 'u@x.com' });
+    model.find.mockReturnValue({
+      select: () => ({ lean: async () => [{ sourceKey: `k1:${userId}` }] }),
+    });
+    const n = await service.createForMany([userId, other], { type: input.type, title: 'T', message: 'M', sourceKey: 'k1' });
+    expect(n).toBe(1);
+    const docs = model.insertMany.mock.calls[0][0] as { sourceKey: string }[];
+    expect(docs.map((d) => d.sourceKey)).toEqual([`k1:${other}`]);
+  });
+
+  it('create maps a duplicate key without sourceKey to 409', async () => {
+    model.create.mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 11000 }));
+    await expect(service.create(input)).rejects.toMatchObject({ status: 409 });
   });
 
   it('sends no mail and does not fail for a user without an email', async () => {

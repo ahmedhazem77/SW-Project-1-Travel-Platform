@@ -56,7 +56,7 @@ export class AdminController {
   }
 
   @Post('moderators')
-  @ApiOperation({ summary: 'Create a hotel/airline moderator for a provider (ACC-14)' })
+  @ApiOperation({ summary: 'Create a hotel/airline moderator for a provider (ACC-13)' })
   @ApiResponse({ status: 201, description: 'Created' })
   @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 404, description: 'Not found' })
@@ -69,27 +69,36 @@ export class AdminController {
   }
 
   @Get('accounts')
-  @ApiOperation({ summary: 'List accounts' })
+  @ApiOperation({ summary: 'List accounts (ACC-14)' })
+  @ApiResponse({ status: 200, description: 'Paginated accounts' })
+  @ApiResponse({ status: 400, description: 'Invalid query' })
   listAccounts(@Query() query: QueryUsersDto) {
     return this.adminService.listAccounts(query);
   }
 
   @Patch('accounts/:id/suspend')
-  @ApiOperation({ summary: 'Suspend an account' })
+  @ApiOperation({ summary: 'Suspend an account (ACC-15, ACC-16)' })
+  @ApiResponse({ status: 200, description: 'Account suspended; the user is notified on a best-effort basis' })
+  @ApiResponse({ status: 400, description: 'Invalid id' })
   @ApiResponse({ status: 404, description: 'Not found' })
+  @ApiResponse({ status: 409, description: 'Cannot suspend this account' })
   suspend(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
     return this.adminService.suspend(id, admin.userId);
   }
 
   @Patch('accounts/:id/reactivate')
-  @ApiOperation({ summary: 'Reactivate an account' })
+  @ApiOperation({ summary: 'Reactivate an account (ACC-15, ACC-16)' })
+  @ApiResponse({ status: 200, description: 'Account reactivated; the user is notified on a best-effort basis' })
+  @ApiResponse({ status: 400, description: 'Invalid id' })
   @ApiResponse({ status: 404, description: 'Not found' })
   reactivate(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
     return this.adminService.reactivate(id, admin.userId);
   }
 
   @Post('users/:id/reset-password')
-  @ApiOperation({ summary: 'Reset a user password' })
+  @ApiOperation({ summary: 'Reset a user password (ACC-07a)' })
+  @ApiResponse({ status: 201, description: 'Password reset; a generated temporary password is returned only when none was supplied' })
+  @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 404, description: 'Not found' })
   resetPassword(
     @Param('id') id: string,
@@ -100,8 +109,11 @@ export class AdminController {
   }
 
   @Patch('providers/:type/:id/deactivate')
-  @ApiOperation({ summary: 'Deactivate a hotel or airline' })
+  @ApiOperation({ summary: 'Deactivate a hotel or airline (ACC-15)' })
+  @ApiResponse({ status: 200, description: 'Provider deactivated; moderators are notified on a best-effort basis' })
+  @ApiResponse({ status: 400, description: 'Invalid provider type' })
   @ApiResponse({ status: 404, description: 'Not found' })
+  @ApiResponse({ status: 409, description: 'Provider state conflict' })
   deactivateProvider(
     @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
     @Param('id') id: string,
@@ -111,8 +123,11 @@ export class AdminController {
   }
 
   @Patch('providers/:type/:id/reactivate')
-  @ApiOperation({ summary: 'Reactivate a hotel or airline' })
+  @ApiOperation({ summary: 'Reactivate a hotel or airline (ACC-15)' })
+  @ApiResponse({ status: 200, description: 'Provider reactivated; moderators are notified on a best-effort basis' })
+  @ApiResponse({ status: 400, description: 'Invalid provider type' })
   @ApiResponse({ status: 404, description: 'Not found' })
+  @ApiResponse({ status: 409, description: 'Provider state conflict' })
   reactivateProvider(
     @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
     @Param('id') id: string,
@@ -122,19 +137,26 @@ export class AdminController {
   }
 
   @Get('bookings')
-  @ApiOperation({ summary: 'List flight and hotel bookings' })
+  @ApiOperation({ summary: 'List flight and hotel bookings (ACC-17)',
+    description:
+      'With type=flight or type=hotel the body is one page of that type. Without type the body is { flights, hotels }, one page of each.',
+  })
+  @ApiResponse({ status: 200, description: 'One page of bookings, or { flights, hotels } when no type is given' })
+  @ApiResponse({ status: 400, description: 'Invalid type, status, dates or page' })
   listBookings(@Query() query: QueryBookingsDto) {
     return this.adminService.listBookings(query);
   }
 
   @Get('reports')
-  @ApiOperation({ summary: 'List content reports (open or resolved)' })
+  @ApiOperation({ summary: 'List content reports (open or resolved) (GEN-09, GEN-10)' })
+  @ApiResponse({ status: 200, description: 'Paginated reports' })
+  @ApiResponse({ status: 400, description: 'Invalid query' })
   listReports(@Query() query: QueryReportsDto) {
     return this.adminService.listReports(query);
   }
 
   @Patch('reports/:id')
-  @ApiOperation({ summary: 'Dismiss a report, or hide/delete its content' })
+  @ApiOperation({ summary: 'Dismiss a report, or hide/delete its content (GEN-10)' })
   @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 404, description: 'Not found' })
   @ApiResponse({ status: 409, description: 'Conflict' })
@@ -147,7 +169,7 @@ export class AdminController {
   }
 
   @Patch('content/:type/:id/hide')
-  @ApiOperation({ summary: 'Hide reported content (post, comment, review)' })
+  @ApiOperation({ summary: 'Hide reported content (post, comment, review) (GEN-10)' })
   @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 404, description: 'Not found' })
   hideContent(
@@ -159,7 +181,7 @@ export class AdminController {
   }
 
   @Delete('content/:type/:id')
-  @ApiOperation({ summary: 'Delete content (post, comment, review)' })
+  @ApiOperation({ summary: 'Delete content (post, comment, review) (GEN-10)' })
   @ApiResponse({ status: 400, description: 'Invalid input' })
   @ApiResponse({ status: 404, description: 'Not found' })
   deleteContent(
@@ -171,7 +193,9 @@ export class AdminController {
   }
 
   @Get('audit-logs')
-  @ApiOperation({ summary: 'List the audit log' })
+  @ApiOperation({ summary: 'List the audit log (GEN-07)' })
+  @ApiResponse({ status: 200, description: 'Paginated audit entries' })
+  @ApiResponse({ status: 400, description: 'Invalid query' })
   listAuditLogs(@Query() query: QueryAuditLogsDto) {
     return this.adminService.listAuditLogs(query);
   }
