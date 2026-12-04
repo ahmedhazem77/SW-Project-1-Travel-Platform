@@ -31,6 +31,7 @@ import { bookingView } from './booking-view';
 import type { BookingView } from './booking-view';
 import { BookingLifecycleService } from './booking-lifecycle.service';
 import { isBookable } from '../rooms/room-availability';
+import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 @Injectable()
 export class HotelBookingsService {
   constructor(
@@ -207,6 +208,7 @@ export class HotelBookingsService {
   ): Promise<BookingView> {
     if (actor.role !== 'traveler')
       throw new ForbiddenException('Traveler account required');
+    assertEmailVerified(actor);
     if (typeof key !== 'string' || !key.trim() || key.length > 128)
       invalid('Idempotency-Key is required (maximum 128 characters)');
     const input = validateInput(CreateBookingDto, value);

@@ -10,6 +10,8 @@ import type { BookingAction } from '../hotel-bookings/schemas/hotel-booking.sche
 export interface Actor {
   userId: Types.ObjectId;
   role: 'traveler' | 'hotel_moderator' | 'admin';
+  // False blocks booking creation (ACC-02); adapters set it from the account.
+  emailVerified?: boolean;
 }
 export interface IdentityPort {
   authenticate(context: ExecutionContext): Promise<Actor>;

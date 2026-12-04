@@ -12,6 +12,8 @@ export type FlightRole = 'traveler' | 'airline_moderator' | 'admin';
 export interface FlightActor {
   userId: Types.ObjectId;
   role: FlightRole;
+  // False blocks booking creation (ACC-02); adapters set it from the account.
+  emailVerified?: boolean;
 }
 
 // Bound to Member 1's login (see docs/member2-flights.md). Until it is bound,

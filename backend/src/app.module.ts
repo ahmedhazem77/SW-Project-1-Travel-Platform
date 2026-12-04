@@ -166,6 +166,7 @@ providers: [
         return {
           userId: new Types.ObjectId(user.userId),
           role,
+          emailVerified: user.emailVerified,
         };
       },
 

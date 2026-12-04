@@ -27,6 +27,8 @@ export interface CreateUserInput {
   role?: Role;
   mustChangePassword?: boolean;
   termsAcceptedAt?: Date;
+  // Present only for self-registration: creates the user unverified (ACC-02)
+  emailVerification?: { tokenHash: string; expiresAt: Date };
 }
 
 @Injectable()
@@ -53,7 +55,36 @@ export class UsersService {
       role: input.role ?? Role.TRAVELER,
       mustChangePassword: input.mustChangePassword ?? false,
       termsAcceptedAt: input.termsAcceptedAt,
+      ...(input.emailVerification && {
+        emailVerified: false,
+        emailVerificationTokenHash: input.emailVerification.tokenHash,
+        emailVerificationExpiresAt: input.emailVerification.expiresAt,
+      }),
     });
+  }
+
+  /** Single-use: the atomic update consumes the token (ACC-02). */
+  async verifyEmail(tokenHash: string): Promise<UserDocument> {
+    const user = await this.userModel
+      .findOneAndUpdate(
+        {
+          emailVerificationTokenHash: tokenHash,
+          emailVerificationExpiresAt: { $gt: new Date() },
+        },
+        {
+          $set: { emailVerified: true },
+          $unset: {
+            emailVerificationTokenHash: '',
+            emailVerificationExpiresAt: '',
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .exec();
+    if (!user) {
+      throw new BadRequestException('Invalid or expired verification link');
+    }
+    return user;
   }
 
   /** Compensation for a failed multi-step create (e.g. moderator without assignment). */

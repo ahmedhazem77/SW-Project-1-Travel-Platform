@@ -23,6 +23,7 @@ import { AuthController } from './auth.controller';
 import { RegisterDto } from './dto/register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { IdentityService } from './identity.service';
+import { MailService } from '../notifications/mail.service';
 import { SessionsService } from './sessions.service';
 import { Session } from './schemas/session.schema';
 import { ACCESS_COOKIE, REFRESH_COOKIE } from './cookie.util';
@@ -69,6 +70,7 @@ describe('Authentication and session contracts', () => {
   let jwt: JwtService;
   const users = {
     create: jest.fn<UsersService['create']>(),
+    verifyEmail: jest.fn<UsersService['verifyEmail']>(),
     findByEmail: jest.fn<UsersService['findByEmail']>(),
     findById: jest.fn<UsersService['findById']>(),
     isLocked: jest.fn<UsersService['isLocked']>(),
@@ -106,6 +108,7 @@ describe('Authentication and session contracts', () => {
         ) => ReturnType<typeof query<{ modifiedCount: number }>>
       >(),
   };
+  const mail = { send: jest.fn<MailService['send']>() };
   const identity = {
     buildAuthUser: jest.fn<IdentityService['buildAuthUser']>(),
   };
@@ -129,6 +132,7 @@ describe('Authentication and session contracts', () => {
       status: user.status,
       sessionId: sid,
       mustChangePassword: user.mustChangePassword,
+      emailVerified: user.emailVerified,
     }));
     moduleRef = await Test.createTestingModule({
       controllers: [AuthController],
@@ -137,6 +141,7 @@ describe('Authentication and session contracts', () => {
         SessionsService,
         JwtAuthGuard,
         { provide: UsersService, useValue: users },
+        { provide: MailService, useValue: mail },
         { provide: JwtService, useValue: jwt },
         { provide: IdentityService, useValue: identity },
         { provide: Reflector, useValue: { getAllAndOverride: () => false } },
@@ -191,9 +196,82 @@ describe('Authentication and session contracts', () => {
         email: 'ana@example.com',
         password: PASSWORD,
         termsAcceptedAt: expect.any(Date),
+        emailVerification: {
+          tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+          expiresAt: expect.any(Date),
+        },
       });
       expect(result.toJSON()).not.toHaveProperty('passwordHash');
       expect(result.role).toBe(Role.TRAVELER);
+    });
+  });
+
+  describe('email verification (ACC-02)', () => {
+    it('emails a link whose token is stored only as a SHA-256 hash, valid 24 hours', async () => {
+      users.create.mockResolvedValue(makeUser());
+      await service.register(
+        plainToInstance(RegisterDto, {
+          name: 'Ana',
+          email: 'ana@example.com',
+          password: PASSWORD,
+          acceptTerms: true,
+        }),
+      );
+      const [to, , body] = mail.send.mock.calls[0];
+      const token = /verify-email\?token=([a-f0-9]+)/.exec(body)![1];
+      const stored = users.create.mock.calls[0][0].emailVerification!;
+      expect(to).toBe('ana@example.com');
+      expect(token).toHaveLength(64);
+      expect(stored.tokenHash).toBe(sha256(token));
+      expect(stored.tokenHash).not.toBe(token);
+      const ttl = stored.expiresAt.getTime() - Date.now();
+      expect(ttl).toBeGreaterThan(23.9 * 3600000);
+      expect(ttl).toBeLessThanOrEqual(24 * 3600000);
+    });
+
+    it('does not send a link in production without PUBLIC_API_URL', async () => {
+      const saved = { ...process.env };
+      process.env.NODE_ENV = 'production';
+      delete process.env.PUBLIC_API_URL;
+      try {
+        users.create.mockResolvedValue(makeUser());
+        await service.register(
+          plainToInstance(RegisterDto, {
+            name: 'Ana',
+            email: 'ana@example.com',
+            password: PASSWORD,
+            acceptTerms: true,
+          }),
+        );
+        expect(mail.send).not.toHaveBeenCalled();
+      } finally {
+        process.env = saved;
+      }
+    });
+
+    it('hashes the presented token before consuming it', async () => {
+      users.verifyEmail.mockResolvedValue(makeUser());
+      await expect(controller.verifyEmail('abc')).resolves.toEqual({
+        message: 'Email verified',
+      });
+      expect(users.verifyEmail).toHaveBeenCalledWith(sha256('abc'));
+    });
+
+    it('rejects a missing token without touching storage', async () => {
+      expect(() => controller.verifyEmail(undefined)).toThrow(
+        'Invalid or expired verification link',
+      );
+      expect(users.verifyEmail).not.toHaveBeenCalled();
+    });
+
+    it('lets an unverified user log in', async () => {
+      const hash = await bcrypt.hash(PASSWORD, 4);
+      users.findByEmail.mockResolvedValue(
+        makeUser({ passwordHash: hash, emailVerified: false }),
+      );
+      await expect(service.login(credentials())).resolves.toHaveProperty(
+        'accessToken',
+      );
     });
   });
 

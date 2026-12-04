@@ -10,6 +10,8 @@ export type UserDocument = HydratedDocument<User>;
   toJSON: {
     transform: (_doc, ret: Record<string, unknown>) => {
       delete ret.passwordHash;
+      delete ret.emailVerificationTokenHash;
+      delete ret.emailVerificationExpiresAt;
       delete ret.__v;
       return ret;
     },
@@ -64,6 +66,18 @@ export class User {
   // Terms and privacy consent (ACC-01); absent for seeded admins and admin-created moderators
   @Prop({ type: Date })
   termsAcceptedAt?: Date;
+
+  // Email verification (ACC-02). Defaults to true so existing, seeded, admin- and
+  // moderator-created users stay verified; only self-registration sets false.
+  @Prop({ type: Boolean, default: true })
+  emailVerified: boolean;
+
+  // SHA-256 of the emailed random token; the raw token is never stored.
+  @Prop({ type: String, select: false })
+  emailVerificationTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  emailVerificationExpiresAt?: Date;
 
   // Set when the user deactivates their own account (ACC-12)
   @Prop({ type: Date })

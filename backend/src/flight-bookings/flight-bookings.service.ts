@@ -15,6 +15,7 @@ import { refundStatusOf } from '../refunds/refund-status';
 import type { ClientSession, QueryFilter } from 'mongoose';
 import { Types } from 'mongoose';
 import type { Connection, Model } from 'mongoose';
+import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 import { AirlinesService } from '../airlines/airlines.service';
 import { AirportsService } from '../flights/airports.service';
 import { pageMeta } from '../flights/dto/pagination.dto';
@@ -105,6 +106,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
 
   // FLT-19, FLT-21: turn an active hold into a pending_payment booking.
   async createBooking(dto: CreateFlightBookingDto, actor: FlightActor): Promise<FlightBookingDocument> {
+    assertEmailVerified(actor);
     const hold = await this.holds.findOwnedHold(dto.holdId, actor.userId);
 
     // same request sent twice: give back the booking from the first one

@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   HttpCode,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -12,6 +14,7 @@ import {
 import {
   ApiCookieAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -47,6 +50,23 @@ export class AuthController {
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
+  }
+
+  @ApiOperation({
+    summary: 'Verify an email address from the emailed link (ACC-02)',
+  })
+  @ApiQuery({ name: 'token', required: true })
+  @ApiResponse({ status: 200, description: 'Email verified' })
+  @ApiResponse({
+    status: 400,
+    description: 'Token missing, invalid, expired or already used',
+  })
+  @Get('verify-email')
+  verifyEmail(@Query('token') token?: string) {
+    if (typeof token !== 'string' || !token) {
+      throw new BadRequestException('Invalid or expired verification link');
+    }
+    return this.authService.verifyEmail(token);
   }
 
   @ApiOperation({ summary: 'Log in and set auth cookies' })

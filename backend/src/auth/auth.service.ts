@@ -3,35 +3,73 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { UsersService } from '../users/users.service';
 import { UserDocument } from '../users/user.schema';
 import { UserStatus } from '../enums/user-status.enum';
+import { MailService } from '../notifications/mail.service';
 import { SessionsService } from './sessions.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './auth.types';
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
+const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly sessionsService: SessionsService,
     private readonly jwtService: JwtService,
+    private readonly mailService: MailService,
   ) {}
 
-  register(dto: RegisterDto) {
-    return this.usersService.create({
+  async register(dto: RegisterDto) {
+    const token = randomBytes(32).toString('hex');
+    const user = await this.usersService.create({
       name: dto.name,
       email: dto.email,
       password: dto.password,
       termsAcceptedAt: new Date(),
+      emailVerification: {
+        tokenHash: sha256(token),
+        expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
+      },
     });
+    // MailService never throws, so a mail failure cannot fail registration.
+    const base = this.publicApiUrl();
+    if (base) {
+      await this.mailService.send(
+        user.email,
+        'Verify your email',
+        `Welcome ${user.name}! Confirm your email within 24 hours:\n${base}/api/auth/verify-email?token=${token}`,
+      );
+    }
+    return user;
+  }
+
+  // No localhost fallback in production: a wrong link is worse than no email.
+  private publicApiUrl(): string | null {
+    const configured = process.env.PUBLIC_API_URL;
+    if (configured) return configured.replace(/\/+$/, '');
+    if (process.env.NODE_ENV !== 'production') return 'http://localhost:3000';
+    this.logger.warn('PUBLIC_API_URL is not set; verification email not sent');
+    return null;
+  }
+
+  async verifyEmail(token: string) {
+    await this.usersService.verifyEmail(sha256(token));
+    return { message: 'Email verified' };
   }
 
   async login(dto: LoginDto) {
