@@ -9,8 +9,8 @@ export const ALLOWED_IMAGES: Record<ImageKind, { mime: string; extensions: strin
   png: { mime: 'image/png', extensions: ['.png'] },
 };
 
-/** Default upper bound on files in one multipart request (the blog's per-post cap is 5, in src/blog/blog.constants.ts). */
-export const MAX_FILES_PER_REQUEST = 10;
+/** Upper bound on image files in one request, and the blog's per-post image cap (IMAGES_PER_POST_MAX). */
+export const MAX_FILES_PER_REQUEST = 5;
 
 /** Public URL prefix under the global /api prefix; served by MediaController. */
 export const MEDIA_URL_PREFIX = '/api/media';

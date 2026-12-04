@@ -84,10 +84,8 @@ describe('Member 6 integration bindings (e2e, real services)', () => {
       expect((res.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
     });
 
-    it("I3 another user -> refused (Member 2 answers 404 for someone else's booking), never 200", async () => {
-      const res = await pdf(B);
-      expect([403, 404]).toContain(res.status);
-    });
+    it("I3 another user -> 404 (Member 2's getETicket treats someone else's booking as missing, by design)", () =>
+      pdf(B).expect(404));
   });
 
   it('I4 unknown author -> 404', () => request(ctx.http).get(`/api/authors/${new Types.ObjectId()}`).expect(404));

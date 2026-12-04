@@ -27,7 +27,7 @@ Every method accepts ids as `string` or `ObjectId` and validates them. Errors ar
 - **delete**: same cleanup as when the author deletes it. A post loses its comments, likes and image files; reports on its comments are closed (`parent_post_deleted`). A comment's post `commentCount` is updated.
 - **hide/unhide comment**: keeps the post's `commentCount` equal to the number of visible comments.
 - **review** (hide, unhide, delete): keeps the hotel's rating (average and count) equal to its visible reviews.
-- Audit entries are written to `moderation_audit_logs` for now (`actorId, action, targetType, targetId, details, createdAt`). **To do together:** bind `AuditLogger` to your audit-log service in `ReportsModule` so GET /admin/audit-logs shows them.
+- Audit entries are written to your `auditlogs` collection through `AdminAuditLogger` (bound to `AuditLogger` in `ReportsModule`), in the moderation transaction, so GET /admin/audit-logs shows them. The temporary `moderation_audit_logs` collection no longer exists.
 
 ## Example admin controller
 

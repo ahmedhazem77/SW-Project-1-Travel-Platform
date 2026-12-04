@@ -21,11 +21,9 @@ import type { Response } from 'express';
 import { Auth, CurrentUser } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { MediaImageDto } from './dto/stored-image.dto';
+import { MAX_FILES_PER_REQUEST } from './media.constants';
 import { ImageUpload } from './media.decorators';
 import { MediaService } from './media.service';
-
-/** POST /media/images accepts up to this many files per request. */
-export const MEDIA_UPLOAD_MAX_FILES = 5;
 
 const CONTENT_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -39,7 +37,7 @@ export class MediaController {
 
   @Post('images')
   @Auth()
-  @ImageUpload('images', MEDIA_UPLOAD_MAX_FILES)
+  @ImageUpload('images', MAX_FILES_PER_REQUEST)
   @ApiOperation({
     summary: 'GEN-08: Upload images (any logged-in user)',
     description:
