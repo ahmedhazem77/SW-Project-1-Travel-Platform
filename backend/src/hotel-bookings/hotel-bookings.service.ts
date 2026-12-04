@@ -100,6 +100,45 @@ export class HotelBookingsService {
     };
   }
 
+  /**
+   * BON-01 (admin analytics): bookings confirmed in [from, to], grouped by
+   * hotel and currency. Cancelled and completed bookings stay in: they were
+   * confirmed. Bookings confirmed before confirmedAt existed are dated by
+   * updatedAt (then createdAt). Read-only.
+   */
+  async revenueByHotel(from: Date, to: Date) {
+    const rows = await this.tx.bookings.aggregate<{
+      _id: { providerId: Types.ObjectId; currency: string };
+      bookings: number;
+      grossMinor: number;
+      bookingIds: Types.ObjectId[];
+    }>([
+      {
+        $match: {
+          status: { $in: ['confirmed', 'completed', 'cancelled'] },
+        },
+      },
+      { $addFields: { confirmedOn: { $ifNull: ['$confirmedAt', '$updatedAt', '$createdAt'] } } },
+      { $match: { confirmedOn: { $gte: from, $lte: to } } },
+      {
+        $group: {
+          _id: { providerId: '$hotelId', currency: '$currency' },
+          bookings: { $sum: 1 },
+          grossMinor: { $sum: '$total' },
+          bookingIds: { $push: '$_id' },
+        },
+      },
+      { $sort: { '_id.providerId': 1, '_id.currency': 1 } },
+    ]);
+    return rows.map((r) => ({
+      providerId: r._id.providerId.toString(),
+      currency: r._id.currency,
+      bookings: r.bookings,
+      grossMinor: r.grossMinor,
+      bookingIds: r.bookingIds.map(String),
+    }));
+  }
+
   /** ACC-17: every hotel booking for admins, newest first, optionally by status and creation dates. */
   async listForAdmin(opts: { status?: string; from?: string; to?: string; page?: number; limit?: number }) {
     const statuses = ['pending', 'confirmed', 'expired', 'cancelled', 'completed'];

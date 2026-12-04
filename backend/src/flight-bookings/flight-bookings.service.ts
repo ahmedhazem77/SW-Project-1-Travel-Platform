@@ -199,6 +199,43 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
 
   // For Member 1's admin booking list (ACC-17). Takes the same filters as their
   // QueryBookingsDto: status, a created-date range, and a page.
+  /**
+   * BON-01 (admin analytics): bookings confirmed in [from, to], grouped by the
+   * airline of the first leg and currency. Cancelled bookings stay in: they were confirmed,
+   * and their refunds are what the analytics subtract. Read-only.
+   */
+  async revenueByAirline(from: Date, to: Date) {
+    const rows = await this.bookingModel.aggregate<{
+      _id: { providerId: Types.ObjectId; currency: string };
+      bookings: number;
+      grossMinor: number;
+      bookingIds: Types.ObjectId[];
+    }>([
+      {
+        $match: {
+          status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.CANCELLED] },
+          confirmedAt: { $gte: from, $lte: to },
+        },
+      },
+      {
+        $group: {
+          _id: { providerId: { $arrayElemAt: ['$legs.airlineId', 0] }, currency: '$currency' },
+          bookings: { $sum: 1 },
+          grossMinor: { $sum: '$totalPriceMinor' },
+          bookingIds: { $push: '$_id' },
+        },
+      },
+      { $sort: { '_id.providerId': 1, '_id.currency': 1 } },
+    ]);
+    return rows.map((r) => ({
+      providerId: r._id.providerId.toString(),
+      currency: r._id.currency,
+      bookings: r.bookings,
+      grossMinor: r.grossMinor,
+      bookingIds: r.bookingIds.map(String),
+    }));
+  }
+
   async listForAdmin(opts: {
     status?: string;
     userId?: string;

@@ -71,6 +71,7 @@ export interface BookingRecord {
   idempotencyKey: string;
   requestHash: string;
   acceptedAt?: Date;
+  confirmedAt?: Date;
   paymentId?: string;
   reference?: string;
   quote?: CancellationQuote;
@@ -142,6 +143,7 @@ export const HotelBookingSchema = new Schema<BookingRecord>(
     idempotencyKey: { type: String, required: true },
     requestHash: { type: String, required: true },
     acceptedAt: Date,
+    confirmedAt: Date,
     paymentId: String,
     reference: String,
     quote: Schema.Types.Mixed,
