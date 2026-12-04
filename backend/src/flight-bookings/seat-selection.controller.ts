@@ -40,4 +40,13 @@ export class SeatSelectionController {
   ) {
     return this.seats.choose(id, dto, actor);
   }
+
+  @Get('flight-bookings/:id/seat')
+  @Protected('traveler')
+  @ApiOperation({ summary: 'FLT-28: Seats chosen on my booking' })
+  @ApiOkResponse({ type: BookingSeatsResponseDto })
+  @ApiErrors(400, 403, 404)
+  mine(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
+    return this.seats.forOwner(id, actor);
+  }
 }

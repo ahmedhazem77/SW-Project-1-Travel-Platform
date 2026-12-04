@@ -19,6 +19,7 @@ import {
 import { PageMetaDto, PaginationQueryDto } from '../../flights/dto/pagination.dto';
 import { CabinClass } from '../../flights/schemas/flight.schema';
 import { CancelledBy, FlightBookingStatus } from '../schemas/flight-booking.schema';
+import { SeatAssignmentDto } from './seat.dto';
 
 export class PassengerInputDto {
   @ApiProperty({ example: 'Sara Hassan' })
@@ -165,6 +166,8 @@ export class RefundActionDto {
 }
 
 export class FlightBookingResponseDto {
+  @ApiPropertyOptional({ type: [SeatAssignmentDto], description: 'Chosen seats (single booking GET only)' })
+  seats?: SeatAssignmentDto[];
   @ApiProperty() id: string;
   @ApiProperty() bookingReference: string;
   @ApiProperty({ enum: FlightBookingStatus }) status: FlightBookingStatus;
@@ -205,6 +208,7 @@ export class ETicketResponseDto {
   @ApiProperty() totalPriceMinor: number;
   @ApiProperty() currency: string;
   @ApiProperty() confirmedAt: Date;
+  @ApiProperty({ type: [SeatAssignmentDto] }) seats: SeatAssignmentDto[];
 }
 
 export class ModeratorBookingDto {

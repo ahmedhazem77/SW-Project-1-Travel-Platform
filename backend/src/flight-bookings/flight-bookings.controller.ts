@@ -28,6 +28,7 @@ import {
 import { CreateHoldDto, HoldResponseDto } from './dto/flight-hold.dto';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightHoldsService } from './flight-holds.service';
+import { SeatSelectionService } from './seat-selection.service';
 
 @ApiTags('Flight Bookings')
 @Controller('flight-bookings')
@@ -36,6 +37,7 @@ export class FlightBookingsController {
   constructor(
     private readonly bookings: FlightBookingsService,
     private readonly holds: FlightHoldsService,
+    private readonly seats: SeatSelectionService,
   ) {}
 
   @Post('hold')
@@ -80,7 +82,8 @@ export class FlightBookingsController {
   @ApiOkResponse({ type: FlightBookingResponseDto })
   @ApiErrors(400, 404)
   async findOne(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
-    return FlightBookingsService.toResponse(await this.bookings.findOwned(id, actor.userId));
+    const booking = await this.bookings.findOwned(id, actor.userId);
+    return { ...FlightBookingsService.toResponse(booking), seats: (await this.seats.forBooking(booking._id)).seats };
   }
 
   @Get(':id/cancellation-quote')

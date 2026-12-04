@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
@@ -18,16 +19,24 @@ import { isValidSeat, seatMap } from './seat-map';
 
 const DUPLICATE_KEY = 11000;
 
-// FLT-28. A seat is taken by inserting into flightSeats, where a unique index
+// FLT-28. If a moderator later shrinks a cabin, seats already taken outside the
+// new map stay taken (still unique) and are released on cancel/expiry like any
+// other; only new choices are validated against the current map.
+// A seat is taken by inserting into flightSeats, where a unique index
 // on {flightId, cabinClass, seat} decides races. No read-then-write.
 @Injectable()
-export class SeatSelectionService {
+export class SeatSelectionService implements OnModuleInit {
   constructor(
     @InjectModel(FlightBooking.name) private readonly bookingModel: Model<FlightBooking>,
     @InjectModel(FlightSeat.name) private readonly seatModel: Model<FlightSeat>,
     @InjectConnection() private readonly connection: Connection,
     private readonly flights: FlightsService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    // build the unique indexes before serving, so a clash stops startup
+    await this.seatModel.init();
+  }
 
   async seatMap(flightId: string, cabin: CabinClass): Promise<SeatMapResponseDto> {
     const flight = await this.flights.findById(flightId);
@@ -47,13 +56,11 @@ export class SeatSelectionService {
   // Choosing again for the same passenger and leg moves them: one upsert, so
   // the old seat is freed only if the new one was won.
   async choose(bookingId: string, dto: ChooseSeatDto, actor: FlightActor): Promise<BookingSeatsResponseDto> {
-    const booking = await this.bookingModel.findById(bookingId);
-    if (!booking) throw new NotFoundException('Booking not found');
-    if (!booking.userId.equals(actor.userId)) throw new ForbiddenException('Not your booking');
-
+    const booking = await this.owned(bookingId, actor);
     const legIndex = dto.legIndex ?? 0;
     const leg = booking.legs[legIndex];
     if (!leg) throw new BadRequestException('No such leg');
+    if (leg.departureUtc.getTime() <= Date.now()) throw new ConflictException('This flight has already departed');
     const passenger = booking.passengers[dto.passengerIndex];
     if (!passenger) throw new BadRequestException('No such passenger');
     if (passenger.type === 'infant') throw new BadRequestException('Infants take no seat');
@@ -97,6 +104,17 @@ export class SeatSelectionService {
       throw err;
     }
     return this.forBooking(booking._id);
+  }
+
+  async forOwner(bookingId: string, actor: FlightActor): Promise<BookingSeatsResponseDto> {
+    return this.forBooking((await this.owned(bookingId, actor))._id);
+  }
+
+  private async owned(bookingId: string, actor: FlightActor) {
+    const booking = await this.bookingModel.findById(bookingId);
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (!booking.userId.equals(actor.userId)) throw new ForbiddenException('Not your booking');
+    return booking;
   }
 
   async forBooking(bookingId: Types.ObjectId | string): Promise<BookingSeatsResponseDto> {

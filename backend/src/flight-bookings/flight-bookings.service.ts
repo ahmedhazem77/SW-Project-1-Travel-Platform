@@ -287,6 +287,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       totalPriceMinor: b.totalPriceMinor,
       currency: b.currency,
       confirmedAt: b.confirmedAt ?? b.updatedAt ?? new Date(),
+      seats: (await this.seats.forBooking(b._id)).seats,
     };
   }
 

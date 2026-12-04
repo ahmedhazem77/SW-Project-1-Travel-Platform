@@ -80,17 +80,20 @@ describe('Seat selection (FLT-28)', () => {
   let seq = 500;
   let keySeq = 0;
 
-  async function newFlight(totalSeats: number) {
-    const dep = new Date(Math.ceil((Date.now() + 20 * DAY) / HOUR) * HOUR);
+  async function newFlight(totalSeats: number, opts: { from?: string; to?: string; days?: number } = {}) {
+    const from = opts.from ?? 'CAI';
+    const to = opts.to ?? 'LHR';
+    const tz = (c: string) => (c === 'CAI' ? 'Africa/Cairo' : 'Europe/London');
+    const dep = new Date(Math.ceil((Date.now() + (opts.days ?? 20) * DAY) / HOUR) * HOUR);
     const arr = new Date(dep.getTime() + 5 * HOUR);
     const f = await flights.create(
       {
         airlineId,
         flightNumber: `SA${++seq}`,
-        origin: 'CAI',
-        destination: 'LHR',
-        departureLocal: formatLocalIso(dep, 'Africa/Cairo').slice(0, 16),
-        arrivalLocal: formatLocalIso(arr, 'Europe/London').slice(0, 16),
+        origin: from,
+        destination: to,
+        departureLocal: formatLocalIso(dep, tz(from)).slice(0, 16),
+        arrivalLocal: formatLocalIso(arr, tz(to)).slice(0, 16),
       },
       moderator,
     );
@@ -235,4 +238,58 @@ describe('Seat selection (FLT-28)', () => {
     await seats.releaseForBooking(a.booking._id);
     expect(await taken(String(flight._id))).toEqual([]);
   });
+
+  it('rejects a held booking past its deadline that was not swept yet', async () => {
+    const flight = await newFlight(12);
+    const a = await pending(String(flight._id));
+    await bookingModel.updateOne({ _id: a.booking._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+    await expect(seats.choose(String(a.booking._id), { passengerIndex: 0, seat: '1A' }, a.user)).rejects.toBeInstanceOf(ConflictException);
+    expect(await seatModel.countDocuments()).toBe(0);
+  });
+
+  it('rejects a flight that has departed', async () => {
+    const flight = await newFlight(12);
+    const a = await confirmed(String(flight._id));
+    await bookingModel.updateOne({ _id: a.booking._id }, { $set: { 'legs.0.departureUtc': new Date(Date.now() - 1000) } });
+    await expect(seats.choose(String(a.booking._id), { passengerIndex: 0, seat: '1A' }, a.user)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('picks seats per leg on a round trip', async () => {
+    const out = await newFlight(12);
+    const back = await newFlight(12, { from: 'LHR', to: 'CAI', days: 27 });
+    const user = traveler();
+    const hold = await holds.createHold(
+      {
+        legs: [
+          { flightId: String(out._id), cabinClass: CabinClass.ECONOMY },
+          { flightId: String(back._id), cabinClass: CabinClass.ECONOMY },
+        ],
+        passengers: { adults: 1, children: 0, infants: 0 },
+        idempotencyKey: `rt-key-${Date.now()}`,
+      },
+      user,
+    );
+    const booking = await bookings.createBooking({ holdId: String(hold._id), passengers: [adult()] }, user);
+    const id = String(booking._id);
+    await seats.choose(id, { passengerIndex: 0, seat: '1A' }, user);
+    const res = await seats.choose(id, { passengerIndex: 0, seat: '2B', legIndex: 1 }, user);
+    expect(res.seats).toEqual([
+      { passengerIndex: 0, legIndex: 0, seat: '1A' },
+      { passengerIndex: 0, legIndex: 1, seat: '2B' },
+    ]);
+    expect(await taken(String(out._id))).toEqual(['1A']);
+    expect(await taken(String(back._id))).toEqual(['2B']);
+    await expect(seats.choose(id, { passengerIndex: 0, seat: '1A', legIndex: 2 }, user)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('shows the user their seat on the e-ticket, the booking and the owner read', async () => {
+    const flight = await newFlight(12);
+    const a = await confirmed(String(flight._id));
+    await seats.choose(String(a.booking._id), { passengerIndex: 0, seat: '2D' }, a.user);
+    const ticket = await bookings.getETicket(String(a.booking._id), a.user);
+    expect(ticket.seats).toEqual([{ passengerIndex: 0, legIndex: 0, seat: '2D' }]);
+    expect((await seats.forOwner(String(a.booking._id), a.user)).seats).toHaveLength(1);
+    await expect(seats.forOwner(String(a.booking._id), traveler())).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });
+
