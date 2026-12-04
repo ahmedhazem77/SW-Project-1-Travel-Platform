@@ -23,10 +23,9 @@ export class CreateReportDto {
   @IsEnum(ReportTargetType)
   targetType: ReportTargetType;
 
-  @ApiProperty({ example: '6735f0c2a1b2c3d4e5f60700', description: 'Id of the post, comment or review' })
+  @ApiProperty({ example: '6735f0c2a1b2c3d4e5f60700', description: 'Id of the post, comment, review or itinerary' })
   @IsMongoId()
   targetId: string;
-
   @ApiProperty({ enum: ReportReason, example: ReportReason.SPAM })
   @IsEnum(ReportReason)
   reason: ReportReason;

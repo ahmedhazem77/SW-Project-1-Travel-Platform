@@ -16,7 +16,12 @@ import type { AuthUser } from '../common/auth-placeholders';
 import { LikeStatusDto } from './dto/like-status.dto';
 import { LikesService } from './likes.service';
 
-const ID_PARAM = { name: 'id', description: 'Post id', example: '6735f0c2a1b2c3d4e5f60700' };
+const ID_PARAM = {
+  name: 'id',
+  description: 'Post id',
+  type: String,
+  example: '6735f0c2a1b2c3d4e5f60700'
+}
 
 @ApiTags('Blog - Likes')
 @Controller('posts')

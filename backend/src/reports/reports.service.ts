@@ -10,10 +10,11 @@ import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError } from '../common/transaction';
 import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
 import { Review } from '../reviews/schemas/review.schema';
+import { Itinerary, ItineraryVisibility } from '../itineraries/schemas/itinerary.schema';
+import { UserStatus } from '../enums/user-status.enum';
 import { CreateReportDto, MyReportsQueryDto, ReportDto } from './dto/report.dto';
 import { ReportTargetType, SNAPSHOT_EXCERPT_LENGTH } from './reports.constants';
 import { Report, ReportSnapshot } from './schemas/report.schema';
-
 /** User-facing reporting (GEN-09): create a report, list my reports. */
 @Injectable()
 export class ReportsService {
@@ -23,6 +24,7 @@ export class ReportsService {
     @InjectModel(Comment.name) private readonly comments: Model<Comment>,
     @InjectModel(Review.name) private readonly reviews: Model<Review>,
     private readonly users: UserDirectoryService,
+    @InjectModel(Itinerary.name) private readonly itineraries: Model<Itinerary>,
   ) {}
 
   /**
@@ -130,6 +132,20 @@ export class ReportsService {
           title: null,
           excerpt: comment.content.slice(0, SNAPSHOT_EXCERPT_LENGTH),
         };
+      }
+      case ReportTargetType.ITINERARY: {
+        const itinerary = await this.itineraries.findOne({
+          _id: id, visibility: ItineraryVisibility.PUBLIC, isHidden: { $ne: true },
+        }).lean();
+        if (!itinerary) throw new NotFoundException('Public itinerary not found');
+        const owner = await this.users.findOne(itinerary.ownerId);
+        if (!owner || owner.status === UserStatus.DEACTIVATED) {
+          throw new NotFoundException('Public itinerary not found');
+        }
+        const excerpt = [itinerary.title, ...itinerary.days.flatMap((day) => [
+          day.notes, ...day.activities.map((activity) => activity.title),
+        ])].filter(Boolean).join(' ').slice(0, SNAPSHOT_EXCERPT_LENGTH);
+        return { authorId: itinerary.ownerId, title: itinerary.title, excerpt };
       }
       case ReportTargetType.REVIEW: {
         const review = await this.reviews

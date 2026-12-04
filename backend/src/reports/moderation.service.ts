@@ -15,6 +15,7 @@ import { Comment } from '../comments/schemas/comment.schema';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { runInTransaction } from '../common/transaction';
 import { MediaService } from '../media/media.service';
+import { Itinerary } from '../itineraries/schemas/itinerary.schema';
 import { ReviewsService } from '../reviews/reviews.service';
 import { AuditLogger } from './audit/audit-logger';
 import {
@@ -73,6 +74,7 @@ export class ModerationService {
     private readonly media: MediaService,
     private readonly audit: AuditLogger,
     private readonly notifier: NotificationSender,
+    @InjectModel(Itinerary.name) private readonly itineraries: Model<Itinerary>,
   ) {}
 
   /**
@@ -256,7 +258,19 @@ export class ModerationService {
     });
 
     // After commit: files and notifications can't be rolled back, so they come last.
-    if (filesToDelete.length) await this.media.deleteImages(filesToDelete);
+    if (targetType === ReportTargetType.ITINERARY) {
+      // Clones can share the same physical image. Never remove a referenced file.
+      for (const filename of new Set(filesToDelete)) {
+        try {
+          const referenced = await this.itineraries.exists({ 'days.activities.images.filename': filename });
+          if (!referenced) await this.media.deleteImage(filename);
+        } catch (err) {
+          this.logger.warn(`Could not clean up itinerary image: ${(err as Error).message}`);
+        }
+      }
+    } else if (filesToDelete.length) {
+      await this.media.deleteImages(filesToDelete);
+    }
     if (changed) {
       await this.safeNotify(
         authorId,
@@ -299,6 +313,17 @@ export class ModerationService {
       return { changed: res.modifiedCount === 1, authorId: post.author };
     }
 
+    if (targetType === ReportTargetType.ITINERARY) {
+      const itinerary = await this.itineraries.findById(targetId, { ownerId: 1 }).session(session).lean();
+      if (!itinerary) throw new NotFoundException('Itinerary not found');
+      const res = await this.itineraries.updateOne(
+        { _id: targetId, isHidden: hidden ? { $ne: true } : true },
+        { $set: { isHidden: hidden } },
+        { session },
+      );
+      return { changed: res.modifiedCount === 1, authorId: itinerary.ownerId };
+    }
+
     if (targetType === ReportTargetType.REVIEW) {
       // Keeps the hotel's rating (hotel_review_stats) equal to its visible reviews.
       return this.reviewsService.setHiddenInTransaction(targetId, hidden, session);
@@ -338,6 +363,14 @@ export class ModerationService {
       const files = await this.postsService.deletePostTree(targetId, session);
       onFiles(files ?? []);
       return { changed: true, authorId: post.author };
+    }
+    if (targetType === ReportTargetType.ITINERARY) {
+      const itinerary = await this.itineraries.findOneAndDelete({ _id: targetId }, { session }).lean();
+      if (!itinerary) throw new NotFoundException('Itinerary not found');
+      onFiles(itinerary.days.flatMap((day) => day.activities.flatMap((activity) =>
+        activity.images.map((image) => image.filename),
+      )).filter((filename): filename is string => typeof filename === 'string' && filename.length > 0));
+      return { changed: true, authorId: itinerary.ownerId };
     }
     if (targetType === ReportTargetType.REVIEW) {
       const review = await this.reviewsService.deleteInTransaction({ _id: targetId }, session);

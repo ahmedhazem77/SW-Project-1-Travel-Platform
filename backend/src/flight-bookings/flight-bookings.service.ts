@@ -51,6 +51,7 @@ import {
   FlightBookingStatus,
 } from './schemas/flight-booking.schema';
 import { FlightHoldStatus } from './schemas/flight-hold.schema';
+import type { AdminBookingFilter, AdminBookingSummary } from '../common/admin-booking-read';
 
 function isDuplicateKey(err: unknown): boolean {
   return (err as { code?: number } | null)?.code === 11000;
@@ -250,6 +251,22 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     }
     if (Object.keys(created).length) filter.createdAt = created;
     return this.page(filter, opts.page ?? 1, opts.limit ?? 10);
+  }
+
+  // Administrative summary reads deliberately exclude passenger documents and internal actions.
+  async countAdminBookings(filter: AdminBookingFilter): Promise<number> {
+    return this.bookingModel.countDocuments(filter as QueryFilter<FlightBooking>).exec();
+  }
+
+  async readAdminBookings(filter: AdminBookingFilter, offset: number, limit: number): Promise<AdminBookingSummary[]> {
+    const rows = await this.bookingModel.find(filter as QueryFilter<FlightBooking>)
+      .select('_id userId bookingReference status totalPriceMinor currency createdAt')
+      .sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec();
+    return rows.map((row) => ({
+      id: String(row._id), type: 'flight', userId: String(row.userId),
+      bookingReference: row.bookingReference, status: row.status,
+      amountMinor: row.totalPriceMinor, currency: row.currency, createdAt: row.createdAt!,
+    }));
   }
 
   // ACC-12: Member 1 blocks deleting an account that still has a confirmed

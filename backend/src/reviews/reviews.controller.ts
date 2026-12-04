@@ -49,7 +49,7 @@ export class ReviewsController {
   @ApiOperation({
     summary: 'HTL-23: Review a completed hotel stay (booking owner only, one review per booking)',
   })
-  @ApiParam({ name: 'id', description: 'Hotel booking id', example: '6738b1c2d3e4f5a6b7c8d9e0' })
+  @ApiParam({ name: 'id', type: String, description: 'Hotel booking id', example: '6738b1c2d3e4f5a6b7c8d9e0' })
   @ApiCreatedResponse({ type: ReviewDto })
   @ApiBadRequestResponse(INVALID)
   @ApiForbiddenResponse({ description: 'Stay not completed (pending, confirmed, expired or cancelled)' })
@@ -67,7 +67,7 @@ export class ReviewsController {
   @ApiOperation({
     summary: "HTL-24: List a hotel's reviews (public, paginated, newest | highest | lowest)",
   })
-  @ApiParam({ name: 'id', description: 'Hotel id', example: '6738a1b2c3d4e5f6a7b8c9d0' })
+  @ApiParam({ name: 'id', type: String, description: 'Hotel id', example: '6738a1b2c3d4e5f6a7b8c9d0' })
   @ApiPaginatedResponse(ReviewDto)
   @ApiBadRequestResponse(INVALID)
   @ApiNotFoundResponse({ description: 'Hotel not found' })
@@ -81,7 +81,7 @@ export class ReviewsController {
   @Patch('reviews/:id')
   @Auth(Role.USER)
   @ApiOperation({ summary: 'HTL-23: Edit own review (rating and/or comment)' })
-  @ApiParam({ name: 'id', description: 'Review id' })
+  @ApiParam({ name: 'id', type: String, description: 'Review id' })
   @ApiOkResponse({ type: ReviewDto })
   @ApiBadRequestResponse(INVALID)
   @ApiForbiddenResponse({ description: 'Not the author, or hidden by a moderator' })
@@ -101,7 +101,7 @@ export class ReviewsController {
     summary: 'HTL-23: Delete own review',
     description: 'The booking can then be reviewed again.',
   })
-  @ApiParam({ name: 'id', description: 'Review id' })
+  @ApiParam({ name: 'id', type: String, description: 'Review id' })
   @ApiNoContentResponse({ description: 'Deleted' })
   @ApiBadRequestResponse(INVALID)
   @ApiForbiddenResponse({ description: 'Not the author' })

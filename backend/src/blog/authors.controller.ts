@@ -31,7 +31,7 @@ export class AuthorsController {
       'When logged in, each post also has likedByMe. ' +
       'Until Member 1\'s users exist, an unknown id returns an empty profile instead of 404.',
   })
-  @ApiParam({ name: 'id', description: 'Author (User) id', example: '507f1f77bcf86cd799439011' })
+  @ApiParam({ name: 'id', type: String, description: 'Author (User) id', example: '507f1f77bcf86cd799439011' })
   @ApiOkResponse({ type: AuthorProfileDto })
   @ApiBadRequestResponse({ description: 'Invalid ObjectId or query' })
   @ApiNotFoundResponse({

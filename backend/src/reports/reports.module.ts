@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { BlogModule } from '../blog/blog.module';
 import { CommentsModule } from '../comments/comments.module';
+import { Itinerary, ItinerarySchema } from '../itineraries/schemas/itinerary.schema';
 import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminModerationAdapter } from './admin-moderation.adapter';
@@ -23,7 +24,10 @@ import { ReportsService } from './reports.service';
     ReviewsModule,
     MediaModule,
     NotificationSenderModule,
-    MongooseModule.forFeature([{ name: ModerationAuditLog.name, schema: ModerationAuditLogSchema }]),
+    MongooseModule.forFeature([
+      { name: ModerationAuditLog.name, schema: ModerationAuditLogSchema },
+      { name: Itinerary.name, schema: ItinerarySchema },
+    ]),
   ],
   controllers: [ReportsController],
   providers: [
