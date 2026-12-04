@@ -16,6 +16,8 @@ import { ItinerariesService } from './itineraries.service';
 import { ExchangeRatesService } from './exchange-rates.service';
 import { MediaService } from '../media/media.service';
 import { UsersService } from '../users/users.service';
+import { ReferenceLookupService } from '../reference/reference-lookup.service';
+import { CurrencyService } from '../reference/currency.service';
 import { Country, CountrySchema } from '../reference/schemas/country.schema';
 import { City, CitySchema } from '../reference/schemas/city.schema';
 import { AirportsService } from '../flights/airports.service';
@@ -58,6 +60,8 @@ describe('Itineraries MongoDB persistence', () => {
       ],
       providers: [
         ItinerariesService,
+        ReferenceLookupService,
+        CurrencyService,
         {
           provide: MediaService,
           useValue: {},
@@ -255,4 +259,34 @@ describe('Itineraries MongoDB persistence', () => {
     const saved = await itineraryModel.findById(created._id).exec();
     expect(saved?.transportCosts[0].mode).toBe('train');
   });
+
+  it('keeps exactly 60 days when two addDay calls race at 59 days', async () => {
+    const userId = new Types.ObjectId().toString();
+    const { country, city } = await createReferenceCity();
+    const created = await service.create(
+      {
+        title: 'Long trip',
+        startDate: '2026-12-10',
+        countryIds: [country._id.toString()],
+      },
+      userId,
+    );
+    const itineraryId = created._id.toString();
+    for (let i = 0; i < 59; i += 1) {
+      await service.addDay(itineraryId, userId, { cityId: city._id.toString() });
+    }
+
+    const results = await Promise.allSettled([
+      service.addDay(itineraryId, userId, { cityId: city._id.toString() }),
+      service.addDay(itineraryId, userId, { cityId: city._id.toString() }),
+    ]);
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+    const saved = await itineraryModel.findById(itineraryId).exec();
+    expect(saved?.days).toHaveLength(60);
+    expect(saved?.days.map((d) => d.order)).toEqual(
+      Array.from({ length: 60 }, (_, n) => n + 1),
+    );
+  }, 60000);
 });

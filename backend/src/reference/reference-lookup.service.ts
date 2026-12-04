@@ -84,6 +84,51 @@ export class ReferenceLookupService {
     return { city: result.city, country: result.country };
   }
 
+  /** The city's code and name, or null for a malformed or unknown id. */
+  async findCity(cityId: ReferenceId): Promise<LookupCity | null> {
+    const oid = toObjectId(cityId);
+    if (!oid) return null;
+    const city = await this.cities.findById(oid).select('code name').lean().exec();
+    return city ? { id: city._id.toString(), code: city.code, name: city.name } : null;
+  }
+
+  /** True when every id (duplicates ignored) is an existing country. */
+  async allCountriesExist(countryIds: ReferenceId[]): Promise<boolean> {
+    const oids = this.distinctObjectIds(countryIds);
+    if (!oids) return false;
+    const found = await this.countries.find({ _id: { $in: oids } }).select('_id').lean().exec();
+    return found.length === oids.length;
+  }
+
+  /** True when every city exists and belongs to one of the given countries. */
+  async allCitiesInCountries(cityIds: ReferenceId[], countryIds: ReferenceId[]): Promise<boolean> {
+    const cityOids = this.distinctObjectIds(cityIds);
+    const countryOids = this.distinctObjectIds(countryIds);
+    if (!cityOids || !countryOids) return false;
+    const found = await this.cities.find({ _id: { $in: cityOids } }).select('_id country').lean().exec();
+    return (
+      found.length === cityOids.length &&
+      found.every((city) => countryOids.some((countryId) => countryId.equals(city.country)))
+    );
+  }
+
+  /** Ids of the countries and cities whose name or code matches (for keyword search). */
+  async searchIds(matcher: RegExp): Promise<{ countryIds: Types.ObjectId[]; cityIds: Types.ObjectId[] }> {
+    const filter = { $or: [{ name: matcher }, { code: matcher }] };
+    const [countries, cities] = await Promise.all([
+      this.countries.find(filter).select('_id').lean().exec(),
+      this.cities.find(filter).select('_id').lean().exec(),
+    ]);
+    return { countryIds: countries.map((c) => c._id), cityIds: cities.map((c) => c._id) };
+  }
+
+  private distinctObjectIds(ids: ReferenceId[]): Types.ObjectId[] | null {
+    const oids = ids.map(toObjectId);
+    if (oids.some((oid) => oid === null)) return null;
+    const unique = new Map((oids as Types.ObjectId[]).map((oid) => [oid.toString(), oid]));
+    return [...unique.values()];
+  }
+
   /** Member 3's ReferencePort.validateDestination: resolves on a match, 400 otherwise. */
   async validateDestination(cityId: Types.ObjectId, countryId: Types.ObjectId): Promise<void> {
     await this.assertCityInCountry(cityId, countryId);

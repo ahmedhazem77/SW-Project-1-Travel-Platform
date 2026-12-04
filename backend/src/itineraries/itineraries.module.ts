@@ -29,6 +29,10 @@ import {
   ExchangeRateSchema,
 } from './schemas/exchange-rate.schema';
 
+/**
+ * Reference data (countries, cities, currencies) is reached only through
+ * ReferenceModule's exported lookup and currency services, never its models.
+ */
 @Module({
   imports: [
     MongooseModule.forFeature([

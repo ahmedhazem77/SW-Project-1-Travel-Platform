@@ -3,6 +3,7 @@ import {
   IsMongoId,
   IsOptional,
   IsString,
+  MaxLength,
 } from 'class-validator';
 
 import { ApiPropertyOptional } from '@nestjs/swagger';
@@ -18,9 +19,11 @@ export class UpdateDayDto {
 
   @ApiPropertyOptional({
     description: 'Updated notes for this itinerary day',
+    maxLength: 2000,
     example: 'Visit the Colosseum in the morning',
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 }

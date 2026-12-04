@@ -20,8 +20,6 @@ import { PaymentsModule } from './payments/payments.module';
 import { RefundsModule } from './refunds/refunds.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
-import { ActivitiesModule } from './activities/activities.module';
-import { BudgetsModule } from './budgets/budgets.module';
 import { BlogModule } from './blog/blog.module';
 import { CommentsModule } from './comments/comments.module';
 import { ReportsModule } from './reports/reports.module';
@@ -97,9 +95,7 @@ import type {
 
     ItinerariesModule,
 
-    ActivitiesModule,
 
-    BudgetsModule,
 
     BlogModule,
 
