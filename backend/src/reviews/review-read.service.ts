@@ -89,6 +89,9 @@ export class ReviewReadService {
         stayMonth: d.stayMonth,
         createdAt: d.createdAt,
         editedAt: d.editedAt ?? null,
+        reply: d.reply
+          ? { text: d.reply.text, moderatorId: d.reply.moderatorId.toString(), at: d.reply.at }
+          : null,
       };
     });
   }

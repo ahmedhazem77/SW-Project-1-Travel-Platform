@@ -9,6 +9,7 @@ export const RATING_MIN = 1;
 export const RATING_MAX = 5;
 export const REVIEW_COMMENT_MIN = 10;
 export const REVIEW_COMMENT_MAX = 1000;
+export const REVIEW_REPLY_MAX = 1000;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -29,6 +30,27 @@ export class CreateReviewDto {
   @IsString()
   @Length(REVIEW_COMMENT_MIN, REVIEW_COMMENT_MAX)
   comment: string;
+}
+
+/** POST /reviews/:id/reply (HTL-26) */
+export class ReplyReviewDto {
+  @ApiProperty({ minLength: 1, maxLength: REVIEW_REPLY_MAX, example: 'Thank you for staying with us!' })
+  @Transform(trim)
+  @IsString()
+  @Length(1, REVIEW_REPLY_MAX)
+  text: string;
+}
+
+/** The hotel's reply to a review. */
+export class ReviewReplyDto {
+  @ApiProperty({ example: 'Thank you for staying with us!' })
+  text: string;
+
+  @ApiProperty({ example: '6738d1e2f3a4b5c6d7e8f901', description: 'The replying hotel moderator' })
+  moderatorId: string;
+
+  @ApiProperty({ example: '2026-11-15T09:00:00.000Z' })
+  at: Date;
 }
 
 /** PATCH /reviews/:id: rating and/or comment. */
@@ -73,6 +95,9 @@ export class ReviewDto {
 
   @ApiProperty({ nullable: true, type: Date, description: 'Set if the reviewer edited the review', example: null })
   editedAt: Date | null;
+
+  @ApiProperty({ type: ReviewReplyDto, nullable: true, description: "The hotel's reply, if any" })
+  reply: ReviewReplyDto | null;
 }
 
 /** Rating of one hotel: average of visible reviews (1 decimal), null when there are none. */

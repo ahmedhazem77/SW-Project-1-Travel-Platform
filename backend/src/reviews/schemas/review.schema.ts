@@ -42,6 +42,14 @@ export class Review {
   @Prop({ type: Date, default: null })
   editedAt: Date | null;
 
+  /** HTL-26: the hotel's one reply, written by a moderator assigned to the hotel. */
+  @Prop({
+    type: { text: String, moderatorId: MongooseSchema.Types.ObjectId, at: Date },
+    _id: false,
+    default: null,
+  })
+  reply: { text: string; moderatorId: Types.ObjectId; at: Date } | null;
+
   createdAt: Date;
   updatedAt: Date;
 }

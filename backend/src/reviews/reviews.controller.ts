@@ -29,7 +29,7 @@ import { Auth, CurrentUser, Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
-import { CreateReviewDto, ListReviewsQueryDto, ReviewDto, UpdateReviewDto } from './dto/review.dto';
+import { CreateReviewDto, ListReviewsQueryDto, ReplyReviewDto, ReviewDto, UpdateReviewDto } from './dto/review.dto';
 import { ReviewsService } from './reviews.service';
 
 const INVALID = { description: 'Invalid ObjectId or invalid input' };
@@ -92,6 +92,25 @@ export class ReviewsController {
     @Body() dto: UpdateReviewDto,
   ): Promise<ReviewDto> {
     return this.reviews.update(id, user, dto);
+  }
+
+  @Post('reviews/:id/reply')
+  @Auth(Role.HOTEL_MODERATOR)
+  @ApiOperation({
+    summary: "HTL-26: Reply to a review (moderator assigned to the review's hotel, one reply per review)",
+  })
+  @ApiParam({ name: 'id', description: 'Review id' })
+  @ApiCreatedResponse({ type: ReviewDto })
+  @ApiBadRequestResponse(INVALID)
+  @ApiForbiddenResponse({ description: 'Not a hotel moderator assigned to this hotel' })
+  @ApiNotFoundResponse({ description: 'Review not found' })
+  @ApiConflictResponse({ description: 'This review already has a reply' })
+  reply(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ReplyReviewDto,
+  ): Promise<ReviewDto> {
+    return this.reviews.reply(id, user, dto);
   }
 
   @Delete('reviews/:id')
