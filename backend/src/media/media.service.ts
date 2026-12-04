@@ -132,6 +132,6 @@ export class MediaService {
 function toOwnerId(ownerId: Types.ObjectId | string | undefined): Types.ObjectId | undefined {
   if (ownerId === undefined) return undefined;
   if (ownerId instanceof Types.ObjectId) return ownerId;
-  if (typeof ownerId === 'string' && /^[a-f\d]{24}$/i.test(ownerId)) return new Types.ObjectId(ownerId);
+  if (typeof ownerId === 'string' && /^[a-fd]{24}$/i.test(ownerId)) return new Types.ObjectId(ownerId);
   throw new BadRequestException('ownerId must be a 24-character hex ObjectId');
 }

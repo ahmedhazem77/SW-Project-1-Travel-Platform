@@ -311,12 +311,16 @@ describe('Flight authentication and airline assignment through the production Ap
     await agent.put(`/api/airlines/${airlineA}/baggage-policy`).send(baggage(4000)).expect(200);
   });
 
-  // ------------------------------------------------------------ what this does not prove
+  // ------------------------------------------------------------ admin provisioning
 
-  it('admin provisioning is not part of this proof: it is still a stub (501)', async () => {
+  it('admin can provision a moderator for an existing airline', async () => {
     const res = await adminAgent
       .post('/api/admin/moderators')
       .send({ name: 'Prov', email: email('prov'), role: 'airline_moderator', providerId: airlineA, temporaryPassword: 'TempPass1x' });
-    expect(res.status).toBe(501); // AdminIntegrationsService.providerExists throws NotImplementedException
+    expect(res.status).toBe(201);
+    expect(res.body.role).toBe('airline_moderator');
+    expect(res.body._id).toMatch(/^[a-f0-9]{24}$/i);
+    expect(res.body).not.toHaveProperty('passwordHash');
+    expect(res.body.mustChangePassword).toBe(true);
   });
 });

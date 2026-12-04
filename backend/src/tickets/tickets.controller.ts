@@ -37,7 +37,7 @@ export class TicketsController {
       'Departure/arrival times are shown in each airport\'s local IANA time zone. ' +
       'Passenger names are printed in passport (Latin) spelling; the PDF font supports Latin characters only.',
   })
-  @ApiParam({ name: 'id', description: 'Flight booking id' })
+  @ApiParam({ name: 'id', type: String, description: 'Flight booking id' })
   @ApiProduces('application/pdf')
   @ApiOkResponse({
     description: 'PDF file',

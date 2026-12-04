@@ -124,6 +124,7 @@ export class AdminService {
       type,
       providerId,
       active ? 'active' : 'inactive',
+      adminId,
     );
     await this.auditService.log({
       actorId: adminId,
@@ -177,7 +178,7 @@ export class AdminService {
   }
 
   async hideContent(type: ContentType, id: string, adminId: string) {
-    await this.integrations.hideContent(type, id);
+    await this.integrations.hideContent(type, id, adminId);
     await this.auditService.log({
       actorId: adminId,
       action: AuditAction.CONTENT_HIDDEN,
@@ -188,7 +189,7 @@ export class AdminService {
   }
 
   async deleteContent(type: ContentType, id: string, adminId: string) {
-    await this.integrations.deleteContent(type, id);
+    await this.integrations.deleteContent(type, id, adminId);
     await this.auditService.log({
       actorId: adminId,
       action: AuditAction.CONTENT_DELETED,

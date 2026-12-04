@@ -315,11 +315,11 @@ describe('ModerationService (e2e)', () => {
       expect(await ctx.db.collection('posts').findOne({ _id: new Types.ObjectId(P2) })).toBeNull();
     });
 
-    it("M20 bad action or Member 5's 'itinerary' type -> 400", async () => {
+    it('M20 invalid action -> 400 and missing itinerary -> 404', async () => {
       const P = await publish();
       const r = await report(B, 'post', P);
       await expect(adapter.resolveReport(r, 'ban', ADMIN)).rejects.toBeInstanceOf(BadRequestException);
-      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

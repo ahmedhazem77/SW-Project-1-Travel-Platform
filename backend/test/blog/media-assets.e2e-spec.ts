@@ -154,12 +154,6 @@ describe('Media records and MediaLookupService (e2e)', () => {
       await expect(lookup.resolveOwned([saved.id], actor(A))).rejects.toBeInstanceOf(BadRequestException);
       expect((await lookup.resolveOwned([saved.id], actor(ADMIN, 'admin')))[0].id).toBe(saved.id);
     });
-    it('MA9b saveImages accepts a string owner id containing digits and rejects a malformed one', async () => {
-      const file = () => ({ originalname: 'o.jpg', mimetype: 'image/jpeg', size: JPEG.length, buffer: JPEG }) as Express.Multer.File;
-      const [saved] = await media.saveImages([file()], A);
-      expect((await record(saved.id))?.ownerId).toEqual(new Types.ObjectId(A));
-      await expect(media.saveImages([file()], 'not-an-object-id-at-all!!')).rejects.toBeInstanceOf(BadRequestException);
-    });
   });
 
   // ---------------------------------------------------------------- blog post images

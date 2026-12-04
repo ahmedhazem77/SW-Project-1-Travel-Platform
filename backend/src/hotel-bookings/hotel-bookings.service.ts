@@ -6,6 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
+import type { QueryFilter } from 'mongoose';
+import type { BookingRecord } from './schemas/hotel-booking.schema';
+import type { AdminBookingFilter, AdminBookingSummary } from '../common/admin-booking-read';
 import { InventoryTransactionService } from './inventory-transaction.service';
 import { HotelDependencies } from '../hotels/hotel-dependencies';
 import type { Actor } from '../hotels/hotel-dependencies';
@@ -48,6 +51,23 @@ export class HotelBookingsService {
     b = await this.tx.bookings.findById(id).lean().orFail();
     return bookingView(b);
   }
+  async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
+    const bookings = await this.tx.bookings
+      .find({
+        ownerId: new Types.ObjectId(userId),
+        status: 'confirmed',
+      })
+      .select('checkOut terms.timeZone')
+      .lean();
+
+    const now = this.tx.clock.now();
+
+    return bookings.some(
+      (booking) =>
+        booking.checkOut >= localDateAt(now, booking.terms.timeZone),
+    );
+  }
+
   async listOwner(
     actor: Actor,
     input: {
@@ -95,39 +115,6 @@ export class HotelBookingsService {
       limit: q.limit,
     };
   }
-
-  /** ACC-17: every hotel booking for admins, newest first, optionally by status and creation dates. */
-  async listForAdmin(opts: { status?: string; from?: string; to?: string; page?: number; limit?: number }) {
-    const statuses = ['pending', 'confirmed', 'expired', 'cancelled', 'completed'];
-    if (opts.status && !statuses.includes(opts.status)) {
-      invalid(`status must be one of ${statuses.join(', ')}`);
-    }
-    const page = opts.page ?? 1;
-    const limit = opts.limit ?? 10;
-    const createdAt: Record<string, Date> = {};
-    if (opts.from) createdAt.$gte = new Date(opts.from);
-    if (opts.to) createdAt.$lte = new Date(opts.to);
-    if (Object.values(createdAt).some((d) => Number.isNaN(d.getTime()))) invalid('from and to must be valid dates');
-    const where = { ...(opts.status ? { status: opts.status as BookingStatus } : {}), ...(Object.keys(createdAt).length ? { createdAt } : {}) };
-    const [rows, total] = await Promise.all([
-      this.tx.bookings.find(where).sort({ createdAt: -1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean(),
-      this.tx.bookings.countDocuments(where),
-    ]);
-    return { items: rows.map(bookingView), total, page, limit };
-  }
-  /**
-   * ACC-12 (Member 1's account deactivation): true when the user has a confirmed
-   * stay that has not started yet. Check-in is compared with today in the hotel's
-   * own time zone, as the lifecycle does for checkout.
-   */
-  async hasUpcomingConfirmedBookings(ownerId: Types.ObjectId | string): Promise<boolean> {
-    const now = this.tx.clock.now();
-    const rows = await this.tx.bookings
-      .find({ ownerId: new Types.ObjectId(ownerId), status: 'confirmed' })
-      .select({ checkIn: 1, 'terms.timeZone': 1 })
-      .lean();
-    return rows.some((b) => b.checkIn >= localDateAt(now, b.terms.timeZone));
-  }
   async listHotel(
     actor: Actor,
     hotelId: Types.ObjectId,
@@ -157,6 +144,22 @@ export class HotelBookingsService {
       limit: q.limit,
     };
   }
+  // Administrative summary reads use stored booking state; no inventory mutations.
+  async countAdminBookings(filter: AdminBookingFilter): Promise<number> {
+    return this.tx.bookings.countDocuments(filter as QueryFilter<BookingRecord>).exec();
+  }
+
+  async readAdminBookings(filter: AdminBookingFilter, offset: number, limit: number): Promise<AdminBookingSummary[]> {
+    const rows = await this.tx.bookings.find(filter as QueryFilter<BookingRecord>)
+      .select('_id ownerId reference status total currency createdAt')
+      .sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec();
+    return rows.map((row) => ({
+      id: String(row._id), type: 'hotel', userId: String(row.ownerId),
+      bookingReference: row.reference ?? null, status: row.status,
+      amountMinor: row.total, currency: row.currency, createdAt: row.createdAt,
+    }));
+  }
+
   async create(
     actor: Actor,
     value: CreateBookingDto,

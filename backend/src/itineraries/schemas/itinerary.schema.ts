@@ -69,6 +69,10 @@ export class Itinerary {
   })
   visibility!: ItineraryVisibility;
 
+  // Only moderation may change this flag; owner visibility updates cannot clear it.
+  @Prop({ type: Boolean, default: false })
+  isHidden?: boolean;
+
   @Prop({
     type: MongooseSchema.Types.ObjectId,
     ref: 'Itinerary',

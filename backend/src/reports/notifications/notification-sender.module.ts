@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
-import { LoggingNotificationSender, NotificationSender } from './notification-sender';
+import { NotificationSender } from './notification-sender';
+import { NotificationsModule } from '../../notifications/notifications.module';
+import { CommunityNotificationsSender } from '../../notifications/receivers/community-notifications.sender';
 
 /**
  * One NotificationSender for comments (new comment on your post) and
@@ -7,10 +9,8 @@ import { LoggingNotificationSender, NotificationSender } from './notification-se
  * it without importing each other.
  */
 @Module({
-  providers: [
-    // TODO: Member 4: swap for an adapter around their notifications service.
-    { provide: NotificationSender, useClass: LoggingNotificationSender },
-  ],
+  imports: [NotificationsModule],
+  providers: [{ provide: NotificationSender, useExisting: CommunityNotificationsSender }],
   exports: [NotificationSender],
 })
 export class NotificationSenderModule {}

@@ -27,7 +27,7 @@ export class ReportsController {
   @Post()
   @Auth(...REPORTER_ROLES)
   @ApiOperation({
-    summary: 'GEN-09: Report a post, comment or hotel review',
+    summary: 'GEN-09: Report a post, comment, hotel review or itinerary',
     description:
       'One pending report per user per item. ' +
       'Description is required when reason is "other".',

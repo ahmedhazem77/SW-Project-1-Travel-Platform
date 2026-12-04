@@ -1493,6 +1493,7 @@ const filter: Record<string, unknown> & {
   visibility: ItineraryVisibility;
 } = {
   visibility: ItineraryVisibility.PUBLIC,
+  isHidden: { $ne: true },
 };
 
     // 2. Search by title if a search term is provided
@@ -1645,6 +1646,7 @@ const filter: Record<string, unknown> & {
     const source = await this.itineraryModel.findOne({
       _id: sourceId,
       visibility: ItineraryVisibility.PUBLIC,
+      isHidden: { $ne: true },
     }).exec();
     if (!source) {
       throw new NotFoundException(
@@ -1718,6 +1720,7 @@ const filter: Record<string, unknown> & {
       .findOne({
         _id: new Types.ObjectId(itineraryId),
         visibility: ItineraryVisibility.PUBLIC,
+        isHidden: { $ne: true },
       })
       .exec();
     if (!itinerary) {

@@ -38,7 +38,7 @@ import { PostDetailDto, PostSummaryDto } from './dto/post-response.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
 
-const ID_PARAM = { name: 'id', description: 'Post id', example: '6735f0c2a1b2c3d4e5f60700' };
+const ID_PARAM = { name: 'id', description: 'Post id', type: String, example: '6735f0c2a1b2c3d4e5f60700' };
 const INVALID_ID = { description: 'Invalid ObjectId or invalid input' };
 const NOT_FOUND = { description: 'Post not found (or a draft/hidden post of another user)' };
 const NOT_OWNER = { description: "Not the author, or the post was hidden by a moderator" };
@@ -167,7 +167,7 @@ export class PostsController {
   @Auth(Role.USER)
   @ApiOperation({ summary: 'BLG-10: Remove an image from own post (deletes the file too)' })
   @ApiParam(ID_PARAM)
-  @ApiParam({ name: 'imageId', description: 'Image id from the post\'s images[].id' })
+  @ApiParam({ name: 'imageId', type: String, description: 'Image id from the post\'s images[].id' })
   @ApiNoContentResponse({ description: 'Deleted' })
   @ApiBadRequestResponse(INVALID_ID)
   @ApiForbiddenResponse(NOT_OWNER)

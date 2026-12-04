@@ -31,8 +31,8 @@ import { AppValidationPipe } from '../common/validation.pipe';
 import { CommentsService } from './comments.service';
 import { CommentContentDto, CommentDto, ListCommentsQueryDto } from './dto/comment.dto';
 
-const POST_ID = { name: 'id', description: 'Post id', example: '6735f0c2a1b2c3d4e5f60700' };
-const COMMENT_ID = { name: 'id', description: 'Comment id', example: '6736a1b2c3d4e5f607182930' };
+const POST_ID = { name: 'id', type: String, description: 'Post id', example: '6735f0c2a1b2c3d4e5f60700' };
+const COMMENT_ID = { name: 'id', type: String, description: 'Comment id', example: '6736a1b2c3d4e5f607182930' };
 const INVALID = { description: 'Invalid ObjectId or invalid input' };
 
 /** Routes span /posts/:id/comments and /comments/:id, so no controller-level prefix. */

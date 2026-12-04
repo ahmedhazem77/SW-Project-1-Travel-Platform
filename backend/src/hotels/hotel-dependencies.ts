@@ -1,9 +1,12 @@
 import {
   Inject,
   Injectable,
+  Optional,
   ForbiddenException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Types } from 'mongoose';
 import type { Request } from 'express';
 import type { BookingAction } from '../hotel-bookings/schemas/hotel-booking.schema';
@@ -12,7 +15,7 @@ export interface Actor {
   role: 'traveler' | 'hotel_moderator' | 'admin';
 }
 export interface IdentityPort {
-  authenticate(request: Request): Promise<Actor>;
+  authenticate(request: Request, context?: ExecutionContext): Promise<Actor>;
   assertHotelAssignment(actor: Actor, hotelId: Types.ObjectId): Promise<void>;
   guestNames(
     userIds: readonly Types.ObjectId[],
@@ -60,6 +63,14 @@ export const HOTEL_IDENTITY = Symbol('HOTEL_IDENTITY'),
   HOTEL_REVIEWS = Symbol('HOTEL_REVIEWS'),
   HOTEL_PAYMENTS = Symbol('HOTEL_PAYMENTS'),
   HOTEL_NOTIFICATIONS = Symbol('HOTEL_NOTIFICATIONS');
+// Distinct composition token: local test overrides retain precedence.
+export const HOTEL_RUNTIME_BINDINGS = Symbol('HOTEL_RUNTIME_BINDINGS');
+export interface HotelRuntimeBindings {
+  identity: IdentityPort;
+  reference: ReferencePort;
+  payments: ActionPort;
+  notifications: ActionPort;
+}
 function required<T>(port: T | null, name: string): T {
   if (!port)
     throw new ServiceUnavailableException(
@@ -77,10 +88,35 @@ export class HotelDependencies {
     @Inject(HOTEL_PAYMENTS) private readonly payments: ActionPort | null,
     @Inject(HOTEL_NOTIFICATIONS)
     private readonly notifications: ActionPort | null,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
-  async authenticate(request: Request): Promise<Actor> {
-    const actor = await required(this.identity, 'identity').authenticate(
+  // Look up application bindings only on use. Eagerly importing Auth/Payments
+  // here would couple every hotel test/consumer to their full dependency graph.
+  private runtime<K extends keyof HotelRuntimeBindings>(key: K): HotelRuntimeBindings[K] | null {
+    try {
+      return this.moduleRef?.get<HotelRuntimeBindings>(HOTEL_RUNTIME_BINDINGS, {
+        strict: false,
+      })?.[key] ?? null;
+    } catch {
+      return null;
+    }
+  }
+  private get identityPort() {
+    return this.identity ?? this.runtime('identity');
+  }
+  private get referencePort() {
+    return this.reference ?? this.runtime('reference');
+  }
+  private get paymentsPort() {
+    return this.payments ?? this.runtime('payments');
+  }
+  private get notificationsPort() {
+    return this.notifications ?? this.runtime('notifications');
+  }
+  async authenticate(request: Request, context?: ExecutionContext): Promise<Actor> {
+    const actor = await required(this.identityPort, 'identity').authenticate(
       request,
+      context,
     );
     if (
       !(actor.userId instanceof Types.ObjectId) ||
@@ -92,13 +128,13 @@ export class HotelDependencies {
   async assertModerator(actor: Actor, hotelId: Types.ObjectId): Promise<void> {
     if (actor.role !== 'hotel_moderator')
       throw new ForbiddenException('Assigned hotel moderator required');
-    await required(this.identity, 'identity').assertHotelAssignment(
+    await required(this.identityPort, 'identity').assertHotelAssignment(
       actor,
       hotelId,
     );
   }
   async guestNames(userIds: readonly Types.ObjectId[]) {
-    const identity = required(this.identity, 'identity');
+    const identity = required(this.identityPort, 'identity');
     if (!userIds.length) return new Map<string, string>();
     const names = await identity.guestNames(userIds);
     for (const id of userIds) {
@@ -109,13 +145,13 @@ export class HotelDependencies {
     return names;
   }
   async destination(cityId: Types.ObjectId, countryId: Types.ObjectId) {
-    await required(this.reference, 'reference').validateDestination(
+    await required(this.referencePort, 'reference').validateDestination(
       cityId,
       countryId,
     );
   }
   async currency(code: string) {
-    return required(this.reference, 'reference').currency(code);
+    return required(this.referencePort, 'reference').currency(code);
   }
   async photos(ids: readonly string[], actor: Actor) {
     return required(this.media, 'media').resolvePhotos(ids, actor);
@@ -149,18 +185,18 @@ export class HotelDependencies {
   async deliver(action: BookingAction) {
     const notification = action.kind.endsWith('notification');
     await required(
-      notification ? this.notifications : this.payments,
+      notification ? this.notificationsPort : this.paymentsPort,
       notification ? 'notifications' : 'payments',
     ).deliver(action);
   }
   readiness() {
     return {
-      identity: !!this.identity,
-      reference: !!this.reference,
+      identity: !!this.identityPort,
+      reference: !!this.referencePort,
       media: !!this.media,
       reviews: !!this.reviews,
-      payments: !!this.payments,
-      notifications: !!this.notifications,
+      payments: !!this.paymentsPort,
+      notifications: !!this.notificationsPort,
     } as const;
   }
 }
