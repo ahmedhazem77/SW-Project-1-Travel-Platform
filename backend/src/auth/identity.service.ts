@@ -21,6 +21,7 @@ export class IdentityService {
       status: user.status,
       sessionId,
       mustChangePassword: user.mustChangePassword,
+      emailVerified: user.emailVerified !== false,
     };
 
     if (

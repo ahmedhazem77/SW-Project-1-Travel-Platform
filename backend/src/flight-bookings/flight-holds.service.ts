@@ -21,6 +21,7 @@ import {
 } from '../flights/flight-rules';
 import { FlightsService } from '../flights/flights.service';
 import { FlightStatus } from '../flights/schemas/flight.schema';
+import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 import { CreateHoldDto, HoldResponseDto } from './dto/flight-hold.dto';
 import {
   FlightHold,
@@ -77,6 +78,7 @@ export class FlightHoldsService implements OnModuleInit {
   // FLT-22. All legs are reserved in one transaction: if any leg is full the
   // whole thing rolls back, so a round trip never holds just one direction.
   async createHold(dto: CreateHoldDto, actor: FlightActor): Promise<FlightHoldDocument> {
+    assertEmailVerified(actor);
     const existing = await this.holdModel.findOne({
       userId: actor.userId,
       idempotencyKey: dto.idempotencyKey,

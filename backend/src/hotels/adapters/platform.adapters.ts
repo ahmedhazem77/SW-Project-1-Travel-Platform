@@ -69,7 +69,11 @@ export class IdentityAdapter implements IdentityPort {
       throw new ForbiddenException(
         'This account cannot access hotel operations',
       );
-    return { userId: new Types.ObjectId(user.userId), role };
+    return {
+      userId: new Types.ObjectId(user.userId),
+      role,
+      emailVerified: user.emailVerified,
+    };
   }
 
   async assertHotelAssignment(

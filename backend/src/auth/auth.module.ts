@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { UsersModule } from '../users/users.module';
 import { SessionsModule } from './sessions.module';
 import { ModeratorAssignmentsModule } from '../admin/moderator-assignments.module';
@@ -16,6 +17,7 @@ import { RolesGuard } from './guards/roles.guard';
     UsersModule,
     SessionsModule,
     ModeratorAssignmentsModule,
+    NotificationsModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

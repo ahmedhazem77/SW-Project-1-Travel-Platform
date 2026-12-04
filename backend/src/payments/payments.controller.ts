@@ -24,12 +24,14 @@ import {
   ApiParam,
   ApiResponse,
   ApiTags,
+  ApiForbiddenResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto, RetryPaymentDto } from './dto/payment.dto';
 import { CurrentUserId } from '../notifications/utils/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { VerifiedUserGuard } from '../auth/guards/verified-user.guard';
 import { ACCESS_COOKIE } from '../auth/cookie.util';
 
 @ApiTags('Payments & Refunds')
@@ -46,8 +48,9 @@ export class PaymentsController {
 
   @Post()
   @ApiCookieAuth(ACCESS_COOKIE)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, VerifiedUserGuard)
   @ApiUnauthorizedResponse({ description: 'Not logged in' })
+  @ApiForbiddenResponse({ description: 'Email not verified' })
   @ApiOperation({
     summary: 'Pay for a pending flight/hotel booking with Stripe (PAY-01)',
   })
