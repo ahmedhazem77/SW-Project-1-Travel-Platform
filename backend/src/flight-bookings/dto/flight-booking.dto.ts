@@ -181,6 +181,7 @@ export class FlightBookingResponseDto {
   @ApiPropertyOptional() confirmedAt?: Date;
   @ApiPropertyOptional({ type: CancellationDto }) cancellation?: CancellationDto;
   @ApiPropertyOptional({ type: RefundActionDto }) refund?: RefundActionDto;
+  @ApiPropertyOptional({ enum: ['PENDING', 'REFUNDED', 'FAILED'], description: 'Status of the latest refund of this booking' }) refundStatus?: string;
   @ApiProperty() createdAt: Date;
 }
 

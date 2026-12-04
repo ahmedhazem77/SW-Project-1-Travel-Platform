@@ -27,4 +27,6 @@ export function bookingView(b: BookingRecord) {
     })),
   };
 }
-export type BookingView = ReturnType<typeof bookingView>;
+export type BookingView = ReturnType<typeof bookingView> & {
+  refundStatus?: string;
+};

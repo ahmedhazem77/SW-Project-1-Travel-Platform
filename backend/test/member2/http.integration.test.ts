@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { Airport } from '../../src/flights/schemas/airport.schema';
+import { Airport } from '../../src/reference/schemas/airport.schema';
 import { formatLocalIso } from '../../src/flights/time';
 import { createFlightModule, startMongo, TestIdentity } from './member2-fixture';
 

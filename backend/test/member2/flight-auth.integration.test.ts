@@ -30,7 +30,7 @@ import { Role } from '../../src/enums/role.enum';
 import { UserStatus } from '../../src/enums/user-status.enum';
 import { ProviderType } from '../../src/enums/provider-type.enum';
 import { FlightBooking } from '../../src/flight-bookings/schemas/flight-booking.schema';
-import { Airport } from '../../src/flights/schemas/airport.schema';
+import { Airport } from '../../src/reference/schemas/airport.schema';
 import { formatLocalIso } from '../../src/flights/time';
 import { User } from '../../src/users/user.schema';
 import { UsersService } from '../../src/users/users.service';

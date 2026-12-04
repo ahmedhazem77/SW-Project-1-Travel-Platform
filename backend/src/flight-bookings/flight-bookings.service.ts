@@ -7,7 +7,9 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ModuleRef } from '@nestjs/core';
 import { randomInt } from 'node:crypto';
+import { refundStatusOf } from '../refunds/refund-status';
 import type { ClientSession, QueryFilter } from 'mongoose';
 import { Types } from 'mongoose';
 import type { Connection, Model } from 'mongoose';
@@ -85,6 +87,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     private readonly airports: AirportsService,
     private readonly inventory: FlightInventoryService,
     private readonly dependencies: FlightDependencies,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -112,7 +115,8 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       if (flight.status !== FlightStatus.SCHEDULED) {
         throw new ConflictException(`Flight ${flight.flightNumber} is not open for booking`);
       }
-      const airline = await this.airlines.findActiveById(flight.airlineId);
+      // the hold was taken while the airline was active, so it still converts if the airline was deactivated since
+      const airline = await this.airlines.findById(flight.airlineId);
       const cabin = flight.cabins.find((c) => c.cabinClass === hl.cabinClass);
       const airports = await this.airports.findByIds([
         String(flight.originAirportId),
@@ -268,6 +272,13 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     const booking = await this.bookingModel.findOne({ _id: id, userId });
     if (!booking) throw new NotFoundException('Booking not found');
     return booking;
+  }
+
+  // FLT-25: the booking in full, with the status of its refund (PAY-03).
+  async viewOwned(id: string, userId: Types.ObjectId): Promise<FlightBookingResponseDto> {
+    const booking = await this.findOwned(id, userId);
+    const refundStatus = await refundStatusOf(this.moduleRef, 'flight', String(booking._id));
+    return { ...FlightBookingsService.toResponse(booking), refundStatus };
   }
 
   // FLT-23: only the data. Member 6 builds the PDF from it.

@@ -25,7 +25,7 @@ import { FlightBooking } from '../../src/flight-bookings/schemas/flight-booking.
 import { FLIGHT_NOTIFICATIONS, FLIGHT_PAYMENTS } from '../../src/flights/flight-dependencies';
 import type { FlightActor } from '../../src/flights/flight-dependencies';
 import { FlightsService } from '../../src/flights/flights.service';
-import { Airport } from '../../src/flights/schemas/airport.schema';
+import { Airport } from '../../src/reference/schemas/airport.schema';
 import { CabinClass, Flight } from '../../src/flights/schemas/flight.schema';
 import type { FlightDocument } from '../../src/flights/schemas/flight.schema';
 import { formatLocalIso } from '../../src/flights/time';

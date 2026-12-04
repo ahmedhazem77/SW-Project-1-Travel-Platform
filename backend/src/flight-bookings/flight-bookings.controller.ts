@@ -80,7 +80,7 @@ export class FlightBookingsController {
   @ApiOkResponse({ type: FlightBookingResponseDto })
   @ApiErrors(400, 404)
   async findOne(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
-    return FlightBookingsService.toResponse(await this.bookings.findOwned(id, actor.userId));
+    return this.bookings.viewOwned(id, actor.userId);
   }
 
   @Get(':id/cancellation-quote')

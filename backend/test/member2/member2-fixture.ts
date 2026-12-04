@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
 import { createRequire } from 'node:module';
 import { Types } from 'mongoose';
+import { RefundsService } from '../../src/refunds/refunds.service';
 import { FlightBookingsModule } from '../../src/flight-bookings/flight-bookings.module';
 import {
   FLIGHT_IDENTITY,
@@ -66,12 +67,13 @@ class TestAdaptersModule {}
 
 export async function createFlightModule(
   uri: string,
-  adapters: { identity?: TestIdentity; payments?: RecordingPort; notifications?: RecordingPort } = {},
+  adapters: { identity?: TestIdentity; payments?: RecordingPort; notifications?: RecordingPort; refunds?: unknown } = {},
 ) {
-  const providers: { provide: symbol; useValue: unknown }[] = [];
+  const providers: { provide: symbol | (abstract new (...a: never[]) => unknown); useValue: unknown }[] = [];
   if (adapters.identity) providers.push({ provide: FLIGHT_IDENTITY, useValue: adapters.identity });
   if (adapters.payments) providers.push({ provide: FLIGHT_PAYMENTS, useValue: adapters.payments });
   if (adapters.notifications) providers.push({ provide: FLIGHT_NOTIFICATIONS, useValue: adapters.notifications });
+  if (adapters.refunds) providers.push({ provide: RefundsService, useValue: adapters.refunds });
   return Test.createTestingModule({
     imports: [
       MongooseModule.forRoot(uri),

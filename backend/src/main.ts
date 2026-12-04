@@ -5,11 +5,12 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { ACCESS_COOKIE } from './auth/cookie.util';
+import { APP_OPTIONS } from './app.options';
 
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, APP_OPTIONS);
 
   app.setGlobalPrefix('api');
   app.use(cookieParser());
