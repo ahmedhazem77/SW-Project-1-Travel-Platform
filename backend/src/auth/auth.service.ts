@@ -3,6 +3,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -24,6 +25,8 @@ const sha256 = (value: string) =>
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly sessionsService: SessionsService,
@@ -43,16 +46,25 @@ export class AuthService {
         expiresAt: new Date(Date.now() + VERIFICATION_TTL_MS),
       },
     });
-    const base = (
-      process.env.PUBLIC_API_URL ?? 'http://localhost:3000'
-    ).replace(/\/+$/, '');
     // MailService never throws, so a mail failure cannot fail registration.
-    await this.mailService.send(
-      user.email,
-      'Verify your email',
-      `Welcome ${user.name}! Confirm your email within 24 hours:\n${base}/api/auth/verify-email?token=${token}`,
-    );
+    const base = this.publicApiUrl();
+    if (base) {
+      await this.mailService.send(
+        user.email,
+        'Verify your email',
+        `Welcome ${user.name}! Confirm your email within 24 hours:\n${base}/api/auth/verify-email?token=${token}`,
+      );
+    }
     return user;
+  }
+
+  // No localhost fallback in production: a wrong link is worse than no email.
+  private publicApiUrl(): string | null {
+    const configured = process.env.PUBLIC_API_URL;
+    if (configured) return configured.replace(/\/+$/, '');
+    if (process.env.NODE_ENV !== 'production') return 'http://localhost:3000';
+    this.logger.warn('PUBLIC_API_URL is not set; verification email not sent');
+    return null;
   }
 
   async verifyEmail(token: string) {

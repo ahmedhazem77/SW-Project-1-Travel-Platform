@@ -1,4 +1,3 @@
-import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 import { createHash } from 'node:crypto';
 import {
   ConflictException,
@@ -32,6 +31,7 @@ import { bookingView } from './booking-view';
 import type { BookingView } from './booking-view';
 import { BookingLifecycleService } from './booking-lifecycle.service';
 import { isBookable } from '../rooms/room-availability';
+import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 @Injectable()
 export class HotelBookingsService {
   constructor(

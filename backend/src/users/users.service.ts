@@ -145,8 +145,7 @@ export class UsersService {
     const user = await this.findById(userId, true);
 
     const matches = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!matches)
-      throw new BadRequestException('Current password is incorrect');
+    if (!matches) throw new BadRequestException('Current password is incorrect');
 
     user.passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     user.mustChangePassword = false;
@@ -285,9 +284,7 @@ export class UsersService {
     const user = await this.findById(targetId);
 
     if (user.status !== UserStatus.SUSPENDED) {
-      throw new BadRequestException(
-        'Only suspended accounts can be reactivated',
-      );
+      throw new BadRequestException('Only suspended accounts can be reactivated');
     }
 
     user.status = UserStatus.ACTIVE;

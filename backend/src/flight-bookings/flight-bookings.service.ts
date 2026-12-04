@@ -1,4 +1,3 @@
-import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 import {
   BadRequestException,
   ConflictException,
@@ -14,6 +13,7 @@ import { refundStatusOf } from '../refunds/refund-status';
 import type { ClientSession, QueryFilter } from 'mongoose';
 import { Types } from 'mongoose';
 import type { Connection, Model } from 'mongoose';
+import { assertEmailVerified } from '../auth/guards/verified-user.guard';
 import { AirlinesService } from '../airlines/airlines.service';
 import { AirportsService } from '../flights/airports.service';
 import { pageMeta } from '../flights/dto/pagination.dto';

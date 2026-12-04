@@ -86,8 +86,9 @@ export class PaymentsController {
 
   @Post(':id/retry')
   @ApiCookieAuth(ACCESS_COOKIE)
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, VerifiedUserGuard)
   @ApiUnauthorizedResponse({ description: 'Not logged in' })
+  @ApiForbiddenResponse({ description: 'Email not verified' })
   @ApiOperation({
     summary: 'Retry a FAILED payment before the hold expires (PAY-01)',
   })

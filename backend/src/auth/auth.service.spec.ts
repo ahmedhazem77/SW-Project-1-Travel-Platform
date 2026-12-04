@@ -229,6 +229,26 @@ describe('Authentication and session contracts', () => {
       expect(ttl).toBeLessThanOrEqual(24 * 3600000);
     });
 
+    it('does not send a link in production without PUBLIC_API_URL', async () => {
+      const saved = { ...process.env };
+      process.env.NODE_ENV = 'production';
+      delete process.env.PUBLIC_API_URL;
+      try {
+        users.create.mockResolvedValue(makeUser());
+        await service.register(
+          plainToInstance(RegisterDto, {
+            name: 'Ana',
+            email: 'ana@example.com',
+            password: PASSWORD,
+            acceptTerms: true,
+          }),
+        );
+        expect(mail.send).not.toHaveBeenCalled();
+      } finally {
+        process.env = saved;
+      }
+    });
+
     it('hashes the presented token before consuming it', async () => {
       users.verifyEmail.mockResolvedValue(makeUser());
       await expect(controller.verifyEmail('abc')).resolves.toEqual({
