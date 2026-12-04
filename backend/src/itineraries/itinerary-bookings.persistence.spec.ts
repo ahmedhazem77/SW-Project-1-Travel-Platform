@@ -12,7 +12,10 @@ describe('ItineraryBookingsService persistence', () => {
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());
-    model = mongoose.model(Itinerary.name, ItinerarySchema) as unknown as Model<Itinerary>;
+    model = mongoose.model(
+      Itinerary.name,
+      ItinerarySchema,
+    ) as unknown as Model<Itinerary>;
   });
   afterAll(async () => {
     await mongoose.disconnect();
@@ -42,16 +45,31 @@ describe('ItineraryBookingsService persistence', () => {
           bookingReference: 'R',
           totalPriceMinor: 500,
           currency: 'usd',
-          legs: [{ flightNumber: 'X1', origin: { iataCode: 'A' }, destination: { iataCode: 'B' } }],
+          legs: [
+            {
+              flightNumber: 'X1',
+              origin: { iataCode: 'A' },
+              destination: { iataCode: 'B' },
+            },
+          ],
         }),
       } as never,
       {} as never,
     );
-    const dto = { type: 'flight' as const, bookingId: String(bookingId), dayId: String(day2) };
+    const dto = {
+      type: 'flight' as const,
+      bookingId: String(bookingId),
+      dayId: String(day2),
+    };
     const out = await service.link(String(it._id), String(owner), dto);
     expect(out.days[0].activities).toHaveLength(0);
     expect(out.days[1].activities).toHaveLength(1);
-    expect(out.days[1].budgets[0]).toMatchObject({ amountMinor: 500, category: 'local_transportation' });
-    await expect(service.link(String(it._id), String(owner), dto)).rejects.toBeInstanceOf(ConflictException);
+    expect(out.days[1].budgets[0]).toMatchObject({
+      amountMinor: 500,
+      category: 'local_transportation',
+    });
+    await expect(
+      service.link(String(it._id), String(owner), dto),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

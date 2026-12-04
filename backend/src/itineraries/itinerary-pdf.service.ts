@@ -11,14 +11,19 @@ export class ItineraryPdfService {
   async render(itineraryId: string, userId: string): Promise<Buffer> {
     const it = await this.itineraries.findOne(itineraryId, userId);
     return new Promise((resolve, reject) => {
-      const doc = new PDFDocument({ size: 'A4', margin: 50, info: { Title: it.title } });
+      const doc = new PDFDocument({
+        size: 'A4',
+        margin: 50,
+        info: { Title: it.title },
+      });
       const chunks: Buffer[] = [];
       doc.on('data', (c: Buffer) => chunks.push(c));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
       // Built-in Helvetica covers Latin text only; other characters are dropped.
-      const t = (s: unknown) => String(s ?? '').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '?');
+      const t = (s: unknown) =>
+        String(s ?? '').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '?');
       doc.font('Helvetica-Bold').fontSize(22).text(t(it.title));
       doc.font('Helvetica').fontSize(11);
       doc.text(`Starts: ${it.startDate.toISOString().slice(0, 10)}`);
@@ -33,7 +38,9 @@ export class ItineraryPdfService {
           if (a.description) doc.text(`    ${t(a.description)}`);
         }
         for (const b of day.budgets) {
-          doc.text(`Budget: ${t(b.category)} ${(b.amountMinor / 100).toFixed(2)} ${t(b.currency)}`);
+          doc.text(
+            `Budget: ${t(b.category)} ${(b.amountMinor / 100).toFixed(2)} ${t(b.currency)}`,
+          );
         }
       }
       doc.end();

@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Header, Param, Post, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Post,
+  Req,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 
@@ -32,7 +42,11 @@ export class ItineraryBookingsController {
     params: ['id'],
     conflict: true,
   })
-  link(@Param('id') id: string, @Body() dto: LinkBookingDto, @Req() req: AuthenticatedRequest) {
+  link(
+    @Param('id') id: string,
+    @Body() dto: LinkBookingDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.bookings.link(id, req.user.userId, dto);
   }
 
@@ -42,7 +56,8 @@ export class ItineraryBookingsController {
   @ApiItineraryOperation({
     requirement: 'ITN-28',
     summary: 'Download the itinerary as a PDF',
-    description: 'Owner only. Returns application/pdf.',
+    description:
+      'Owner only. Returns application/pdf. The built-in Helvetica font covers Latin text only; other characters are printed as "?".',
     response: Object,
     params: ['id'],
   })

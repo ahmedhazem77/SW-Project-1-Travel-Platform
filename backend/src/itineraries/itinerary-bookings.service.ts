@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -47,7 +48,11 @@ export class ItineraryBookingsService {
     const itinerary = await this.itineraries.findOne(itineraryId, userId);
     const dayId = new Types.ObjectId(dto.dayId);
     const bookingId = new Types.ObjectId(dto.bookingId);
-    if (!itinerary.days.some((d) => String((d as { _id?: unknown })._id) === dto.dayId)) {
+    if (
+      !itinerary.days.some(
+        (d) => String((d as { _id?: unknown })._id) === dto.dayId,
+      )
+    ) {
       throw new NotFoundException('Day not found');
     }
     const booking = await this.load(dto, new Types.ObjectId(userId));
@@ -56,6 +61,7 @@ export class ItineraryBookingsService {
       .findOneAndUpdate(
         {
           _id: itinerary._id,
+          'days._id': dayId,
           'days.activities.bookingId': { $ne: bookingId },
         },
         {
@@ -79,14 +85,40 @@ export class ItineraryBookingsService {
       )
       .exec();
     if (!updated) {
-      throw new ConflictException('This booking is already linked to the itinerary');
+      // The filter fails on a duplicate link or when the day was deleted meanwhile.
+      const linked = await this.itineraryModel
+        .exists({ _id: itinerary._id, 'days.activities.bookingId': bookingId })
+        .exec();
+      if (linked)
+        throw new ConflictException(
+          'This booking is already linked to the itinerary',
+        );
+      throw new NotFoundException('Day not found');
     }
     return updated;
   }
 
-  // Someone else's booking is a 404 (flights) or 403 (hotels), as the
-  // booking modules decide; the traveler role never gets admin access.
-  private async load(dto: LinkBookingDto, userId: Types.ObjectId): Promise<LinkedBooking> {
+  // The traveler role never gets admin access. Any refusal by the booking
+  // modules (flights 404, hotels 403) becomes one 404, so a booking's
+  // existence does not leak.
+  private async load(
+    dto: LinkBookingDto,
+    userId: Types.ObjectId,
+  ): Promise<LinkedBooking> {
+    try {
+      return await this.fetch(dto, userId);
+    } catch (e) {
+      if (e instanceof NotFoundException || e instanceof ForbiddenException) {
+        throw new NotFoundException('Booking not found');
+      }
+      throw e;
+    }
+  }
+
+  private async fetch(
+    dto: LinkBookingDto,
+    userId: Types.ObjectId,
+  ): Promise<LinkedBooking> {
     if (dto.type === 'flight') {
       const b = await this.flightBookings.findOwned(dto.bookingId, userId);
       if (b.status !== FlightBookingStatus.CONFIRMED) {
