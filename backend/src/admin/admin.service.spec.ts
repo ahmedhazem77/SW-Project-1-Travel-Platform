@@ -16,6 +16,7 @@ describe('AdminService.createModerator rollback', () => {
   };
   beforeEach(() => {
     jest.clearAllMocks();
+    mail.send.mockResolvedValue(undefined);
     integrations.providerExists.mockResolvedValue(true);
     users.create.mockResolvedValue({ id: 'u1', email: 'm@x.com' });
   });
@@ -34,5 +35,12 @@ describe('AdminService.createModerator rollback', () => {
     expect(users.remove).not.toHaveBeenCalled();
     expect(audit.log).toHaveBeenCalled();
     expect(mail.send).toHaveBeenCalledWith('m@x.com', expect.any(String), expect.any(String));
+  });
+
+  it('does not fail or roll back when the invitation email fails', async () => {
+    assignments.create.mockResolvedValue({});
+    mail.send.mockRejectedValue(new Error('smtp down'));
+    await expect(service.createModerator(dto as never, 'a')).resolves.toBeDefined();
+    expect(users.remove).not.toHaveBeenCalled();
   });
 });

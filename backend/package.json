@@ -23,7 +23,7 @@
     "test:blog": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-blog.json --runInBand",
     "seed:reference": "nest start --entryFile reference/seed/seed",
     "seed:admin": "ts-node -r tsconfig-paths/register src/admin/seed/seed-admin.ts",
-    "test:member2:integration": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-member2-integration.json --runInBand"
+"test:member2:integration": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-member2-integration.json --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -71,5 +71,6 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^6.0.2"
+  
   }
 }

@@ -59,11 +59,12 @@ export class AdminService {
       await this.usersService.remove(user.id);
       throw err;
     }
-    await this.mailService.send(
+    // Fire-and-forget: a mail problem must not fail or undo the creation
+    void this.mailService.send(
       user.email,
       'You have been invited as a moderator',
       `Hello ${dto.name}, an administrator created a ${dto.role} account for you. Sign in with this email and the temporary password you were given; you must change it on first login.`,
-    );
+    ).catch(() => undefined);
     return user;
   }
 
