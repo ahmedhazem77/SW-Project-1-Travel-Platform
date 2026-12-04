@@ -66,4 +66,17 @@ describe('Post itinerary attach (e2e)', () => {
     await patch(A, postId, { itineraryId: 'nope' }).expect(400);
     await patch(A, postId, {}).expect(400);
   });
+
+  it('attach on a draft by a non-author -> 404 (draft existence not leaked)', async () => {
+    const draft = await createPost(ctx.http, A);
+    await patch(B, draft.id, { itineraryId: theirs }).expect(404);
+  });
+
+  it('dangling itinerary (deleted) -> post still 200 with no itinerary', async () => {
+    const gone = await seed(A, 'Soon gone', 'public');
+    await patch(A, postId, { itineraryId: gone }).expect(200);
+    await ctx.db.collection('itineraries').deleteOne({ _id: new Types.ObjectId(gone) });
+    const res = await as(request(ctx.http).get(`/api/posts/${postId}`), A).expect(200);
+    expect(res.body).not.toHaveProperty('itinerary');
+  });
 });

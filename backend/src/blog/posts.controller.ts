@@ -128,7 +128,8 @@ export class PostsController {
   @Auth(Role.USER)
   @ApiOperation({
     summary: 'BLG-13: Attach one of your itineraries to your post, or detach it',
-    description: 'Send {"itineraryId": "<id>"} to attach or {"itineraryId": null} to detach.',
+    description: 'Send {"itineraryId": "<id>"} to attach or {"itineraryId": null} to detach. ' +
+      'A private itinerary attached to a post is visible only to its owner.',
   })
   @ApiParam(ID_PARAM)
   @ApiOkResponse({ type: PostDetailDto })

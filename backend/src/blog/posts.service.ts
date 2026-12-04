@@ -20,6 +20,7 @@ import {
 import { ItinerariesService } from '../itineraries/itineraries.service';
 import { MediaService } from '../media/media.service';
 import { EXCERPT_LENGTH, IMAGES_PER_POST_MAX } from './blog.constants';
+import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { CreatePostDto } from './dto/create-post.dto';
 import {
   ListPostsQueryDto,
@@ -35,7 +36,6 @@ import {
   PostSummaryDto,
   TagCountDto,
 } from './dto/post-response.dto';
-import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { Comment } from '../comments/schemas/comment.schema';
 import { runInTransaction } from '../common/transaction';
@@ -296,7 +296,11 @@ export class PostsService {
       throw new NotFoundException('Itinerary not found');
     }
     const updated = await this.posts
-      .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: { itineraryId } }, { returnDocument: 'after' })
+      .findOneAndUpdate(
+        { _id: id, author: user.id, isHidden: false },
+        { $set: { itineraryId } },
+        { returnDocument: 'after' },
+      )
       .lean<LeanPost>();
     if (!updated) throw new NotFoundException('Post not found');
     return this.toDetail(updated, true, user);
