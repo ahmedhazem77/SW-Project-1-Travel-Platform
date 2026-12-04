@@ -37,7 +37,8 @@ describe('ModerationService (e2e)', () => {
       .body.id as string;
   const getReport = (id: string) => ctx.db.collection('reports').findOne({ _id: new Types.ObjectId(id) });
   const auditFor = (targetId: string) =>
-    ctx.db.collection('moderation_audit_logs').find({ targetId: new Types.ObjectId(targetId) }).toArray();
+    // Moderation audits go to the admin audit log (AdminAuditLogger), targetId stored as a string.
+    ctx.db.collection('auditlogs').find({ targetId }).sort({ timestamp: 1 }).toArray();
   const commentCount = async (postId: string) =>
     (await as(request(ctx.http).get(`/api/posts/${postId}`), A).expect(200)).body.commentCount;
   const sent = (type: string) => ctx.notifications.filter((n) => n.type === type).map((n) => n.userId).sort();
@@ -77,7 +78,7 @@ describe('ModerationService (e2e)', () => {
 
     const audit = await auditFor(P);
     expect(audit).toHaveLength(1);
-    expect(audit[0]).toMatchObject({ action: 'report.dismiss', targetType: 'post' });
+    expect(audit[0]).toMatchObject({ action: 'report_resolved', targetType: 'post', details: { moderationAction: 'report.dismiss' } });
     expect(audit[0].actorId.toString()).toBe(ADMIN);
     expect(sent('report_resolved')).toEqual([B]);
   });
@@ -118,7 +119,7 @@ describe('ModerationService (e2e)', () => {
     expect(list.body.data.map((p: any) => p.id)).not.toContain(P);
 
     const audit = await auditFor(P);
-    expect(audit[0]).toMatchObject({ action: 'content.hide', details: { reportsClosed: 2, changed: true } });
+    expect(audit[0]).toMatchObject({ action: 'content_hidden', details: { reportsClosed: 2, changed: true } });
     expect(sent('content_hidden')).toEqual([A]);
     expect(sent('report_resolved')).toEqual([B, D].sort());
   });
@@ -138,7 +139,7 @@ describe('ModerationService (e2e)', () => {
     expect(res).toEqual({ targetType: 'post', targetId: P, action: 'unhide', changed: true, reportsClosed: 0 });
     await request(ctx.http).get(`/api/posts/${P}`).expect(200);
     expect(sent('content_restored')).toEqual([A]);
-    expect((await auditFor(P)).map((a) => a.action)).toEqual(['content.hide', 'content.unhide']);
+    expect((await auditFor(P)).map((a) => a.action)).toEqual(['content_hidden', 'content_unhidden']);
 
     expect((await mod.unhideContent('post', P, ADMIN)).changed).toBe(false);
   });
@@ -206,7 +207,7 @@ describe('ModerationService (e2e)', () => {
     expect(readdirSync(ctx.uploadsDir).length).toBe(filesBefore - 1);
     expect(await getReport(rPost)).toMatchObject({ status: 'action_taken', action: 'delete' });
     expect(await getReport(rComment)).toMatchObject({ status: 'closed', closeReason: 'parent_post_deleted' });
-    expect((await auditFor(P))[0]).toMatchObject({ action: 'content.delete' });
+    expect((await auditFor(P))[0]).toMatchObject({ action: 'content_deleted' });
     expect(sent('content_deleted')).toEqual([A]);
   });
 

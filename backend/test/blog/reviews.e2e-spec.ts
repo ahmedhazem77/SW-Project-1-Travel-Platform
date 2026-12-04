@@ -293,8 +293,8 @@ describe('Hotel reviews (e2e)', () => {
       expect(res).toEqual({ targetType: 'review', targetId: r.id, action: 'delete', changed: true, reportsClosed: 1 });
       expect(await rating(hotel)).toEqual({ average: null, count: 0 });
       expect(await getReport(rep)).toMatchObject({ status: 'action_taken', action: 'delete' });
-      const audit = await ctx.db.collection('moderation_audit_logs').findOne({ targetId: new Types.ObjectId(r.id) });
-      expect(audit).toMatchObject({ action: 'content.delete', targetType: 'review' });
+      const audit = await ctx.db.collection('auditlogs').findOne({ targetId: r.id });
+      expect(audit).toMatchObject({ action: 'content_deleted', targetType: 'review' });
     });
 
     it('X5 author deleting a reported review closes the report (content_deleted_by_author)', async () => {

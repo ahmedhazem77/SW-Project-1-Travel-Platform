@@ -10,6 +10,7 @@ import mongoose, { Types } from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import { AuditModule } from '../../src/admin/audit.module';
 import { AuthModule } from '../../src/auth/auth.module';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
 import { BookingReconcilerService } from '../../src/hotel-bookings/booking-reconciler.service';
@@ -82,6 +83,8 @@ export async function createTestApp(
         load: [() => ({ JWT_ACCESS_SECRET: TEST_JWT_SECRET, COOKIE_SECURE: 'false' })],
       }),
       MongooseModule.forRoot(replSet.getUri('blog-e2e')),
+      // Global in AppModule; ReportsModule's AdminAuditLogger needs AuditService.
+      AuditModule,
       MediaModule,
       BlogModule,
       CommentsModule,

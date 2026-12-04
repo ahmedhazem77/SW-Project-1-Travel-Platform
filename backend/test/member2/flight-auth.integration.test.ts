@@ -313,10 +313,10 @@ describe('Flight authentication and airline assignment through the production Ap
 
   // ------------------------------------------------------------ what this does not prove
 
-  it('admin provisioning is not part of this proof: it is still a stub (501)', async () => {
+  it('admin provisioning now works against real providers (201)', async () => {
     const res = await adminAgent
       .post('/api/admin/moderators')
       .send({ name: 'Prov', email: email('prov'), role: 'airline_moderator', providerId: airlineA, temporaryPassword: 'TempPass1x' });
-    expect(res.status).toBe(501); // AdminIntegrationsService.providerExists throws NotImplementedException
+    expect(res.status).toBe(201); // AdminIntegrationsService.providerExists is wired to the real airline/hotel services
   });
 });
