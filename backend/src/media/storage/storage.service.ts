@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { DEFAULT_UPLOADS_DIR, UPLOADS_DIR_ENV } from '../media.constants';
 
 /** Stored file names are always "<uuid>.<ext>", so no user input ever reaches a path. */
-export const STORED_FILENAME_PATTERN = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+export const STORED_FILENAME_PATTERN = /^[0-9a-f-]{36}\.(jpg|png)$/;
 
 /**
  * Where uploaded files live. Abstract class = DI token: MediaModule binds it to

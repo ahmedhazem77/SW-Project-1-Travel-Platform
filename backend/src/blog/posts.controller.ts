@@ -147,7 +147,7 @@ export class PostsController {
   @ImageUpload('images', IMAGES_PER_POST_MAX)
   @ApiOperation({
     summary: 'BLG-10, GEN-08: Upload images to own post',
-    description: `JPEG/PNG/WebP, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
+    description: `JPEG/PNG, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
   })
   @ApiParam(ID_PARAM)
   @ApiCreatedResponse({ type: PostDetailDto })

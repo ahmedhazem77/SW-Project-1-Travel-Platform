@@ -4,7 +4,7 @@
  * is replaced by a fake that behaves like their getETicket(id, actor): 404 if the
  * booking is missing or not the actor's, 409 if it isn't confirmed.
  */
-import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { TicketsController } from '../../src/tickets/tickets.controller';
 import { Types } from 'mongoose';
@@ -18,7 +18,6 @@ import {
   ETicketSource,
   FlightActor,
   toFlightActor,
-  UnavailableETicketSource,
 } from '../../src/tickets/member2.ports';
 import { A, as, B, createTestApp, TestContext } from './helpers';
 
@@ -250,15 +249,6 @@ describe('Flight e-ticket PDF (e2e)', () => {
         .map((name) => Reflect.getMetadata(PATH_METADATA, proto[name] as object) as string | undefined)
         .filter(Boolean);
       expect(paths).toEqual(['flight-bookings/:id/e-ticket/pdf']);
-    });
-  });
-
-  // ---------------------------------------------------------------- TEMP default until Member 2 connects
-  describe('temporary default (what runs until Member 2 is connected)', () => {
-    it('D1 the default source fails closed with 503', async () => {
-      const source = new UnavailableETicketSource();
-      await expect(source.getETicket(ids.roundTrip, { userId: new Types.ObjectId(A), role: 'traveler' }))
-        .rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 });

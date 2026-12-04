@@ -21,16 +21,13 @@ import type { Response } from 'express';
 import { Auth, CurrentUser } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { MediaImageDto } from './dto/stored-image.dto';
+import { MAX_FILES_PER_REQUEST } from './media.constants';
 import { ImageUpload } from './media.decorators';
 import { MediaService } from './media.service';
-
-/** POST /media/images accepts up to this many files per request. */
-export const MEDIA_UPLOAD_MAX_FILES = 5;
 
 const CONTENT_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   png: 'image/png',
-  webp: 'image/webp',
 };
 
 @ApiTags('Media')
@@ -40,11 +37,11 @@ export class MediaController {
 
   @Post('images')
   @Auth()
-  @ImageUpload('images', MEDIA_UPLOAD_MAX_FILES)
+  @ImageUpload('images', MAX_FILES_PER_REQUEST)
   @ApiOperation({
     summary: 'GEN-08: Upload images (any logged-in user)',
     description:
-      'Validates and stores up to 5 JPEG/PNG/WebP images (max 5 MB each, checked by file content) and ' +
+      'Validates and stores up to 5 JPEG/PNG images (max 5 MB each, checked by file content) and ' +
       'records the caller as their owner. Use the returned ids where another module asks for uploaded ' +
       "images (e.g. hotel photos); they resolve only for their owner or an admin.",
   })
@@ -59,7 +56,7 @@ export class MediaController {
   @Get(':filename')
   @ApiOperation({ summary: 'GEN-08: Download an uploaded image (public)' })
   @ApiParam({ name: 'filename', example: '3f1c2b9e-8d7a-4c1e-9b2f-0a1b2c3d4e5f.jpg' })
-  @ApiProduces('image/jpeg', 'image/png', 'image/webp')
+  @ApiProduces('image/jpeg', 'image/png')
   @ApiOkResponse({ description: 'The image bytes' })
   @ApiNotFoundResponse({ description: 'No such image' })
   async download(

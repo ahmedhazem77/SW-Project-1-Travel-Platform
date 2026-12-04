@@ -41,9 +41,9 @@ describe('Blog post images (e2e)', () => {
   });
 
   // ---- Step 16
-  it('P2-16a uploading 9 more (2 + 9 > 10) -> 400 "you can add 8 more"', async () => {
-    const res = await upload(A, Array.from({ length: 9 }, (_, i) => jpg(`${i}.jpg`))).expect(400);
-    expect(res.body.message).toContain('you can add 8 more');
+  it('P2-16a uploading 4 more (2 + 4 > 5) -> 400 "you can add 3 more" (cap is 5 per post)', async () => {
+    const res = await upload(A, Array.from({ length: 4 }, (_, i) => jpg(`${i}.jpg`))).expect(400);
+    expect(res.body.message).toContain('you can add 3 more');
     expect(filesOnDisk()).toHaveLength(2);
   });
 

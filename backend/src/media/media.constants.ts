@@ -1,17 +1,16 @@
-/** GEN-08 image upload rules (agreed with the team; the project PDF sets no values). */
+/** GEN-08 image upload rules: JPG and PNG only, 5 MB per file. */
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB per file
 
-export type ImageKind = 'jpeg' | 'png' | 'webp';
+export type ImageKind = 'jpeg' | 'png';
 
 /** Allowed image kinds: the MIME type and file extensions that must agree with the file's real bytes. */
 export const ALLOWED_IMAGES: Record<ImageKind, { mime: string; extensions: string[] }> = {
   jpeg: { mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] },
   png: { mime: 'image/png', extensions: ['.png'] },
-  webp: { mime: 'image/webp', extensions: ['.webp'] },
 };
 
-/** Default upper bound on files in one multipart request (the blog's per-post cap is also 10). */
-export const MAX_FILES_PER_REQUEST = 10;
+/** Upper bound on image files in one request, and the blog's per-post image cap (IMAGES_PER_POST_MAX). */
+export const MAX_FILES_PER_REQUEST = 5;
 
 /** Public URL prefix under the global /api prefix; served by MediaController. */
 export const MEDIA_URL_PREFIX = '/api/media';

@@ -52,7 +52,7 @@ export class MediaService {
       const ext = extname(name).toLowerCase();
       if (!allowed || !allowed.extensions.includes(ext) || file.mimetype !== allowed.mime) {
         throw new UnsupportedMediaTypeException(
-          `"${name}" is not a valid JPEG, PNG or WebP image (extension, MIME type and file content must match)`,
+          `"${name}" is not a valid JPEG or PNG image (extension, MIME type and file content must match)`,
         );
       }
     }

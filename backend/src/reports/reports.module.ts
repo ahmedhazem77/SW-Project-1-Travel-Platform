@@ -1,12 +1,11 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
 import { BlogModule } from '../blog/blog.module';
 import { CommentsModule } from '../comments/comments.module';
 import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminModerationAdapter } from './admin-moderation.adapter';
 import { AdminAuditLogger } from '../admin/moderation-audit.logger';
-import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema } from './audit/audit-logger';
+import { AuditLogger } from './audit/audit-logger';
 import { ModerationService } from './moderation.service';
 import { NotificationSenderModule } from './notifications/notification-sender.module';
 import { ReportsController } from './reports.controller';
@@ -24,7 +23,6 @@ import { ReportsService } from './reports.service';
     ReviewsModule,
     MediaModule,
     NotificationSenderModule,
-    MongooseModule.forFeature([{ name: ModerationAuditLog.name, schema: ModerationAuditLogSchema }]),
   ],
   controllers: [ReportsController],
   providers: [
@@ -32,7 +30,7 @@ import { ReportsService } from './reports.service';
     ModerationService,
     AdminModerationAdapter,
     // Audit entries go to Member 1's admin audit log (AuditModule is global).
-    // Notifications (Member 4) are bound in NotificationSenderModule.
+    // Notifications are bound in NotificationSenderModule.
     { provide: AuditLogger, useClass: AdminAuditLogger },
   ],
   exports: [ModerationService, AdminModerationAdapter, ReportsService],

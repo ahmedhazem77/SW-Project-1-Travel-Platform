@@ -176,10 +176,9 @@ export class PostsService {
       this.users.findOne(authorId),
       this.listPublic({ ...query, author: authorId.toString(), q: undefined, tag: undefined }, viewer),
     ]);
-    // TODO: once Member 1's User model exists, throw NotFoundException when `user` is null.
-    // Until then no user documents exist, so an unknown id returns an empty profile instead of 404.
+    if (!user) throw new NotFoundException('Author not found');
     return {
-      author: user ? toPublicAuthor(user) : unknownAuthor(authorId),
+      author: toPublicAuthor(user),
       publishedPostCount: page.total,
       ...page,
     };

@@ -3,34 +3,25 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import type { Connection } from 'mongoose';
 import { Types } from 'mongoose';
+import type { User } from '../users/user.schema';
 
 /**
- * The ONLY place Member 6's code reads Member 1's users.
+ * The ONLY place Member 6's code reads Member 1's users (src/users/user.schema.ts).
  *
- * Member 1's User model doesn't exist yet. This reads the raw `users` collection
- * (Mongoose's default collection name for a model called 'User') with a
- * projection, so only the public fields below can ever leave the database:
- * never email, passwordHash or anything else.
- *
- * We read the collection directly instead of registering a 'User' model here,
- * because registering the same model name twice would clash with Member 1's.
- *
- * TODO: confirm field names with Member 1. Renaming is a change to USER_FIELDS only.
+ * Reads the raw `users` collection (Mongoose's default name for the 'User'
+ * model) with a projection, so only the public fields below can ever leave the
+ * database: never email, passwordHash or anything else. A raw read avoids
+ * registering a second 'User' model next to Member 1's.
+ * Field names are checked against the User schema at compile time.
  */
 export const USER_MODEL_NAME = 'User';
-/**
- * TODO: confirm the collection name 'users' with Member 1. It is Mongoose's default
- * for a model named 'User'; if Member 1 sets a custom `collection` option in their
- * schema, change it here or author lookups will silently return no users.
- */
 export const USER_COLLECTION = 'users';
 
 export const USER_FIELDS = {
-  displayName: 'name', // TODO: confirm with Member 1
-  avatarUrl: 'avatarUrl', // TODO: confirm with Member 1
-  status: 'status', // TODO: confirm with Member 1 (and its values, e.g. 'active' | 'suspended')
-  createdAt: 'createdAt',
-} as const;
+  displayName: 'name',
+  status: 'status',
+  createdAt: 'createdAt', // added by the schema's `timestamps: true`
+} as const satisfies Record<string, keyof User | 'createdAt'>;
 
 /** Public author info. Safe to return to anyone. */
 export class PublicAuthorDto {
@@ -40,6 +31,7 @@ export class PublicAuthorDto {
   @ApiProperty({ example: 'Sara Ahmed', nullable: true, type: String })
   displayName: string | null;
 
+  /** The user model has no avatar yet, so this is always null. */
   @ApiProperty({ example: null, nullable: true, type: String })
   avatarUrl: string | null;
 
@@ -62,13 +54,13 @@ function toSummary(raw: RawUser): UserSummary {
   return {
     id: raw._id.toString(),
     displayName: str(raw[USER_FIELDS.displayName]),
-    avatarUrl: str(raw[USER_FIELDS.avatarUrl]),
+    avatarUrl: null,
     memberSince: created instanceof Date ? created : null,
     status: str(raw[USER_FIELDS.status]),
   };
 }
 
-/** Used when no user document exists yet (Member 1 not merged): id only. */
+/** Fallback in lists when an author's user document no longer exists: id only. */
 export function unknownAuthor(id: Types.ObjectId | string): PublicAuthorDto {
   return { id: id.toString(), displayName: null, avatarUrl: null, memberSince: null };
 }
