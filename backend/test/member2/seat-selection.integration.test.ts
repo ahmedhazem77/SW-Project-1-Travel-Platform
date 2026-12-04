@@ -12,7 +12,7 @@ import { FlightBooking } from '../../src/flight-bookings/schemas/flight-booking.
 import { FlightHold } from '../../src/flight-bookings/schemas/flight-hold.schema';
 import type { FlightActor } from '../../src/flights/flight-dependencies';
 import { FlightsService } from '../../src/flights/flights.service';
-import { Airport } from '../../src/flights/schemas/airport.schema';
+import { Airport } from '../../src/reference/schemas/airport.schema';
 import { CabinClass, Flight } from '../../src/flights/schemas/flight.schema';
 import { formatLocalIso } from '../../src/flights/time';
 import { createFlightModule, RecordingPort, startMongo, TestIdentity } from './member2-fixture';

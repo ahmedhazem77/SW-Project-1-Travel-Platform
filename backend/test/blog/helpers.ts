@@ -66,6 +66,8 @@ export async function createTestApp(
     imports?: Type<unknown>[];
     /** Use Member 1's real AuthModule and cookie login instead of the test headers. */
     realAuth?: boolean;
+    /** Keep the real NotificationSender (Member 4's NotificationsService) instead of the recorder. */
+    realNotifications?: boolean;
   } = {},
 ): Promise<TestContext> {
   const replSet = await MongoMemoryReplSet.create({
@@ -100,12 +102,14 @@ export async function createTestApp(
     // (test/member3/member3-fixture.ts). Reviews call reviewEligibility directly.
     .overrideProvider(BookingReconcilerService)
     .useValue({})
-    .overrideProvider(NotificationSender)
-    .useValue({
+    ;
+  if (!options.realNotifications) {
+    builder = builder.overrideProvider(NotificationSender).useValue({
       notify: async (userId: { toString(): string }, type: string, data: Record<string, unknown>) => {
         notifications.push({ userId: userId.toString(), type, data });
       },
     });
+  }
   if (!options.realAuth) {
     builder = builder
       .overrideGuard(JwtAuthGuard)
