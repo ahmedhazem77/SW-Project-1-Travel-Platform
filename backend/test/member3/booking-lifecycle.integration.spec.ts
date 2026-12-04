@@ -85,6 +85,7 @@ describe('hotel booking lifecycle', () => {
     f.setNow('2026-11-13T10:09:59.999Z');
     const confirmed = await lifecycle.confirmPayment(outcome(b.id));
     expect(confirmed.booking.status).toBe('confirmed');
+    expect((await f.tx.bookings.findById(b.id))?.confirmedAt).toEqual(new Date('2026-11-13T10:09:59.999Z')); // BON-01 uses it
     expect(confirmed.booking.reference).toMatch(/^HTL-/);
     const replay = await lifecycle.confirmPayment(outcome(b.id));
     expect(replay.booking.reference).toBe(confirmed.booking.reference);

@@ -271,6 +271,29 @@ export class RefundsService {
       .lean();
   }
 
+  /**
+   * BON-01 (admin analytics): money actually refunded (status REFUNDED) per
+   * booking, for the given bookings of one type. Bookings without refunds are
+   * absent. Read-only.
+   */
+  async refundedByBooking(
+    bookingType: BookingType,
+    bookingIds: string[],
+  ): Promise<Map<string, number>> {
+    if (!bookingIds.length) return new Map();
+    const rows = await this.refundModel.aggregate<{ _id: Types.ObjectId; refundedMinor: number }>([
+      {
+        $match: {
+          bookingType,
+          status: RefundStatus.REFUNDED,
+          bookingId: { $in: bookingIds.map((id) => new Types.ObjectId(id)) },
+        },
+      },
+      { $group: { _id: '$bookingId', refundedMinor: { $sum: '$amountMinor' } } },
+    ]);
+    return new Map(rows.map((r) => [r._id.toString(), r.refundedMinor]));
+  }
+
   // ───────────────────────── helpers ─────────────────────────
 
   // A repeated action is only "the same" if every detail matches the refund

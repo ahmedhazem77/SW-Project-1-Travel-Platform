@@ -100,6 +100,42 @@ export class HotelBookingsService {
     };
   }
 
+  /**
+   * BON-01 (admin analytics): bookings confirmed in [from, to], grouped by
+   * hotel. Cancelled and completed bookings stay in: they were confirmed.
+   * Read-only.
+   */
+  async revenueByHotel(from: Date, to: Date) {
+    const rows = await this.tx.bookings.aggregate<{
+      _id: Types.ObjectId;
+      bookings: number;
+      grossMinor: number;
+      bookingIds: Types.ObjectId[];
+    }>([
+      {
+        $match: {
+          status: { $in: ['confirmed', 'completed', 'cancelled'] },
+          confirmedAt: { $gte: from, $lte: to },
+        },
+      },
+      {
+        $group: {
+          _id: '$hotelId',
+          bookings: { $sum: 1 },
+          grossMinor: { $sum: '$total' },
+          bookingIds: { $push: '$_id' },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    return rows.map((r) => ({
+      providerId: r._id.toString(),
+      bookings: r.bookings,
+      grossMinor: r.grossMinor,
+      bookingIds: r.bookingIds.map(String),
+    }));
+  }
+
   /** ACC-17: every hotel booking for admins, newest first, optionally by status and creation dates. */
   async listForAdmin(opts: { status?: string; from?: string; to?: string; page?: number; limit?: number }) {
     const statuses = ['pending', 'confirmed', 'expired', 'cancelled', 'completed'];

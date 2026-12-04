@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { AnalyticsService } from './analytics.service';
+import { AnalyticsDto, QueryAnalyticsDto } from './dto/analytics.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -37,7 +39,18 @@ import { ACCESS_COOKIE } from '../auth/cookie.util';
 @Roles(Role.ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly analytics: AnalyticsService,
+  ) {}
+
+  @Get('analytics')
+  @ApiOperation({ summary: 'Bookings and revenue per airline and hotel for a period (BON-01)' })
+  @ApiResponse({ status: 200, type: AnalyticsDto })
+  @ApiResponse({ status: 400, description: 'Invalid dates or from after to' })
+  getAnalytics(@Query() query: QueryAnalyticsDto) {
+    return this.analytics.revenue(query.from, query.to);
+  }
 
   @Post('moderators')
   @ApiOperation({ summary: 'Create a hotel/airline moderator for a provider (ACC-14)' })

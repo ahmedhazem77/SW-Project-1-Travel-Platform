@@ -116,6 +116,7 @@ export class BookingLifecycleService {
           );
         b.paymentId = outcome.paymentId;
         b.status = 'confirmed';
+        b.confirmedAt = now;
         b.reference = 'HTL-' + b._id.toString().toUpperCase();
         recordAction(b, 'confirmation-notification', now);
         await b.save({ session });
