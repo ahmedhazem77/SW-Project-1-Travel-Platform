@@ -107,9 +107,23 @@ export class TagCountDto {
   count: number;
 }
 
+export class AuthorItineraryDto {
+  @ApiProperty({ example: '6735f0c2a1b2c3d4e5f60800' })
+  id: string;
+
+  @ApiProperty({ example: 'Cairo and Luxor' })
+  title: string;
+
+  @ApiProperty({ example: '2026-12-20T00:00:00.000Z' })
+  startDate: Date;
+}
+
 export class AuthorProfileDto {
   @ApiProperty({ type: PublicAuthorDto })
   author: PublicAuthorDto;
+
+  @ApiProperty({ type: [AuthorItineraryDto], description: "BLG-12: the author's public itineraries, newest first (max 20)" })
+  itineraries: AuthorItineraryDto[];
 
   @ApiProperty({ example: 7, description: 'Number of visible published posts' })
   publishedPostCount: number;

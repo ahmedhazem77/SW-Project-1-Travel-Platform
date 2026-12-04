@@ -69,6 +69,11 @@ export class Itinerary {
   })
   visibility!: ItineraryVisibility;
 
+  // GEN-10: set by admin moderation; hidden itineraries are excluded from
+  // every public read but stay visible to their owner.
+  @Prop({ type: Boolean, default: false })
+  isHidden!: boolean;
+
   @Prop({
     type: MongooseSchema.Types.ObjectId,
     ref: 'Itinerary',

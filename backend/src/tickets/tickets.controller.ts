@@ -8,7 +8,6 @@ import {
   ApiOperation,
   ApiParam,
   ApiProduces,
-  ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -46,7 +45,6 @@ export class TicketsController {
   @ApiBadRequestResponse({ description: 'Invalid ObjectId' })
   @ApiNotFoundResponse({ description: 'Booking not found or not yours' })
   @ApiConflictResponse({ description: 'Booking is not confirmed' })
-  @ApiServiceUnavailableResponse({ description: 'Flight bookings module not connected yet (Member 2)' })
   async eTicketPdf(
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @CurrentUser() user: AuthUser,

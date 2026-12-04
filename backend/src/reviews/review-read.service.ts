@@ -61,8 +61,13 @@ export class ReviewReadService {
     page: number,
     limit: number,
     sort: ReviewSort,
+    viewerId?: Types.ObjectId,
   ): Promise<{ items: ReviewDto[]; total: number }> {
-    const filter = { hotel: hotelId, isHidden: false };
+    // GEN-10: a hidden review stays visible to its own author.
+    const filter = {
+      hotel: hotelId,
+      $or: [{ isHidden: false }, ...(viewerId ? [{ author: viewerId }] : [])],
+    };
     const [docs, total] = await Promise.all([
       this.reviews
         .find(filter)
@@ -86,6 +91,7 @@ export class ReviewReadService {
         reviewer: u ? toPublicAuthor(u) : unknownAuthor(d.author),
         rating: d.rating,
         comment: d.comment,
+        ...(d.isHidden ? { isHidden: true } : {}),
         stayMonth: d.stayMonth,
         createdAt: d.createdAt,
         editedAt: d.editedAt ?? null,

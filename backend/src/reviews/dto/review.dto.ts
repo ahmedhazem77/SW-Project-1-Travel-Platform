@@ -21,15 +21,17 @@ export class CreateReviewDto {
   @Max(RATING_MAX)
   rating: number;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     minLength: REVIEW_COMMENT_MIN,
     maxLength: REVIEW_COMMENT_MAX,
     example: 'Spotless room, friendly staff and a great view of the Nile.',
+    description: 'Optional (rating-only reviews are allowed). When sent, 10-1000 characters.',
   })
+  @IsOptional()
   @Transform(trim)
   @IsString()
   @Length(REVIEW_COMMENT_MIN, REVIEW_COMMENT_MAX)
-  comment: string;
+  comment?: string;
 }
 
 /** POST /reviews/:id/reply (HTL-26) */
@@ -84,7 +86,7 @@ export class ReviewDto {
   @ApiProperty({ example: 5, minimum: 1, maximum: 5 })
   rating: number;
 
-  @ApiProperty({ example: 'Spotless room, friendly staff and a great view of the Nile.' })
+  @ApiProperty({ example: 'Spotless room, friendly staff and a great view of the Nile.', description: 'Empty string for a rating-only review' })
   comment: string;
 
   @ApiProperty({ example: '2026-10', description: 'Month of the stay (checkout), YYYY-MM' })

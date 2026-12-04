@@ -9,6 +9,7 @@ import {
   ApiNotFoundResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
@@ -28,6 +29,8 @@ interface ItinerarySwaggerOptions {
   notFound?: boolean;
   conflict?: boolean;
   serviceUnavailable?: boolean;
+  /** Binary success body (e.g. 'application/pdf'); `response` is then ignored. */
+  binaryContentType?: string;
 }
 
 export function ApiItineraryOperation(
@@ -35,13 +38,26 @@ export function ApiItineraryOperation(
 ): MethodDecorator {
   const authenticated = options.authenticated ?? true;
   const decorators: MethodDecorator[] = [
+    ...(options.binaryContentType
+      ? [ApiProduces(options.binaryContentType)]
+      : []),
     ApiOperation({
       summary: `${options.requirement}: ${options.summary}`,
       description: options.description,
     }),
     ApiResponse({
       status: options.successStatus ?? 200,
-      type: options.successStatus === 204 ? undefined : options.response,
+      ...(options.binaryContentType
+        ? {
+            content: {
+              [options.binaryContentType]: {
+                schema: { type: 'string', format: 'binary' },
+              },
+            },
+          }
+        : {
+            type: options.successStatus === 204 ? undefined : options.response,
+          }),
       description:
         options.successStatus === 204
           ? 'The operation completed successfully.'

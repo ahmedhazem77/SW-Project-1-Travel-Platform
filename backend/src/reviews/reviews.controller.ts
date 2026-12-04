@@ -25,7 +25,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Types } from 'mongoose';
-import { Auth, CurrentUser, Role } from '../common/auth-placeholders';
+import { Auth, CurrentUser, OptionalAuth, Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
@@ -64,8 +64,10 @@ export class ReviewsController {
   }
 
   @Get('hotels/:id/reviews')
+  @OptionalAuth()
   @ApiOperation({
     summary: "HTL-24: List a hotel's reviews (public, paginated, newest | highest | lowest)",
+    description: 'Hidden reviews are listed only to their own author (with isHidden: true).',
   })
   @ApiParam({ name: 'id', description: 'Hotel id', example: '6738a1b2c3d4e5f6a7b8c9d0' })
   @ApiPaginatedResponse(ReviewDto)
@@ -74,8 +76,9 @@ export class ReviewsController {
   list(
     @Param('id', ParseObjectIdPipe) hotelId: Types.ObjectId,
     @Query() query: ListReviewsQueryDto,
+    @CurrentUser() user?: AuthUser,
   ): Promise<Paginated<ReviewDto>> {
-    return this.reviews.listForHotel(hotelId, query);
+    return this.reviews.listForHotel(hotelId, query, user);
   }
 
   @Patch('reviews/:id')

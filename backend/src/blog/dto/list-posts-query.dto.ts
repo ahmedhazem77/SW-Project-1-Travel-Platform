@@ -11,8 +11,8 @@ export enum PostSort {
   OLDEST = 'oldest',
   MOST_LIKED = 'most_liked',
   MOST_COMMENTED = 'most_commented',
-  /** Only with `q`. */
-  RELEVANCE = 'relevance',
+  /** Interaction score (likes + comments) descending, newest first as the tie-breaker (BLG-09). */
+  POPULAR = 'popular',
 }
 
 /** Query for GET /tags/:tag/posts and GET /authors/:id (no search/filter, just sort). */
@@ -29,7 +29,7 @@ export class SortedPostsQueryDto extends PaginationQueryDto {
 /** Query for GET /posts (BLG-02, BLG-09). */
 export class ListPostsQueryDto extends SortedPostsQueryDto {
   @ApiPropertyOptional({
-    description: 'Full-text search in title, tags and content (whole words)',
+    description: 'Keyword search (partial, case-insensitive) in title, tags and author name',
     example: 'pyramids',
     maxLength: 100,
   })
@@ -54,7 +54,7 @@ export class ListPostsQueryDto extends SortedPostsQueryDto {
 
   @ApiPropertyOptional({
     enum: PostSort,
-    description: 'Default: "relevance" when q is given, otherwise "newest". "relevance" requires q.',
+    description: 'Default: "popular" (likes + comments, newest first on ties) when q is given, otherwise "newest".',
   })
   @IsOptional()
   @IsEnum(PostSort)

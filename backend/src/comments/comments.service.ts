@@ -82,7 +82,11 @@ export class CommentsService {
     const isPostAuthor = !!post && !!viewer && post.author.equals(viewer.id);
     if (!post || (!isPublic(post) && !isPostAuthor)) throw new NotFoundException('Post not found');
 
-    const filter = { post: postId, isHidden: false };
+    // GEN-10: a hidden comment stays visible to its own author, like a hidden post.
+    const filter = {
+      post: postId,
+      $or: [{ isHidden: false }, ...(viewer ? [{ author: viewer.id }] : [])],
+    };
     const dir = query.sort === CommentSort.NEWEST ? -1 : 1;
     const [docs, total] = await Promise.all([
       this.comments
@@ -189,6 +193,7 @@ export class CommentsService {
         postId: d.post.toString(),
         author: u ? toPublicAuthor(u) : unknownAuthor(d.author),
         content: d.content,
+        ...(d.isHidden ? { isHidden: true } : {}),
         editedAt: d.editedAt ?? null,
         createdAt: d.createdAt,
         updatedAt: d.updatedAt,

@@ -6,7 +6,7 @@ import { PublicAuthorDto } from '../../common/user-directory';
 
 /** Comment limits agreed with the team (the project PDF sets no values). */
 export const COMMENT_MIN = 1;
-export const COMMENT_MAX = 1000;
+export const COMMENT_MAX = 500;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -47,6 +47,9 @@ export class CommentDto {
 
   @ApiProperty({ example: 'Great tips! How much was the Nile cruise?' })
   content: string;
+
+  @ApiPropertyOptional({ description: 'Only shown to the author: true when a moderator hid the comment', example: true })
+  isHidden?: boolean;
 
   @ApiProperty({ nullable: true, type: Date, description: 'Set if the author edited the comment', example: null })
   editedAt: Date | null;

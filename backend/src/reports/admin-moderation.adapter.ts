@@ -26,8 +26,7 @@ const STATUSES: Record<AdminReportStatus, ReportStatus[]> = {
  * The exact shape of Member 1's AdminIntegrationsService stubs (listReports,
  * resolveReport, hideContent, deleteContent), so each stub body is one call.
  * Types are plain strings because their ContentType / ReportAction enums live
- * in their module; values are checked here (400 on anything else, including
- * 'itinerary', which is Member 5's content).
+ * in their module; values are checked here (400 on anything else).
  */
 @Injectable()
 export class AdminModerationAdapter {
@@ -45,7 +44,7 @@ export class AdminModerationAdapter {
 
   /**
    * dismiss | hide | delete. Returns the reported content, for Member 1's audit
-   * entry. targetType is one of ReportTargetType ('post' | 'comment' | 'review'),
+   * entry. targetType is one of ReportTargetType ('post' | 'comment' | 'review' | 'itinerary'),
    * typed as string so it can be cast to Member 1's ContentType.
    */
   async resolveReport(

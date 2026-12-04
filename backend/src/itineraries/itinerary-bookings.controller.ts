@@ -41,6 +41,7 @@ export class ItineraryBookingsController {
     successStatus: 201,
     params: ['id'],
     conflict: true,
+    notFound: true,
   })
   link(
     @Param('id') id: string,
@@ -57,8 +58,9 @@ export class ItineraryBookingsController {
     requirement: 'ITN-28',
     summary: 'Download the itinerary as a PDF',
     description:
-      'Owner only. Returns application/pdf. The built-in Helvetica font covers Latin text only; other characters are printed as "?".',
-    response: Object,
+      'Owner only. Returns application/pdf with days (city, date, activities and costs), intercity transport costs and the per-category and total budget. The built-in Helvetica font covers Latin text only; other characters are printed as "?".',
+    response: ItineraryResponseDto,
+    binaryContentType: 'application/pdf',
     params: ['id'],
   })
   async download(@Param('id') id: string, @Req() req: AuthenticatedRequest) {

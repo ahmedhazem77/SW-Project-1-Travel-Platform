@@ -97,11 +97,17 @@ describe('Hotel reviews (e2e)', () => {
       ['rating as a string', { rating: '5', comment: GOOD }],
       ['comment of 9 characters', { rating: 4, comment: '123456789' }],
       ['comment of 1001 characters', { rating: 4, comment: 'x'.repeat(1001) }],
-      ['missing comment', { rating: 4 }],
       ['unknown field', { rating: 4, comment: GOOD, hotel: '6738a1b2c3d4e5f6a7b8c9d0' }],
     ])('V7 %s -> 400', async (_n, body) => {
       const b = await seedBooking(ctx.db, B, hotel);
       await post(b, B, body).expect(400);
+    });
+
+    it('V7b HTL-23 rating-only review (no comment) -> 201', async () => {
+      const other = await seedHotel(ctx.db);
+      const b = await seedBooking(ctx.db, B, other);
+      await post(b, B, { rating: 4 }).expect(201);
+      expect(await rating(other)).toEqual({ average: 4, count: 1 });
     });
 
     it('V8 rejected attempts did not change the rating', async () => {

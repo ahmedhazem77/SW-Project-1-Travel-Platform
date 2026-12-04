@@ -78,9 +78,10 @@ describe('AdminIntegrationsService', () => {
     expect(moderation.deleteContent).toHaveBeenCalledWith('review', id, 'a');
   });
 
-  it('refuses itinerary moderation instead of pretending', async () => {
-    await expect(service.hideContent(ContentType.ITINERARY, id, 'a')).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.deleteContent(ContentType.ITINERARY, id, 'a')).rejects.toBeInstanceOf(BadRequestException);
-    expect(moderation.hideContent).not.toHaveBeenCalled();
+  it('delegates itinerary moderation to the reports adapter', async () => {
+    await service.hideContent(ContentType.ITINERARY, id, 'a');
+    await service.deleteContent(ContentType.ITINERARY, id, 'a');
+    expect(moderation.hideContent).toHaveBeenCalledWith('itinerary', id, 'a');
+    expect(moderation.deleteContent).toHaveBeenCalledWith('itinerary', id, 'a');
   });
 });

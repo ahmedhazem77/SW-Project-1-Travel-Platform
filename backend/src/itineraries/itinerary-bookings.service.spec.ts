@@ -1,3 +1,4 @@
+import PDFDocument from 'pdfkit';
 import {
   BadRequestException,
   ConflictException,
@@ -157,8 +158,79 @@ describe('ItineraryBookingsService (ITN-27)', () => {
 });
 
 describe('ItineraryPdfService (ITN-28)', () => {
+  const budget = {
+    currencies: [
+      {
+        currency: 'JPY',
+        foodMinor: 1200,
+        accommodationMinor: 0,
+        localTransportationMinor: 0,
+        activitiesMinor: 500,
+        intercityTransportationMinor: 3000,
+        totalMinor: 4700,
+      },
+      {
+        currency: 'KWD',
+        foodMinor: 1234,
+        accommodationMinor: 0,
+        localTransportationMinor: 0,
+        activitiesMinor: 0,
+        intercityTransportationMinor: 0,
+        totalMinor: 1234,
+      },
+    ],
+  };
   const make = (it: unknown) =>
-    new ItineraryPdfService({ findOne: async () => it } as never);
+    new ItineraryPdfService(
+      { findOne: async () => it, calculateBudget: async () => budget } as never,
+      { findCity: async () => ({ name: 'Cairo' }) } as never,
+    );
+
+  it('prints city, date, costs, transport and budget totals with currency digits', async () => {
+    const lines: string[] = [];
+    const spy = jest
+      .spyOn(PDFDocument.prototype, 'text')
+      .mockImplementation(function (this: unknown, t: unknown) {
+        lines.push(String(t));
+        return this as never;
+      });
+    try {
+      await make({
+        title: 'Trip',
+        startDate: new Date('2026-12-10'),
+        days: [
+          {
+            _id: 'd1',
+            order: 2,
+            cityId: 'c1',
+            notes: '',
+            activities: [
+              { title: 'Museum', costMinor: 1500, costCurrency: 'JPY' },
+            ],
+            budgets: [],
+          },
+        ],
+        transportCosts: [
+          {
+            dayId: 'd1',
+            fromCityId: 'c1',
+            toCityId: 'c2',
+            mode: 'train',
+            amountMinor: 3000,
+            currency: 'JPY',
+          },
+        ],
+      }).render('i', 'u');
+    } finally {
+      spy.mockRestore();
+    }
+    const out = lines.join('\n');
+    expect(out).toContain('Day 2 - 2026-12-11 - Cairo');
+    expect(out).toContain('Museum (1500 JPY)');
+    expect(out).toContain('Transport: Cairo to Cairo by train 3000 JPY');
+    expect(out).toContain('Total: 4700 JPY');
+    expect(out).toContain('Total: 1.234 KWD');
+  });
 
   it('renders a PDF, tolerating empty days and non-Latin text', async () => {
     const days = Array.from({ length: 60 }, (_, i) => ({
@@ -177,16 +249,20 @@ describe('ItineraryPdfService (ITN-28)', () => {
       title: 'Trip',
       startDate: new Date('2026-12-10'),
       days,
+      transportCosts: [],
     }).render('i', 'u');
     expect(buf.subarray(0, 4).toString()).toBe('%PDF');
   });
 
   it('propagates the ownership failure', async () => {
-    const svc = new ItineraryPdfService({
-      findOne: async () => {
-        throw new ForbiddenException();
-      },
-    } as never);
+    const svc = new ItineraryPdfService(
+      {
+        findOne: async () => {
+          throw new ForbiddenException();
+        },
+      } as never,
+      {} as never,
+    );
     await expect(svc.render('i', 'u')).rejects.toBeInstanceOf(
       ForbiddenException,
     );

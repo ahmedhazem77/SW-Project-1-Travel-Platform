@@ -94,11 +94,13 @@ describe('ModerationService (e2e)', () => {
     await expect(mod.resolveReport(r, ModerationAction.DISMISS, 'not-an-id')).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('M4 after a report is dismissed, the same user can report again -> 201', async () => {
+  it('M4 GEN-09: one report per reporter per item ever, even after dismissal -> 409', async () => {
     const P = await publish();
     const r = await report(B, 'post', P);
     await mod.resolveReport(r, ModerationAction.DISMISS, ADMIN);
-    await report(B, 'post', P);
+    await as(request(ctx.http).post('/api/reports'), B)
+      .send({ targetType: 'post', targetId: P, reason: 'spam' })
+      .expect(409);
   });
 
   // ---------------------------------------------------------------- hide / unhide posts
@@ -316,11 +318,11 @@ describe('ModerationService (e2e)', () => {
       expect(await ctx.db.collection('posts').findOne({ _id: new Types.ObjectId(P2) })).toBeNull();
     });
 
-    it("M20 bad action or Member 5's 'itinerary' type -> 400", async () => {
+    it("M20 bad action -> 400; unknown itinerary -> 404", async () => {
       const P = await publish();
       const r = await report(B, 'post', P);
       await expect(adapter.resolveReport(r, 'ban', ADMIN)).rejects.toBeInstanceOf(BadRequestException);
-      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

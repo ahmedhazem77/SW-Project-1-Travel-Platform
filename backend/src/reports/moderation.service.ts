@@ -14,6 +14,7 @@ import { CommentsService } from '../comments/comments.service';
 import { Comment } from '../comments/schemas/comment.schema';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { runInTransaction } from '../common/transaction';
+import { ItinerariesService } from '../itineraries/itineraries.service';
 import { MediaService } from '../media/media.service';
 import { ReviewsService } from '../reviews/reviews.service';
 import { AuditLogger } from './audit/audit-logger';
@@ -70,6 +71,7 @@ export class ModerationService {
     private readonly postsService: PostsService,
     private readonly commentsService: CommentsService,
     private readonly reviewsService: ReviewsService,
+    private readonly itinerariesService: ItinerariesService,
     private readonly media: MediaService,
     private readonly audit: AuditLogger,
     private readonly notifier: NotificationSender,
@@ -304,6 +306,10 @@ export class ModerationService {
       return this.reviewsService.setHiddenInTransaction(targetId, hidden, session);
     }
 
+    if (targetType === ReportTargetType.ITINERARY) {
+      return this.itinerariesService.setHiddenInTransaction(targetId, hidden, session);
+    }
+
     const comment = await this.comments
       .findById(targetId, { author: 1, post: 1 })
       .session(session)
@@ -343,6 +349,11 @@ export class ModerationService {
       const review = await this.reviewsService.deleteInTransaction({ _id: targetId }, session);
       if (!review) throw new NotFoundException('Review not found');
       return { changed: true, authorId: review.author };
+    }
+    if (targetType === ReportTargetType.ITINERARY) {
+      const { authorId, files } = await this.itinerariesService.deleteInTransaction(targetId, session);
+      onFiles(files);
+      return { changed: true, authorId };
     }
     const deleted = await this.commentsService.deleteInTransaction({ _id: targetId }, session);
     if (!deleted) throw new NotFoundException('Comment not found');

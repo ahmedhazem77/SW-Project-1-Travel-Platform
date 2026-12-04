@@ -107,19 +107,10 @@ export class AdminIntegrationsService {
   }
 
   async hideContent(type: ContentType, id: string, adminId: string): Promise<void> {
-    this.assertModeratable(type);
     await this.moderation.hideContent(type, id, adminId);
   }
 
   async deleteContent(type: ContentType, id: string, adminId: string): Promise<void> {
-    this.assertModeratable(type);
     await this.moderation.deleteContent(type, id, adminId);
-  }
-
-  /** Itineraries are Member 5's and have no moderation hook: refuse rather than pretend. */
-  private assertModeratable(type: ContentType): void {
-    if (type === ContentType.ITINERARY) {
-      throw new BadRequestException('Itinerary content cannot be moderated yet');
-    }
   }
 }

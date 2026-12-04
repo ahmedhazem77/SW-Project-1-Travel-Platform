@@ -27,17 +27,14 @@ export class AuthorsController {
   @ApiOperation({
     summary: 'BLG-12: Public author page with their published posts',
     description:
-      'Public. Returns display name, avatar and member-since date only (never email). ' +
-      'When logged in, each post also has likedByMe. ' +
-      'Until Member 1\'s users exist, an unknown id returns an empty profile instead of 404.',
+      'Public. Returns display name, avatar and member-since date only (never email), ' +
+      'the author\'s public itineraries and their published posts. ' +
+      'When logged in, each post also has likedByMe.',
   })
   @ApiParam({ name: 'id', description: 'Author (User) id', example: '507f1f77bcf86cd799439011' })
   @ApiOkResponse({ type: AuthorProfileDto })
   @ApiBadRequestResponse({ description: 'Invalid ObjectId or query' })
-  @ApiNotFoundResponse({
-    description:
-      "Unknown author. Not returned yet: until Member 1's User model exists, an unknown id returns an empty profile.",
-  })
+  @ApiNotFoundResponse({ description: 'Unknown author' })
   profile(
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
     @Query() query: SortedPostsQueryDto,

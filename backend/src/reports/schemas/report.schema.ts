@@ -85,13 +85,15 @@ export class Report {
 export const ReportSchema = SchemaFactory.createForClass(Report);
 
 /**
- * At most ONE pending report per user per piece of content. A partial unique
- * index (only pending reports) means: duplicates are rejected even under
- * concurrent requests, but the user can report again after it is resolved.
+ * GEN-09: one report per user per piece of content, ever (any status). A unique
+ * index rejects duplicates even under concurrent requests. Databases that
+ * already hold duplicate reports cannot build it: Mongoose logs the failure and
+ * the app keeps running (the service also checks before inserting), so remove
+ * old duplicates to enable the index.
  */
 ReportSchema.index(
   { reporter: 1, targetType: 1, targetId: 1 },
-  { unique: true, partialFilterExpression: { status: ReportStatus.PENDING }, name: 'one_pending_report_per_user' },
+  { unique: true, name: 'one_report_per_user_per_item' },
 );
 /** Admin queue: newest pending first, filtered by status/type. */
 ReportSchema.index({ status: 1, targetType: 1, createdAt: -1 });
