@@ -78,6 +78,7 @@ export class ItineraryBookingsService {
               description: booking.description,
               amountMinor: booking.amountMinor,
               currency: booking.currency,
+              bookingId,
             },
           },
         },

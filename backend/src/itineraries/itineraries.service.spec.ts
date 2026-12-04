@@ -51,6 +51,7 @@ describe('ItinerariesService', () => {
   >();
   const isSupportedCurrencyMock = jest.fn<(code: string) => Promise<boolean>>();
   const cityFindByIdMock = jest.fn<(...args: unknown[]) => unknown>();
+  const findActiveNamesMock = jest.fn<(ids: string[]) => Promise<Map<string, string>>>();
 
   const referenceQuery = (value: unknown) => ({
     select: jest.fn().mockReturnThis(),
@@ -84,6 +85,14 @@ describe('ItinerariesService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     isSupportedCurrencyMock.mockResolvedValue(true);
+    findActiveNamesMock.mockImplementation(
+      async (ids) => new Map(ids.map((i) => [i, 'Owner'])),
+    );
+    cityFindByIdMock.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      exec: async () => ({ _id: new Types.ObjectId(), code: 'CAI', name: 'Cairo' }),
+    });
     findUserMock.mockResolvedValue({
       name: 'Itinerary author',
       preferredCurrency: 'EUR',
@@ -143,6 +152,7 @@ describe('ItinerariesService', () => {
           provide: UsersService,
           useValue: {
             findById: findUserMock,
+            findActiveNamesByIds: findActiveNamesMock,
           },
         },
       ],
@@ -707,6 +717,40 @@ describe('ItinerariesService', () => {
     expect(itinerary.save).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects transport costs with an unsupported currency or unknown city', async () => {
+    const userId = new Types.ObjectId().toString();
+    const dayId = new Types.ObjectId();
+    const itinerary = {
+      ownerId: new Types.ObjectId(userId),
+      days: [{ _id: dayId, order: 1, activities: [], budgets: [] }],
+      transportCosts: [],
+      save: resolvedMock(undefined),
+    };
+    findByIdMock.mockReturnValue({ exec: resolvedMock(itinerary) });
+    const dto = {
+      dayId: dayId.toString(),
+      fromCityId: new Types.ObjectId().toString(),
+      toCityId: new Types.ObjectId().toString(),
+      mode: 'train',
+      amountMinor: 100,
+      currency: 'XXX',
+    };
+    isSupportedCurrencyMock.mockResolvedValue(false);
+    await expect(
+      service.addTransportCost(new Types.ObjectId().toString(), userId, dto as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    isSupportedCurrencyMock.mockResolvedValue(true);
+    cityFindByIdMock.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      exec: async () => null,
+    });
+    await expect(
+      service.addTransportCost(new Types.ObjectId().toString(), userId, { ...dto, currency: 'EUR' } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(itinerary.save).not.toHaveBeenCalled();
+  });
+
   it('should associate a transport cost with a valid itinerary day', async () => {
     const userId = new Types.ObjectId().toString();
     const itineraryId = new Types.ObjectId().toString();
@@ -1027,17 +1071,9 @@ describe('ItinerariesService', () => {
     distinctMock.mockReturnValue({
       exec: resolvedMock([activeOwnerId, deactivatedOwnerId]),
     });
-    findUserMock.mockImplementation(async (ownerId) => ({
-      name:
-        ownerId === activeOwnerId.toString()
-          ? 'Visible Author'
-          : 'Inactive Author',
-      preferredCurrency: 'EUR',
-      status:
-        ownerId === deactivatedOwnerId.toString()
-          ? UserStatus.DEACTIVATED
-          : UserStatus.ACTIVE,
-    }));
+    findActiveNamesMock.mockResolvedValue(
+      new Map([[activeOwnerId.toString(), 'Visible Author']]),
+    );
     findMock.mockReturnValue({
       select: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),

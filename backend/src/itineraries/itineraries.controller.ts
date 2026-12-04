@@ -223,16 +223,16 @@ export class ItinerariesController {
   @ApiItineraryOperation({
     requirement: 'ITN-01',
     summary: 'Delete an itinerary',
-    description: 'Deletes the authenticated owner’s itinerary.',
+    description: 'Deletes the authenticated owner’s itinerary. Returns no body.',
     response: ItineraryResponseDto,
     successStatus: HttpStatus.NO_CONTENT,
     params: ['id'],
   })
-  remove(
+  async remove(
     @Param('id') id: string,
     @Req() req: AuthenticatedRequest,
-  ) {
-    return this.itinerariesService.remove(
+  ): Promise<void> {
+    await this.itinerariesService.remove(
       id,
       req.user.userId,
     );

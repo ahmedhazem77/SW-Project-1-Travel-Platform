@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type { ClientSession } from 'mongoose';
 import { Model, Types } from 'mongoose';
 import {
   Itinerary,
@@ -44,7 +45,7 @@ import { ReferenceLookupService } from '../reference/reference-lookup.service';
 import { CurrencyService } from '../reference/currency.service';
 import { AirportsService } from '../flights/airports.service';
 
-function currencyDecimals(currency: string): number {
+export function currencyDecimals(currency: string): number {
   return new Intl.NumberFormat('en', {
     style: 'currency',
     currency,
@@ -79,6 +80,20 @@ export class ItinerariesService {
     private readonly airportsService: AirportsService,
   ) {}
 
+
+  private async assertCurrency(currency: string): Promise<void> {
+    if (!(await this.currencies.isSupportedCurrency(currency))) {
+      throw new BadRequestException(
+        `Currency ${currency} is not supported`,
+      );
+    }
+  }
+
+  private async assertCityExists(cityId: string): Promise<void> {
+    if (!(await this.reference.findCity(cityId))) {
+      throw new BadRequestException('City not found');
+    }
+  }
 
   async create(
     dto: CreateItineraryDto,
@@ -563,6 +578,9 @@ if (dto.notes !== undefined) {
         'costCurrency is required when costMinor is provided',
       );
     }
+    if (dto.costCurrency !== undefined) {
+      await this.assertCurrency(dto.costCurrency);
+    }
     // 2. Find the itinerary and verify ownership
     const itinerary = await this.findOne(itineraryId, userId);
     // 3. Find the day inside the itinerary
@@ -640,6 +658,9 @@ if (dto.notes !== undefined) {
         'costCurrency is required when costMinor is provided',
       );
     }
+    if (dto.costCurrency !== undefined) {
+      await this.assertCurrency(dto.costCurrency);
+    }
     if (dto.title !== undefined) {
       activity.title = dto.title;
     }
@@ -692,7 +713,17 @@ if (dto.notes !== undefined) {
     const filenames = day.activities[activityIndex].images.map(
       (image) => image.filename,
     );
+    const linkedBookingId = (
+      day.activities[activityIndex] as { bookingId?: Types.ObjectId }
+    ).bookingId;
     day.activities.splice(activityIndex, 1);
+    if (linkedBookingId) {
+      // Remove the budget entry created together with the linked booking.
+      const paired = day.budgets.findIndex(
+        (b) => String((b as { bookingId?: unknown }).bookingId) === String(linkedBookingId),
+      );
+      if (paired !== -1) day.budgets.splice(paired, 1);
+    }
     const updated = await itinerary.save();
     await this.cleanupUnreferencedImages(filenames);
     return updated;
@@ -848,11 +879,7 @@ if (dto.notes !== undefined) {
     if (!day) {
       throw new NotFoundException('Day not found');
     }
-    if (!(await this.currencies.isSupportedCurrency(dto.currency))) {
-      throw new BadRequestException(
-        `Currency ${dto.currency} is not supported`,
-      );
-    }
+    await this.assertCurrency(dto.currency);
     // 4. Add the budget entry
     day.budgets.push({
       category: dto.category,
@@ -908,6 +935,7 @@ if (dto.notes !== undefined) {
       budget.amountMinor = dto.amountMinor;
     }
     if (dto.currency !== undefined) {
+      await this.assertCurrency(dto.currency);
       budget.currency = dto.currency;
     }
     return itinerary.save();
@@ -983,6 +1011,9 @@ if (dto.notes !== undefined) {
         'Departure and arrival cities must be different',
       );
     }
+    await this.assertCityExists(dto.fromCityId);
+    await this.assertCityExists(dto.toCityId);
+    await this.assertCurrency(dto.currency);
     // Add the expense to the itinerary
     itinerary.transportCosts.push({
       dayId: new Types.ObjectId(dayId),
@@ -1047,9 +1078,11 @@ if (dto.notes !== undefined) {
       );
     }
     if (dto.fromCityId !== undefined) {
+      await this.assertCityExists(dto.fromCityId);
       transport.fromCityId = new Types.ObjectId(dto.fromCityId);
     }
     if (dto.toCityId !== undefined) {
+      await this.assertCityExists(dto.toCityId);
       transport.toCityId = new Types.ObjectId(dto.toCityId);
     }
     if (dto.description !== undefined) {
@@ -1059,6 +1092,7 @@ if (dto.notes !== undefined) {
       transport.amountMinor = dto.amountMinor;
     }
     if (dto.currency !== undefined) {
+      await this.assertCurrency(dto.currency);
       transport.currency = dto.currency;
     }
     if (dto.mode !== undefined) {
@@ -1342,6 +1376,11 @@ if (dto.notes !== undefined) {
         'Unsupported target currency',
       );
     }
+    if (!(await this.currencies.isSupportedCurrency(target))) {
+      throw new BadRequestException(
+        'Unsupported target currency',
+      );
+    }
     // 2. Reuse our existing budget calculation
     const budget = await this.calculateBudget(
       itineraryId,
@@ -1514,6 +1553,7 @@ const filter: Record<string, unknown> & {
   visibility: ItineraryVisibility;
 } = {
   visibility: ItineraryVisibility.PUBLIC,
+  isHidden: { $ne: true },
 };
 
     // 2. Search by title if a search term is provided
@@ -1570,26 +1610,14 @@ const filter: Record<string, unknown> & {
     const ownerIds: Types.ObjectId[] = await this.itineraryModel
       .distinct('ownerId', filter)
       .exec();
-    const authors = await Promise.all(
-      ownerIds.map(async (ownerId) => ({
-        ownerId,
-        author: await this.findPublicAuthor(ownerId.toString()),
-      })),
+    const names = await this.usersService.findActiveNamesByIds(
+      ownerIds.map(String),
     );
-    const authorByOwnerId = new Map(
-      authors
-        .filter(
-          (
-            entry,
-          ): entry is { ownerId: Types.ObjectId; author: PublicAuthor } =>
-            entry.author !== null,
-        )
-        .map(({ ownerId, author }) => [ownerId.toString(), author]),
+    const authorByOwnerId = new Map<string, PublicAuthor>(
+      [...names].map(([id, name]) => [id, { id, name }]),
     );
     filter.ownerId = {
-      $in: authors
-        .filter((entry) => entry.author !== null)
-        .map((entry) => entry.ownerId),
+      $in: ownerIds.filter((id) => names.has(id.toString())),
     };
     // 3. Calculate pagination
     const skip = (page - 1) * limit;
@@ -1652,6 +1680,7 @@ const filter: Record<string, unknown> & {
     const source = await this.itineraryModel.findOne({
       _id: sourceId,
       visibility: ItineraryVisibility.PUBLIC,
+      isHidden: { $ne: true },
     }).exec();
     if (!source) {
       throw new NotFoundException(
@@ -1661,43 +1690,54 @@ const filter: Record<string, unknown> & {
     if (!(await this.findPublicAuthor(source.ownerId.toString()))) {
       throw new NotFoundException('Public itinerary not found');
     }
-    // 3. Copy days, activities, images and budgets
-    const copiedDays = source.days.map((day) => ({
-      order: day.order,
-      cityId: day.cityId,
-      activities: day.activities.map((activity) => ({
-        title: activity.title,
-        description: activity.description,
-        time: activity.time,
-        costMinor: activity.costMinor,
-        costCurrency: activity.costCurrency,
-        attractionId: activity.attractionId ?? null,
-        images: activity.images.map((image) => ({
-          url: image.url,
-          filename: image.filename,
-          mimeType: image.mimeType,
-          size: image.size,
-          uploadedAt: image.uploadedAt,
-        })),
-      })),
-      budgets: day.budgets.map((budget) => ({
-        category: budget.category,
-        description: budget.description,
-        amountMinor: budget.amountMinor,
-        currency: budget.currency,
-      })),
+    // 3. Copy days, activities, images and budgets. Booking links and their
+    // booking-priced budget entries stay with the source owner.
+    const dayIdMap = new Map<string, Types.ObjectId>();
+    const copiedDays = source.days.map((day) => {
+      const newId = new Types.ObjectId();
+      dayIdMap.set(String((day as { _id?: unknown })._id), newId);
+      return {
+        _id: newId,
+        order: day.order,
+        cityId: day.cityId,
+        notes: day.notes ?? '',
+        activities: day.activities
+          .filter((activity) => !activity.bookingId)
+          .map((activity) => ({
+            title: activity.title,
+            description: activity.description,
+            time: activity.time,
+            costMinor: activity.costMinor,
+            costCurrency: activity.costCurrency,
+            attractionId: activity.attractionId ?? null,
+            images: activity.images.map((image) => ({
+              url: image.url,
+              filename: image.filename,
+              mimeType: image.mimeType,
+              size: image.size,
+              uploadedAt: image.uploadedAt,
+            })),
+          })),
+        budgets: day.budgets
+          .filter((budget) => !(budget as { bookingId?: unknown }).bookingId)
+          .map((budget) => ({
+            category: budget.category,
+            description: budget.description,
+            amountMinor: budget.amountMinor,
+            currency: budget.currency,
+          })),
+      };
+    });
+    // 4. Copy intercity transportation costs onto the cloned days
+    const copiedTransportCosts = source.transportCosts.map((transport) => ({
+      dayId: dayIdMap.get(String(transport.dayId)) ?? transport.dayId,
+      fromCityId: transport.fromCityId,
+      toCityId: transport.toCityId,
+      mode: transport.mode,
+      description: transport.description,
+      amountMinor: transport.amountMinor,
+      currency: transport.currency,
     }));
-    // 4. Copy intercity transportation costs
-    const copiedTransportCosts =
-      source.transportCosts.map((transport) => ({
-        dayId: transport.dayId,
-        fromCityId: transport.fromCityId,
-        toCityId: transport.toCityId,
-        mode: transport.mode,
-        description: transport.description,
-        amountMinor: transport.amountMinor,
-        currency: transport.currency,
-      }));
     // 5. Create an independent private itinerary
     const clone = new this.itineraryModel({
       ownerId: new Types.ObjectId(userId),
@@ -1725,6 +1765,7 @@ const filter: Record<string, unknown> & {
       .findOne({
         _id: new Types.ObjectId(itineraryId),
         visibility: ItineraryVisibility.PUBLIC,
+        isHidden: { $ne: true },
       })
       .exec();
     if (!itinerary) {
@@ -1741,7 +1782,15 @@ const filter: Record<string, unknown> & {
         ? itinerary.toObject()
         : itinerary;
     const startDate = new Date(plain.startDate);
-    const days = plain.days.map((day) => ({
+    // Booking links and booking-priced entries are private to the owner.
+    const publicDays = plain.days.map((day) => ({
+      ...day,
+      activities: day.activities.filter((a) => !a.bookingId),
+      budgets: day.budgets.filter(
+        (b) => !(b as { bookingId?: unknown }).bookingId,
+      ),
+    }));
+    const days = publicDays.map((day) => ({
       ...day,
       date: Number.isInteger(day.order) && day.order > 0
         ? dateForDayOrder(startDate, day.order)
@@ -1750,7 +1799,10 @@ const filter: Record<string, unknown> & {
     return Object.assign(plain, {
       author,
       days,
-      cityGroups: this.calculateCityGroups(itinerary),
+      cityGroups: this.calculateCityGroups({
+        ...plain,
+        days: publicDays,
+      } as unknown as ItineraryDocument),
     });
   }
 
@@ -1787,13 +1839,13 @@ const filter: Record<string, unknown> & {
     const docs = await this.itineraryModel
       .find(
         { _id: { $in: itineraryIds } },
-        { title: 1, startDate: 1, visibility: 1, ownerId: 1 },
+        { title: 1, startDate: 1, visibility: 1, ownerId: 1, isHidden: 1 },
       )
       .lean();
     const readable = docs.filter(
       (d) =>
-        d.visibility === ItineraryVisibility.PUBLIC ||
-        d.ownerId.toString() === viewerId,
+        d.ownerId.toString() === viewerId ||
+        (d.visibility === ItineraryVisibility.PUBLIC && !d.isHidden),
     );
     return new Map(
       readable.map((d) => [
@@ -1806,6 +1858,80 @@ const filter: Record<string, unknown> & {
         },
       ]),
     );
+  }
+
+  /** GEN-09: a public, visible itinerary's owner and title, or null. */
+  async findReportable(
+    itineraryId: Types.ObjectId,
+  ): Promise<{ ownerId: Types.ObjectId; title: string } | null> {
+    return this.itineraryModel
+      .findOne(
+        {
+          _id: itineraryId,
+          visibility: ItineraryVisibility.PUBLIC,
+          isHidden: { $ne: true },
+        },
+        { ownerId: 1, title: 1 },
+      )
+      .lean<{ ownerId: Types.ObjectId; title: string }>()
+      .exec();
+  }
+
+  /** GEN-10 hook for ModerationService: hide or unhide inside `session`. 404 if missing. */
+  async setHiddenInTransaction(
+    itineraryId: Types.ObjectId,
+    hidden: boolean,
+    session: ClientSession,
+  ): Promise<{ changed: boolean; authorId: Types.ObjectId }> {
+    const existing = await this.itineraryModel
+      .findById(itineraryId, { ownerId: 1 })
+      .session(session)
+      .lean<{ ownerId: Types.ObjectId }>();
+    if (!existing) throw new NotFoundException('Itinerary not found');
+    const res = await this.itineraryModel.updateOne(
+      { _id: itineraryId, isHidden: { $ne: hidden } },
+      { $set: { isHidden: hidden } },
+      { session },
+    );
+    return { changed: res.modifiedCount === 1, authorId: existing.ownerId };
+  }
+
+  /**
+   * GEN-10 hook for ModerationService: admin deletion inside `session`. Returns
+   * the owner and the image files to remove after the transaction commits.
+   */
+  async deleteInTransaction(
+    itineraryId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<{ authorId: Types.ObjectId; files: string[] }> {
+    const deleted = await this.itineraryModel
+      .findOneAndDelete({ _id: itineraryId }, { session })
+      .lean<{
+        ownerId: Types.ObjectId;
+        days: { activities: { images: { filename: string }[] }[] }[];
+      }>();
+    if (!deleted) throw new NotFoundException('Itinerary not found');
+    const files = deleted.days.flatMap((d) =>
+      d.activities.flatMap((a) => a.images.map((i) => i.filename)),
+    );
+    return { authorId: deleted.ownerId, files };
+  }
+
+  /** BLG-12: an author's public, visible itineraries, newest first. */
+  async findPublicByAuthor(authorId: Types.ObjectId, limit = 20) {
+    return this.itineraryModel
+      .find(
+        {
+          ownerId: authorId,
+          visibility: ItineraryVisibility.PUBLIC,
+          isHidden: { $ne: true },
+        },
+        { title: 1, startDate: 1, visibility: 1, countryIds: 1 },
+      )
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .lean()
+      .exec();
   }
 
   /** True if the itinerary exists and is owned by `ownerId`. */

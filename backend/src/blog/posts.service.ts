@@ -65,7 +65,7 @@ const SUMMARY_PROJECTION = {
   excerpt: { $substrCP: ['$content', 0, EXCERPT_LENGTH] },
 };
 
-const PUBLIC_SORTS: Record<Exclude<PostSort, PostSort.RELEVANCE>, Record<string, SortOrder>> = {
+const PUBLIC_SORTS: Record<Exclude<PostSort, PostSort.POPULAR>, Record<string, SortOrder>> = {
   [PostSort.NEWEST]: { publishedAt: -1, _id: -1 },
   [PostSort.OLDEST]: { publishedAt: 1, _id: 1 },
   [PostSort.MOST_LIKED]: { likeCount: -1, publishedAt: -1, _id: -1 },
@@ -126,18 +126,41 @@ export class PostsService {
     const filter: QueryFilter<Post> = { ...PUBLIC_POST_FILTER };
     if (query.tag) filter.tags = query.tag;
     if (query.author) filter.author = new Types.ObjectId(query.author);
-    if (query.q) filter.$text = { $search: query.q };
-
-    const sortKey = query.sort ?? (query.q ? PostSort.RELEVANCE : PostSort.NEWEST);
-    if (sortKey === PostSort.RELEVANCE && !query.q) {
-      throw new BadRequestException('sort=relevance requires a search term (q)');
+    if (query.q) {
+      // BLG-09: partial, case-insensitive match on title, tags, content or author name.
+      const matcher = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const authorIds = await this.users.findIdsByName(matcher);
+      filter.$or = [{ title: matcher }, { tags: matcher }, { content: matcher }, ...(authorIds.length ? [{ author: { $in: authorIds } }] : [])];
     }
-    const sort =
-      sortKey === PostSort.RELEVANCE
-        ? { score: { $meta: 'textScore' }, publishedAt: -1, _id: -1 }
-        : PUBLIC_SORTS[sortKey];
 
-    return this.findSummaries(filter, sort as Record<string, SortOrder>, query, false, viewer);
+    const sortKey = query.sort ?? (query.q ? PostSort.POPULAR : PostSort.NEWEST);
+    if (sortKey === PostSort.POPULAR) return this.findPopularSummaries(filter, query, viewer);
+    return this.findSummaries(filter, PUBLIC_SORTS[sortKey], query, false, viewer);
+  }
+
+  /** Orders by likes + comments (computed), newest first as the tie-breaker. */
+  private async findPopularSummaries(
+    filter: QueryFilter<Post>,
+    query: PaginationQueryDto,
+    viewer?: AuthUser,
+  ): Promise<Paginated<PostSummaryDto>> {
+    const [docs, total] = await Promise.all([
+      this.posts.aggregate<LeanPost>([
+        { $match: filter },
+        { $addFields: { interactionScore: { $add: ['$likeCount', '$commentCount'] } } },
+        { $sort: { interactionScore: -1, publishedAt: -1, _id: -1 } },
+        { $skip: skipFor(query) },
+        { $limit: query.limit },
+        { $project: SUMMARY_PROJECTION },
+      ]),
+      this.posts.countDocuments(filter),
+    ]);
+    const [authors, liked] = await Promise.all([this.authorsFor(docs), this.likedFor(docs, viewer)]);
+    const data = docs.map((doc) => ({
+      ...this.baseFields(doc, authors, false, liked),
+      excerpt: doc.excerpt ?? '',
+    }));
+    return toPaginated(data, total, query);
   }
 
   /** BLG-08: published posts with one tag (tag already normalized and validated). */
@@ -175,13 +198,15 @@ export class PostsService {
     query: SortedPostsQueryDto,
     viewer?: AuthUser,
   ): Promise<AuthorProfileDto> {
-    const [user, page] = await Promise.all([
+    const [user, page, itineraries] = await Promise.all([
       this.users.findOne(authorId),
       this.listPublic({ ...query, author: authorId.toString(), q: undefined, tag: undefined }, viewer),
+      this.itineraries.findPublicByAuthor(authorId),
     ]);
     if (!user) throw new NotFoundException('Author not found');
     return {
       author: toPublicAuthor(user),
+      itineraries: itineraries.map((i) => ({ id: i._id.toString(), title: i.title, startDate: i.startDate })),
       publishedPostCount: page.total,
       ...page,
     };

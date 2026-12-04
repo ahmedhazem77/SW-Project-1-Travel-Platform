@@ -80,6 +80,16 @@ export class UserDirectoryService {
     return raw ? toSummary(raw) : null;
   }
 
+  /** Ids of active users whose display name matches (regex built from escaped text). */
+  async findIdsByName(matcher: RegExp, limit = 500): Promise<Types.ObjectId[]> {
+    const raws = await this.connection
+      .collection<RawUser>(USER_COLLECTION)
+      .find({ [USER_FIELDS.displayName]: { $regex: matcher }, [USER_FIELDS.status]: { $ne: 'deactivated' } }, { projection: { _id: 1 } })
+      .limit(limit)
+      .toArray();
+    return raws.map((r) => r._id);
+  }
+
   /** One query for many users (avoids one lookup per post). Keyed by id string. */
   async findMany(ids: Types.ObjectId[]): Promise<Map<string, UserSummary>> {
     const unique = [...new Map(ids.map((id) => [id.toString(), id])).values()];

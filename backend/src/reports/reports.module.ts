@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BlogModule } from '../blog/blog.module';
 import { CommentsModule } from '../comments/comments.module';
+import { ItinerariesModule } from '../itineraries/itineraries.module';
 import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminModerationAdapter } from './admin-moderation.adapter';
@@ -21,6 +22,7 @@ import { ReportsService } from './reports.service';
     BlogModule,
     CommentsModule,
     ReviewsModule,
+    ItinerariesModule,
     MediaModule,
     NotificationSenderModule,
   ],

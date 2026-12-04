@@ -219,6 +219,7 @@ describe('Itineraries MongoDB persistence', () => {
   it('should persist the transport mode on a new expense', async () => {
     const userId = new Types.ObjectId().toString();
     const { country, city } = await createReferenceCity();
+    const { city: otherCity } = await createReferenceCity();
     const created = await service.create(
       {
         title: 'Rail trip',
@@ -248,8 +249,8 @@ describe('Itineraries MongoDB persistence', () => {
       userId,
       {
         dayId,
-        fromCityId: new Types.ObjectId().toString(),
-        toCityId: new Types.ObjectId().toString(),
+        fromCityId: city._id.toString(),
+        toCityId: otherCity._id.toString(),
         mode: 'train',
         amountMinor: 2400,
         currency: 'EUR',

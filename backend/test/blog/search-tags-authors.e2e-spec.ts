@@ -44,14 +44,31 @@ describe('Blog search, tags and authors (e2e)', () => {
     expect(ids(res)).toEqual([pyramidsId]);
   });
 
-  it('P2-10b q=pyr (partial word) finds nothing (whole-word search)', async () => {
-    const res = await request(ctx.http).get('/api/posts?q=pyr').expect(200);
+  it('P2-10b q=PYR (partial word, any case) finds the published post (BLG-09)', async () => {
+    const res = await request(ctx.http).get('/api/posts?q=PYR').expect(200);
+    expect(ids(res)).toEqual([pyramidsId]);
+  });
+
+  it('P2-10c q matches the author name; regex characters are literal', async () => {
+    const name = await ctx.db
+      .collection('users')
+      .findOne({ _id: new Types.ObjectId(A) });
+    if (name?.name) {
+      const res = await request(ctx.http)
+        .get(`/api/posts?q=${encodeURIComponent(String(name.name).slice(0, 3))}`)
+        .expect(200);
+      expect(ids(res)).toContain(pyramidsId);
+    }
+    const res = await request(ctx.http).get('/api/posts?q=.*').expect(200);
     expect(res.body.data).toEqual([]);
   });
 
   // ---- Step 11
-  it('P2-11a sort=relevance without q -> 400', () =>
+  it('P2-11a sort=relevance (removed) -> 400', () =>
     request(ctx.http).get('/api/posts?sort=relevance').expect(400));
+
+  it('P2-11a2 sort=popular without q is allowed', () =>
+    request(ctx.http).get('/api/posts?sort=popular').expect(200));
 
   it('P2-11b limit=51 -> 400', () => request(ctx.http).get('/api/posts?limit=51').expect(400));
 

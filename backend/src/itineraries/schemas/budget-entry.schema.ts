@@ -1,5 +1,6 @@
 
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Schema as MongooseSchema, Types } from 'mongoose';
 
 export enum BudgetCategory {
   FOOD = 'food',
@@ -41,6 +42,10 @@ export class BudgetEntry {
     match: /^[A-Z]{3}$/,
   })
   currency!: string;
+
+  // ITN-27: set on the budget entry created together with a linked booking activity.
+  @Prop({ type: MongooseSchema.Types.ObjectId })
+  bookingId?: Types.ObjectId;
 }
 
 export const BudgetEntrySchema =

@@ -63,7 +63,7 @@ export class ReviewsService {
               booking: bookingId,
               author: user.id,
               rating: dto.rating,
-              comment: dto.comment,
+              comment: dto.comment ?? '',
               stayMonth: e.checkOut.slice(0, 7),
             },
           ],
@@ -79,14 +79,19 @@ export class ReviewsService {
     }
   }
 
-  /** HTL-24: public list. 404 if the hotel doesn't exist; hidden reviews never listed. */
-  async listForHotel(hotelId: Types.ObjectId, query: ListReviewsQueryDto): Promise<Paginated<ReviewDto>> {
+  /** HTL-24: public list. 404 if the hotel doesn't exist; hidden reviews only listed to their author. */
+  async listForHotel(
+    hotelId: Types.ObjectId,
+    query: ListReviewsQueryDto,
+    viewer?: AuthUser,
+  ): Promise<Paginated<ReviewDto>> {
     if (!(await this.hotels.exists(hotelId))) throw new NotFoundException('Hotel not found');
     const { items, total } = await this.read.page(
       hotelId,
       query.page,
       query.limit,
       query.sort ?? ReviewSort.NEWEST,
+      viewer?.id,
     );
     return toPaginated(items, total, query);
   }

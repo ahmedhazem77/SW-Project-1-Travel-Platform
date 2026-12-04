@@ -180,6 +180,18 @@ export class UsersService {
     return user;
   }
 
+  /** Display names of the given non-deactivated users in one query, keyed by id. */
+  async findActiveNamesByIds(ids: string[]): Promise<Map<string, string>> {
+    const valid = ids.filter((id) => isValidObjectId(id));
+    if (!valid.length) return new Map();
+    const users = await this.userModel
+      .find({ _id: { $in: valid }, status: { $ne: UserStatus.DEACTIVATED } })
+      .select('name')
+      .lean()
+      .exec();
+    return new Map(users.map((u) => [String(u._id), u.name]));
+  }
+
   async updateProfile(
     userId: string,
     dto: UpdateProfileDto,

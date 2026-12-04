@@ -9,6 +9,7 @@ import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError } from '../common/transaction';
 import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
+import { ItinerariesService } from '../itineraries/itineraries.service';
 import { Review } from '../reviews/schemas/review.schema';
 import { CreateReportDto, MyReportsQueryDto, ReportDto } from './dto/report.dto';
 import { ReportTargetType, SNAPSHOT_EXCERPT_LENGTH } from './reports.constants';
@@ -23,19 +24,23 @@ export class ReportsService {
     @InjectModel(Comment.name) private readonly comments: Model<Comment>,
     @InjectModel(Review.name) private readonly reviews: Model<Review>,
     private readonly users: UserDirectoryService,
+    private readonly itineraries: ItinerariesService,
   ) {}
 
   /**
    * GEN-09: report content the caller can see.
    *  - 404 content missing or not publicly visible (no existence leak)
    *  - 403 reporting your own content
-   *  - 409 you already have a PENDING report on it (partial unique index)
+   *  - 409 you already reported it (unique index; a report is final, even once resolved)
    */
   async create(user: AuthUser, dto: CreateReportDto): Promise<ReportDto> {
     const targetId = new Types.ObjectId(dto.targetId);
     const snapshot = await this.snapshotOf(dto.targetType, targetId);
     if (snapshot.authorId.equals(user.id)) {
       throw new ForbiddenException('You cannot report your own content');
+    }
+    if (await this.reports.exists({ reporter: user.id, targetType: dto.targetType, targetId })) {
+      throw new ConflictException('You have already reported this content');
     }
     try {
       const report = await this.reports.create({
@@ -49,7 +54,7 @@ export class ReportsService {
       return (await this.toDtos([report.toObject()], false))[0];
     } catch (err) {
       if (isDuplicateKeyError(err)) {
-        throw new ConflictException('You already have a pending report on this content');
+        throw new ConflictException('You have already reported this content');
       }
       throw err;
     }
@@ -139,7 +144,16 @@ export class ReportsService {
         return {
           authorId: review.author,
           title: null,
-          excerpt: review.comment.slice(0, SNAPSHOT_EXCERPT_LENGTH),
+          excerpt: (review.comment ?? '').slice(0, SNAPSHOT_EXCERPT_LENGTH),
+        };
+      }
+      case ReportTargetType.ITINERARY: {
+        const itinerary = await this.itineraries.findReportable(id);
+        if (!itinerary) throw new NotFoundException('Itinerary not found');
+        return {
+          authorId: itinerary.ownerId,
+          title: itinerary.title,
+          excerpt: itinerary.title.slice(0, SNAPSHOT_EXCERPT_LENGTH),
         };
       }
     }
