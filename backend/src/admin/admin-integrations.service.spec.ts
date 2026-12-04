@@ -4,6 +4,8 @@ import { Types } from 'mongoose';
 import { ProviderType } from '../enums/provider-type.enum';
 import { AirlineStatus } from '../airlines/schemas/airline.schema';
 import { NotificationType } from '../notifications/schemas/notification.schema';
+import { ContentType } from './enums/content-type.enum';
+import { ReportAction } from './enums/report-action.enum';
 import { BookingType } from './enums/booking-type.enum';
 import { AdminIntegrationsService } from './admin-integrations.service';
 
@@ -14,12 +16,19 @@ describe('AdminIntegrationsService', () => {
   const flightBookings = { listForAdmin: jest.fn<(...args: any[]) => Promise<any>>() };
   const hotelBookings = { listForAdmin: jest.fn<(...args: any[]) => Promise<any>>() };
   const notifications = { create: jest.fn<(...args: any[]) => Promise<any>>() };
+  const moderation = {
+    listReports: jest.fn<(...args: any[]) => Promise<any>>(),
+    resolveReport: jest.fn<(...args: any[]) => Promise<any>>(),
+    hideContent: jest.fn<(...args: any[]) => Promise<any>>(),
+    deleteContent: jest.fn<(...args: any[]) => Promise<any>>(),
+  };
   const service = new AdminIntegrationsService(
     airlines as never,
     hotels as never,
     flightBookings as never,
     hotelBookings as never,
     notifications as never,
+    moderation as never,
   );
   beforeEach(() => jest.clearAllMocks());
 
@@ -56,5 +65,20 @@ describe('AdminIntegrationsService', () => {
       message: 'M',
     });
     await expect(service.notify(id, 'weird', 'T', 'M')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('delegates moderation to the reports adapter', async () => {
+    moderation.resolveReport.mockResolvedValue({ targetType: 'post', targetId: id });
+    expect(await service.resolveReport('r', ReportAction.HIDE, 'a')).toEqual({ targetType: 'post', targetId: id });
+    await service.hideContent(ContentType.POST, id, 'a');
+    await service.deleteContent(ContentType.REVIEW, id, 'a');
+    expect(moderation.hideContent).toHaveBeenCalledWith('post', id, 'a');
+    expect(moderation.deleteContent).toHaveBeenCalledWith('review', id, 'a');
+  });
+
+  it('refuses itinerary moderation instead of pretending', async () => {
+    await expect(service.hideContent(ContentType.ITINERARY, id, 'a')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.deleteContent(ContentType.ITINERARY, id, 'a')).rejects.toBeInstanceOf(BadRequestException);
+    expect(moderation.hideContent).not.toHaveBeenCalled();
   });
 });

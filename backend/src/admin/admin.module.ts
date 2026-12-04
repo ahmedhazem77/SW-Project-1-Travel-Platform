@@ -8,9 +8,10 @@ import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module'
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ReportsModule } from '../reports/reports.module';
 
 @Module({
-  imports: [AirlinesModule, FlightBookingsModule, HotelsModule, HotelBookingsModule, NotificationsModule],
+  imports: [AirlinesModule, FlightBookingsModule, HotelsModule, HotelBookingsModule, NotificationsModule, ReportsModule],
   controllers: [AdminController],
   providers: [AdminService, AdminIntegrationsService],
 })

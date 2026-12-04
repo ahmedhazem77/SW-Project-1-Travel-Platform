@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   Injectable,
-  NotImplementedException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { AirlinesService } from '../airlines/airlines.service';
@@ -13,6 +12,7 @@ import {
   NotificationType,
 } from '../notifications/schemas/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AdminModerationAdapter } from '../reports/admin-moderation.adapter';
 import { BookingType } from './enums/booking-type.enum';
 import { ProviderType } from '../enums/provider-type.enum';
 import { ContentType } from './enums/content-type.enum';
@@ -22,10 +22,7 @@ import { QueryReportsDto } from './dto/query-reports.dto';
 
 export type ProviderStatus = 'active' | 'inactive';
 
-/**
- * Every call from the admin module into another member's code lives here.
- * Fill each method from their services, then delete the throw / warn.
- */
+/** Every call from the admin module into another member's code lives here. */
 @Injectable()
 export class AdminIntegrationsService {
   constructor(
@@ -34,6 +31,7 @@ export class AdminIntegrationsService {
     private readonly flightBookings: FlightBookingsService,
     private readonly hotelBookings: HotelBookingsService,
     private readonly notifications: NotificationsService,
+    private readonly moderation: AdminModerationAdapter,
   ) {}
 
   async providerExists(type: ProviderType, providerId: string): Promise<boolean> {
@@ -94,23 +92,33 @@ export class AdminIntegrationsService {
     await this.notifications.create({ userId, type: kind, title, message });
   }
 
-  async listReports(_query: QueryReportsDto): Promise<unknown> {
-    throw new NotImplementedException('TODO(Member 6): listReports');
+  listReports(query: QueryReportsDto): Promise<unknown> {
+    return this.moderation.listReports(query);
   }
 
   async resolveReport(
-    _reportId: string,
-    _action: ReportAction,
-    _adminId: string,
+    reportId: string,
+    action: ReportAction,
+    adminId: string,
   ): Promise<{ targetType: ContentType; targetId: string }> {
-    throw new NotImplementedException('TODO(Member 6): resolveReport');
+    const { targetType, targetId } = await this.moderation.resolveReport(reportId, action, adminId);
+    return { targetType: targetType as ContentType, targetId };
   }
 
-  async hideContent(_type: ContentType, _id: string): Promise<void> {
-    throw new NotImplementedException('TODO(Member 3/5/6): hideContent');
+  async hideContent(type: ContentType, id: string, adminId: string): Promise<void> {
+    this.assertModeratable(type);
+    await this.moderation.hideContent(type, id, adminId);
   }
 
-  async deleteContent(_type: ContentType, _id: string): Promise<void> {
-    throw new NotImplementedException('TODO(Member 3/5/6): deleteContent');
+  async deleteContent(type: ContentType, id: string, adminId: string): Promise<void> {
+    this.assertModeratable(type);
+    await this.moderation.deleteContent(type, id, adminId);
+  }
+
+  /** Itineraries are Member 5's and have no moderation hook: refuse rather than pretend. */
+  private assertModeratable(type: ContentType): void {
+    if (type === ContentType.ITINERARY) {
+      throw new BadRequestException('Itinerary content cannot be moderated yet');
+    }
   }
 }

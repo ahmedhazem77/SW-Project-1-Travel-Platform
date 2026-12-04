@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import type { ClientSession, Model } from 'mongoose';
+import { Types } from 'mongoose';
 import { AuditLog, AuditLogDocument } from './schemas/audit-log.schema';
 import { AuditAction } from '../enums/audit-action.enum';
 import { QueryAuditLogsDto } from './dto/query-audit-logs.dto';
@@ -21,11 +22,13 @@ export class AuditService {
     @InjectModel(AuditLog.name) private model: Model<AuditLogDocument>,
   ) {}
 
-  log(entry: AuditEntry) {
-    return this.model.create({
-      ...entry,
-      actorId: new Types.ObjectId(entry.actorId),
-    });
+  /** Pass `session` to write the entry in the caller's transaction. */
+  async log(entry: AuditEntry, session?: ClientSession) {
+    const [doc] = await this.model.create(
+      [{ ...entry, actorId: new Types.ObjectId(entry.actorId) }],
+      { session },
+    );
+    return doc;
   }
 
   async findAll(query: QueryAuditLogsDto) {
