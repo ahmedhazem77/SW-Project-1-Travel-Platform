@@ -39,7 +39,11 @@ import {
   objectId,
   hotelIdentityDescription,
 } from './hotel-api';
-import { CurrentHotelActor, HotelAccessGuard } from './hotel-access.guard';
+import {
+  CurrentHotelActor,
+  HotelAccessGuard,
+  OptionalHotelAccessGuard,
+} from './hotel-access.guard';
 import type { Actor } from './hotel-dependencies';
 @ApiTags('Hotels')
 @HotelApiErrors()
@@ -105,15 +109,24 @@ export class HotelsController {
     return this.hotels.setPolicies(actor, objectId(id), input);
   }
   @Get(':id')
+  @UseGuards(OptionalHotelAccessGuard)
+  @ApiCookieAuth(ACCESS_COOKIE)
   @ApiOperation({
     summary: 'HTL-02: Public hotel details and optional dated rooms',
+    description:
+      'An inactive hotel is a 404, except for an admin and the moderator assigned to it. Sign-in is optional.',
   })
   @ApiOkResponse({ type: HotelResponseDto })
-  detail(@Param('id') id: string, @Query() q: HotelDetailsDto) {
-    return this.hotels.detail(objectId(id), {
-      start: q.checkIn,
-      end: q.checkOut,
-    });
+  detail(
+    @Param('id') id: string,
+    @Query() q: HotelDetailsDto,
+    @CurrentHotelActor() actor?: Actor,
+  ) {
+    return this.hotels.detail(
+      objectId(id),
+      { start: q.checkIn, end: q.checkOut },
+      actor,
+    );
   }
   @Patch(':id')
   @UseGuards(HotelAccessGuard)

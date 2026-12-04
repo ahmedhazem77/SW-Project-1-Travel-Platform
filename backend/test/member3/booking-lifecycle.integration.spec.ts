@@ -54,7 +54,9 @@ describe('hotel booking lifecycle', () => {
     await lifecycle.confirmPayment(outcome(b.id));
     expect(await service.hasUpcomingConfirmedBookings(seed.actor.userId)).toBe(true);
     expect(await service.hasUpcomingConfirmedBookings(new Types.ObjectId())).toBe(false);
-    f.setNow('2026-12-02T10:00:00Z');
+    f.setNow('2026-12-02T10:00:00Z'); // in progress still blocks deactivation
+    expect(await service.hasUpcomingConfirmedBookings(seed.actor.userId)).toBe(true);
+    f.setNow('2026-12-03T10:00:00Z');
     expect(await service.hasUpcomingConfirmedBookings(seed.actor.userId)).toBe(false);
   });
   it('requires accepted purchased terms and confirms once before expiry', async () => {

@@ -19,6 +19,7 @@ import {
   ApiCookieAuth,
 } from '@nestjs/swagger';
 import { ACCESS_COOKIE } from '../auth/cookie.util';
+import { ownerView } from './booking-view';
 import { HotelBookingsService } from './hotel-bookings.service';
 import { BookingCancellationService } from './booking-cancellation.service';
 import {
@@ -61,7 +62,10 @@ export class HotelBookingsController {
   @ApiCreatedResponse({ type: BookingResponseDto })
   @ApiHeader({
     name: 'Idempotency-Key',
-    required: true,
+    required: false,
+    description:
+      'Send the same key to retry safely and get the same hold back. If it is missing, the server ' +
+      'generates one, so a retry without the header creates a new hold.',
     schema: { type: 'string', minLength: 1, maxLength: 128 },
   })
   create(
@@ -80,10 +84,13 @@ export class HotelBookingsController {
   list(@CurrentHotelActor() actor: Actor, @Query() q: OwnerBookingListDto) {
     return this.bookings.listOwner(actor, q);
   }
-  @Get(':id/cancellation-quote')
+  @Post(':id/cancellation-quote')
+  @HttpCode(200)
   @ApiOperation({
     summary: 'HTL-21: Preview the purchased-policy refund',
-    description: hotelIdentityDescription,
+    description:
+      'POST because the quote is saved: the following cancel must use the quote it returns. ' +
+      hotelIdentityDescription,
   })
   @ApiOkResponse({ type: QuoteResponseDto })
   quote(@CurrentHotelActor() actor: Actor, @Param('id') id: string) {
@@ -96,12 +103,12 @@ export class HotelBookingsController {
     description: hotelIdentityDescription,
   })
   @ApiOkResponse({ type: BookingResponseDto })
-  cancel(
+  async cancel(
     @CurrentHotelActor() actor: Actor,
     @Param('id') id: string,
     @Body() input: CancelBookingDto,
   ) {
-    return this.cancellation.cancel(actor, objectId(id), input);
+    return ownerView(await this.cancellation.cancel(actor, objectId(id), input));
   }
   @Get(':id')
   @ApiOperation({

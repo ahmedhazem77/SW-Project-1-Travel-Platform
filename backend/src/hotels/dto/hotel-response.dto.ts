@@ -64,11 +64,8 @@ export class HotelResponseDto {
   @ApiPropertyOptional({ type: [RoomResponseDto] }) rooms?: RoomResponseDto[];
 }
 export class ActionSummaryDto {
-  @ApiProperty() id: string;
   @ApiProperty() kind: string;
   @ApiProperty({ enum: ['pending', 'delivered'] }) state: string;
-  @ApiProperty() attempts: number;
-  @ApiPropertyOptional() lastError?: string;
 }
 export class QuoteResponseDto {
   @ApiProperty({ format: 'uuid' }) id: string;
@@ -108,7 +105,7 @@ export class BookingTermsResponseDto {
 }
 export class BookingResponseDto {
   @ApiProperty() id: string;
-  @ApiProperty() ownerId: string;
+  @ApiPropertyOptional({ description: 'Not shown to hotel staff' }) ownerId?: string;
   @ApiProperty() hotelId: string;
   @ApiProperty({ type: [String] }) roomIds: string[];
   @ApiProperty({ format: 'date' }) checkIn: string;
@@ -130,10 +127,14 @@ export class BookingResponseDto {
   @ApiProperty({ format: 'date-time' }) holdExpiresAt: string;
   @ApiPropertyOptional() reference?: string;
   @ApiPropertyOptional({ format: 'date-time' }) acceptedAt?: string;
-  @ApiPropertyOptional() paymentId?: string;
+  @ApiPropertyOptional({ description: 'Not shown to hotel staff' }) paymentId?: string;
   @ApiPropertyOptional({ type: QuoteResponseDto })
   cancellation?: QuoteResponseDto;
-  @ApiProperty({ type: [ActionSummaryDto] }) actions: ActionSummaryDto[];
+  @ApiPropertyOptional({
+    type: [ActionSummaryDto],
+    description: 'State of follow-up work (refunds, notifications). Not shown to hotel staff',
+  })
+  actions?: ActionSummaryDto[];
 }
 export class SearchItemDto {
   @ApiProperty({ type: HotelResponseDto }) hotel: HotelResponseDto;

@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_LIMIT } from '../common/dto/pagination-query.dto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -64,7 +65,7 @@ export class FavoritesService {
   }
 
   /** Stale entries (target gone or no longer public) are hidden, not deleted. */
-  async list(userId: string, type?: FavoriteType) {
+  async list(userId: string, { type, page = 1, limit = DEFAULT_PAGE_LIMIT }: { type?: FavoriteType; page?: number; limit?: number } = {}) {
     const docs = await this.model
       .find({ userId: new Types.ObjectId(userId), ...(type && { type }) })
       .sort({ createdAt: -1, _id: -1 });
@@ -72,7 +73,13 @@ export class FavoritesService {
     const live = await Promise.all(
       docs.map((d) => this.visible(d.type, d.targetId.toString())),
     );
-    return docs.filter((_, i) => live[i]).map((d) => this.view(d));
+    const visible = docs.filter((_, i) => live[i]);
+    return {
+      items: visible.slice((page - 1) * limit, page * limit).map((d) => this.view(d)),
+      total: visible.length,
+      page,
+      limit,
+    };
   }
 
   async remove(userId: string, id: string) {

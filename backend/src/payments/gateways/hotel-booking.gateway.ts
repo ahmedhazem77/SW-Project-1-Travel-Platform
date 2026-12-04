@@ -82,7 +82,7 @@ export class HotelBookingGateway implements BookingGateway, OnModuleInit {
     }
     return {
       bookingId: b.id,
-      userId: b.ownerId,
+      userId, // load() already proved the caller owns it
       amountMinor: b.total, // Member 3 also stores money in minor units
       currency: b.currency,
       paymentDeadline: new Date(b.holdExpiresAt),

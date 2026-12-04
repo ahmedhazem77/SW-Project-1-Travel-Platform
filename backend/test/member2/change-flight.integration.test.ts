@@ -1,7 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
+  NotFoundException,
   NotImplementedException,
 } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
@@ -151,6 +151,22 @@ describe('Change flight (FLT-27)', () => {
     expect(await seatModel.countDocuments({ bookingId: booking._id })).toBe(0);
   });
 
+  it('the new leg keeps the policies the user accepted, not the airline current ones', async () => {
+    const a = await newFlight();
+    const b = await newFlight();
+    const { user, booking } = await confirmed(String(a._id));
+    const before = booking.legs[0].policy;
+    await airlines.putCancellationPolicy(airlineId, { tiers: [{ daysBeforeDeparture: 0, refundPercent: 10 }] }, moderator);
+
+    const res = await bookings.changeFlight(String(booking._id), String(b._id), user);
+
+    expect(res.legs[0].policy.cancellationVersion).toBe(before.cancellationVersion);
+    expect(res.legs[0].policy.cancellationTiers.map((t) => t.refundPercent)).toEqual(
+      before.cancellationTiers.map((t) => t.refundPercent),
+    );
+    expect(res.acceptedPolicy.cancellationVersions).toEqual([before.cancellationVersion]);
+  });
+
   it('lower fare swaps and queues a refund of exactly the difference', async () => {
     const a = await newFlight({ price: 25000 });
     const b = await newFlight({ price: 20000 });
@@ -215,11 +231,11 @@ describe('Change flight (FLT-27)', () => {
     await expect(bookings.changeFlight(String(booking._id), String(b._id), user)).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('non-owner -> 403', async () => {
+  it('non-owner -> 404', async () => {
     const a = await newFlight();
     const b = await newFlight();
     const { booking } = await confirmed(String(a._id));
-    await expect(bookings.changeFlight(String(booking._id), String(b._id), traveler())).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(bookings.changeFlight(String(booking._id), String(b._id), traveler())).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('a repeated or parallel request moves once and refunds once', async () => {

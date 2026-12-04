@@ -40,6 +40,7 @@ export class FlightWorker implements OnApplicationBootstrap, OnModuleDestroy {
       const holds = await this.holds.expireDueHolds(now);
       const bookings = await this.bookings.expireDueBookings(now);
       await this.flights.markDeparted(now);
+      await this.bookings.completeDepartedBookings(now);
       await this.actions.deliverPending();
       if (holds || bookings) this.logger.log(`Expired ${holds} hold(s) and ${bookings} unpaid booking(s)`);
     } catch (err) {

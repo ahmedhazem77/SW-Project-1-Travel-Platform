@@ -12,6 +12,8 @@ export type FlightBookingDocument = HydratedDocument<FlightBooking>;
 export enum FlightBookingStatus {
   PENDING_PAYMENT = 'pending_payment',
   CONFIRMED = 'confirmed',
+  // confirmed, and every leg has departed
+  COMPLETED = 'completed',
   CANCELLED = 'cancelled',
   EXPIRED = 'expired',
 }
@@ -110,6 +112,8 @@ export class BookingAction {
   @Prop({ type: String, required: true }) kind!: FlightActionKind;
   @Prop({ type: String, enum: ['pending', 'delivered'], default: 'pending' }) status!: 'pending' | 'delivered';
   @Prop({ type: Number, default: 0 }) attempts!: number;
+  // not tried again before this time (backoff after a failure)
+  @Prop({ type: Date }) nextAttemptAt?: Date;
   @Prop({ type: String }) paymentId?: string;
   @Prop({ type: Number }) amountMinor?: number;
   @Prop({ type: String }) currency?: string;

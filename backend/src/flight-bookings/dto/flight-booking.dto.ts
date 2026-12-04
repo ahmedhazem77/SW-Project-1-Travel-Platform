@@ -219,14 +219,21 @@ export class ETicketResponseDto {
   @ApiProperty({ type: [SeatAssignmentDto] }) seats: SeatAssignmentDto[];
 }
 
+export const MODERATOR_BOOKING_STATUSES = [
+  FlightBookingStatus.CONFIRMED,
+  FlightBookingStatus.COMPLETED,
+  FlightBookingStatus.CANCELLED,
+] as const;
+export type ModeratorBookingStatus = (typeof MODERATOR_BOOKING_STATUSES)[number];
+
 export class ModeratorBookingDto {
   @ApiProperty() bookingId: string;
   @ApiProperty() bookingReference: string;
   @ApiProperty({ type: [String] }) passengerNames: string[];
   @ApiProperty({ enum: CabinClass }) cabinClass: CabinClass;
   @ApiProperty() seats: number;
-  @ApiProperty({ enum: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.CANCELLED] })
-  status: FlightBookingStatus;
+  @ApiProperty({ enum: MODERATOR_BOOKING_STATUSES })
+  status: ModeratorBookingStatus;
 }
 
 export class SeatsRemainingDto {

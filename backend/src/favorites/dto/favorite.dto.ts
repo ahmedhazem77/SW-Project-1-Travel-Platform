@@ -1,3 +1,4 @@
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsMongoId, IsOptional } from 'class-validator';
 import { FAVORITE_TYPES } from '../schemas/favorite.schema';
@@ -13,11 +14,18 @@ export class CreateFavoriteDto {
   targetId!: string;
 }
 
-export class ListFavoritesQueryDto {
+export class ListFavoritesQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: FAVORITE_TYPES })
   @IsOptional()
   @IsIn(FAVORITE_TYPES)
   type?: FavoriteType;
+}
+
+export class FavoritePageDto {
+  @ApiProperty({ type: () => [FavoriteResponseDto] }) items!: FavoriteResponseDto[];
+  @ApiProperty() total!: number;
+  @ApiProperty() page!: number;
+  @ApiProperty() limit!: number;
 }
 
 export class FavoriteResponseDto {

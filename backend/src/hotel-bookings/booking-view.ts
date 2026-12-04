@@ -31,3 +31,23 @@ export function bookingView(b: BookingRecord) {
 export type BookingView = ReturnType<typeof bookingView> & {
   refundStatus?: RefundStatus;
 };
+
+// What each audience may see. The full view stays inside the module and for Payments.
+// Owners get the state of their follow-up work, not its delivery internals (ids, attempts, errors).
+export type OwnerBookingView = Omit<BookingView, 'actions'> & {
+  actions: { kind: string; state: string }[];
+};
+export function ownerView<T extends { actions: { kind: string; state: string }[] }>(
+  v: T,
+): Omit<T, 'actions'> & { actions: { kind: string; state: string }[] } {
+  return { ...v, actions: v.actions.map((a) => ({ kind: a.kind, state: a.state })) };
+}
+
+// Hotel staff see the stay, not who paid for it or how it is processed.
+export type ModeratorBookingView = Omit<BookingView, 'actions' | 'ownerId' | 'paymentId'>;
+export function moderatorView<T extends { actions: unknown; ownerId: string; paymentId?: string }>(
+  v: T,
+): Omit<T, 'actions' | 'ownerId' | 'paymentId'> {
+  const { actions: _a, ownerId: _o, paymentId: _p, ...rest } = v;
+  return rest;
+}

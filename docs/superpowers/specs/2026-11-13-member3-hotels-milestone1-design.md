@@ -154,7 +154,7 @@ Implement the university's expected hotel and reservation routes (minor consiste
 - Rooms: `POST /api/hotels/:id/rooms`, `PATCH/DELETE /api/hotels/:id/rooms/:roomId`, `GET /api/hotels/:id/rooms/available`.
 - Availability: `POST/PATCH /api/hotels/:id/rooms/:roomId/availability`, `GET /api/hotels/:id/availability`.
 - Policies and moderator bookings: `PUT /api/hotels/:id/policies`, `GET /api/hotels/:id/reservations`.
-- Reservations: `POST/GET /api/hotel-bookings`, `GET /api/hotel-bookings/:id`, `GET /api/hotel-bookings/:id/cancellation-quote`, `POST /api/hotel-bookings/:id/cancel`.
+- Reservations: `POST/GET /api/hotel-bookings`, `GET /api/hotel-bookings/:id`, `POST /api/hotel-bookings/:id/cancellation-quote`, `POST /api/hotel-bookings/:id/cancel`.
 
 Member 6 implements review routes, including `/api/hotel-bookings/:id/review` and `/api/hotels/:id/reviews`. Member 4 implements the generic booking-policy acceptance, payment and refund routes. Administration implements admin routes and calls Hotels for provider changes. No Member 3 public booking-confirmation endpoint.
 
