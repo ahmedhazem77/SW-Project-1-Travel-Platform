@@ -4,6 +4,7 @@ export type AdminBookingKind = 'flight' | 'hotel';
 export interface AdminBookingFilter {
   status?: string;
   createdAt?: { $gte?: Date; $lte?: Date };
+  travelStart?: { $gte?: Date; $lte?: Date };
 }
 export interface AdminBookingSummary {
   id: string;
@@ -14,6 +15,9 @@ export interface AdminBookingSummary {
   amountMinor: number;
   currency: string;
   createdAt: Date;
+  providers?: { id: string; name: string | null }[];
+  travelStart?: string | null;
+  travelEnd?: string | null;
 }
 export interface AdminBookingSource {
   type: AdminBookingKind;
@@ -43,7 +47,7 @@ function compare(a: AdminBookingSummary, b: AdminBookingSummary): number {
 // Each provider reads only its own collection. Merge bounded batches rather
 // than returning a separate page from each provider or loading every booking.
 export async function readAdminBookings(
-  query: { page?: number; type?: AdminBookingKind; status?: string; from?: string; to?: string },
+  query: { page?: number; type?: AdminBookingKind; status?: string; from?: string; to?: string; dateBasis?: 'created' | 'travel_start' },
   sources: readonly AdminBookingSource[],
 ) {
   const page = query.page ?? 1;
@@ -57,6 +61,11 @@ export async function readAdminBookings(
   if (query.status !== undefined && !statuses.has(query.status)) {
     throw new BadRequestException('Invalid booking status');
   }
+  const basis = query.dateBasis ?? 'created';
+  if (basis !== 'created' && basis !== 'travel_start') throw new BadRequestException('Invalid date basis');
+  if (basis === 'travel_start' && [query.from, query.to].some((v) => v !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(v))) {
+    throw new BadRequestException('Travel date bounds must be YYYY-MM-DD');
+  }
   const createdAt: NonNullable<AdminBookingFilter['createdAt']> = {};
   if (query.from !== undefined) createdAt.$gte = dateBound(query.from, false);
   if (query.to !== undefined) createdAt.$lte = dateBound(query.to, true);
@@ -64,12 +73,14 @@ export async function readAdminBookings(
     throw new BadRequestException('from must not be after to');
   }
   const selected = sources.filter((source) =>
-    (!query.type || source.type === query.type)
-    && !(query.status === 'completed' && source.type === 'flight'),
+    !query.type || source.type === query.type,
   );
   const streams = await Promise.all(selected.map(async (source) => {
     const filter: AdminBookingFilter = {};
-    if (query.from !== undefined || query.to !== undefined) filter.createdAt = createdAt;
+    if (query.from !== undefined || query.to !== undefined) {
+      if (basis === 'travel_start') filter.travelStart = createdAt;
+      else filter.createdAt = createdAt;
+    }
     if (query.status !== undefined) {
       filter.status = query.status === 'pending' || query.status === 'pending_payment'
         ? source.type === 'flight' ? 'pending_payment' : 'pending'

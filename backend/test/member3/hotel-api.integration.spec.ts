@@ -1,5 +1,8 @@
 import request from 'supertest';
 import { Types } from 'mongoose';
+import type { Model } from 'mongoose';
+import { getModelToken } from '@nestjs/mongoose';
+import { Refund, RefundReason, RefundStatus } from '../../src/refunds/schemas/refund.schema';
 import { Test } from '@nestjs/testing';
 import { MongooseModule } from '@nestjs/mongoose';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -60,6 +63,36 @@ describe('hotel HTTP and Swagger contract', () => {
     );
     f.setActor(seed.actor);
   });
+  it('exposes recorded refund status only through authorized booking details', async () => {
+    const http = request(f.app.getHttpServer());
+    const booking = await http.post('/api/hotel-bookings')
+      .set('Idempotency-Key', 'refund-detail')
+      .send(input()).expect(201);
+    const model = f.module.get<Model<Refund>>(getModelToken(Refund.name));
+    const fields = {
+      bookingType: 'hotel', bookingId: booking.body.id, userId: seed.actor.userId,
+      paymentId: new Types.ObjectId(), amountMinor: 100, currency: 'USD',
+      reason: RefundReason.LATE_PAYMENT, status: RefundStatus.PENDING,
+      stripeRefundId: 're_fixture',
+    };
+    const refund = await model.create(fields);
+    // A refund for another booking type or owner must not leak into this detail.
+    await model.create({ ...fields, bookingType: 'flight' });
+    await model.create({ ...fields, userId: new Types.ObjectId() });
+    for (const status of [RefundStatus.PENDING, RefundStatus.FAILED, RefundStatus.REFUNDED]) {
+      await model.updateOne({ _id: refund._id }, { $set: { status } });
+      const detail = await http.get('/api/hotel-bookings/' + booking.body.id).expect(200);
+      expect(detail.body.refunds).toEqual([{
+        id: String(refund._id), status, reason: RefundReason.LATE_PAYMENT,
+        amountMinor: 100, currency: 'USD',
+      }]);
+    }
+    f.setActor({ userId: new Types.ObjectId(), role: 'traveler' });
+    await http.get('/api/hotel-bookings/' + booking.body.id).expect(404);
+    f.setActor({ userId: new Types.ObjectId(), role: 'admin' });
+    const admin = await http.get('/api/hotel-bookings/' + booking.body.id).expect(200);
+    expect(admin.body.refunds[0].status).toBe(RefundStatus.REFUNDED);
+  });
   it('enforces public, owner, moderator and administrator boundaries', async () => {
     const http = request(f.app.getHttpServer());
     f.setActor(null);
@@ -100,10 +133,18 @@ describe('hotel HTTP and Swagger contract', () => {
       .set('Idempotency-Key', 'http')
       .send(input())
       .expect(201);
-    await http.get('/api/hotel-bookings/' + booking.body.id).expect(200);
+    const detail = await http.get('/api/hotel-bookings/' + booking.body.id).expect(200);
+    expect(detail.body.refunds).toEqual([]);
     f.setActor({ userId: new Types.ObjectId(), role: 'traveler' });
     await http.get('/api/hotel-bookings/' + booking.body.id).expect(404);
     f.setActor(seed.moderator);
+    const calendarPath = `/api/hotels/${seed.hotelId}/availability`;
+    const calendarDates = { checkIn: '2026-12-01', checkOut: '2026-12-05' };
+    const calendar = await http.get(calendarPath).query(calendarDates).expect(200);
+    expect(calendar.body).toHaveLength(10);
+    expect(calendar.headers['x-total-count']).toBe('16');
+    const calendarNext = await http.get(calendarPath).query({ ...calendarDates, page: 2 }).expect(200);
+    expect(calendarNext.body).toHaveLength(6);
     const reservations = await http
       .get(`/api/hotels/${seed.hotelId}/reservations`)
       .expect(200);
@@ -222,6 +263,11 @@ describe('hotel HTTP and Swagger contract', () => {
       })
       .expect(200);
     const listed = await http.get(path).expect(200);
+    expect(listed.headers['x-page-size']).toBe('10');
+    const first = await http.get(path).query({ page: 1, limit: 1 }).expect(200);
+    expect(first.body).toHaveLength(1);
+    expect(Number(first.headers['x-total-count'])).toBe(listed.body.length);
+    await http.get(path).query({ limit: 11 }).expect(400);
     expect(
       listed.body.find((r: { id: string }) => r.id === created.body.id).start,
     ).toBe('2026-12-11');

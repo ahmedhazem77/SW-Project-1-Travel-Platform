@@ -3,7 +3,7 @@ import { Type } from 'class-transformer';
 import { IsInt, Max, Min } from 'class-validator';
 
 export const DEFAULT_PAGE_LIMIT = 10;
-export const MAX_PAGE_LIMIT = 50;
+export const MAX_PAGE_LIMIT = 10;
 
 /**
  * Shared page/limit query params. Endpoints that sort extend this class and

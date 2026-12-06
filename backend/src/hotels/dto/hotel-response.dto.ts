@@ -4,6 +4,7 @@ import {
   ApiPropertyOptional,
   getSchemaPath,
 } from '@nestjs/swagger';
+import { BookingRefundDto } from '../../refunds/dto/booking-refund.dto';
 import { ReviewDto } from '../../reviews/dto/review.dto';
 import { TierDto } from './hotel.dto';
 export class PhotoResponseDto {
@@ -61,7 +62,8 @@ export class HotelResponseDto {
       'First page of visible reviews from Member 6, newest first (ReviewDto items)',
   })
   reviews?: object;
-  @ApiPropertyOptional({ type: [RoomResponseDto] }) rooms?: RoomResponseDto[];
+  @ApiPropertyOptional({ type: [RoomResponseDto], description: 'First 10 dated rooms; use /hotels/{id}/rooms/available for further pages' }) rooms?: RoomResponseDto[];
+  @ApiPropertyOptional() roomsTotal?: number;
 }
 export class ActionSummaryDto {
   @ApiProperty() id: string;
@@ -134,6 +136,10 @@ export class BookingResponseDto {
   @ApiPropertyOptional({ type: QuoteResponseDto })
   cancellation?: QuoteResponseDto;
   @ApiProperty({ type: [ActionSummaryDto] }) actions: ActionSummaryDto[];
+}
+export class BookingDetailDto extends BookingResponseDto {
+  @ApiProperty({ type: [BookingRefundDto], description: 'Recorded Stripe refund statuses (PAY-03); empty until a refund record exists' })
+  refunds: BookingRefundDto[];
 }
 export class SearchItemDto {
   @ApiProperty({ type: HotelResponseDto }) hotel: HotelResponseDto;

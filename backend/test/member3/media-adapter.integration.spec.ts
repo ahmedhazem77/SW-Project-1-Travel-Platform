@@ -189,10 +189,14 @@ describe('hotel photos through the real media lookup', () => {
         0,
         ...Buffer.from('WEBP'),
       ]);
-    const [uJpeg, uPng, uWebp] = await media.saveImages(
-      [jpeg, png, webp],
+    await expect(media.saveImages([jpeg, webp], moderator.userId)).rejects.toMatchObject({ status: 415 });
+    expect(stored).toHaveLength(0);
+    const [uJpeg, uPng] = await media.saveImages(
+      [jpeg, png],
       moderator.userId,
     );
+    // A legacy asset may still exist; hotel attachment must reject it.
+    const legacyWebpId = await seed('image/webp');
     await expect(
       hotels.update(moderator, hotelId, { photoIds: [uPng.id, uJpeg.id] }),
     ).resolves.toMatchObject({
@@ -202,18 +206,18 @@ describe('hotel photos through the real media lookup', () => {
       ],
     });
     await expect(
-      hotels.update(moderator, hotelId, { photoIds: [uWebp.id] }),
+      hotels.update(moderator, hotelId, { photoIds: [legacyWebpId] }),
     ).rejects.toMatchObject({ status: 400 });
     const [other] = await media.saveImages([jpeg], new Types.ObjectId());
     await expect(
       hotels.update(moderator, hotelId, { photoIds: [other.id] }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      hotels.create(admin, profile([other.id, uWebp.id])),
+      hotels.create(admin, profile([other.id, legacyWebpId])),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
       hotels.create(admin, profile([other.id])),
     ).resolves.toMatchObject({ photos: [{ id: other.id }] });
-    expect(stored).toHaveLength(4);
+    expect(stored).toHaveLength(3);
   });
 });

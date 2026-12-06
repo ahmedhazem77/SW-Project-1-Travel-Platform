@@ -111,10 +111,9 @@ export class ItineraryDaysController {
     requirement: 'ITN-07',
     summary: 'Delete an itinerary day',
     description:
-      'Deletes a day only when no transport expense is assigned to it; remaining days are renumbered.',
+      'Deletes a day and its assigned transport expenses; remaining days are renumbered and totals recalculated.',
     response: ItineraryResponseDto,
     params: ['id', 'dayId'],
-    conflict: true,
   })
   deleteDay(
     @Param('id') itineraryId: string,

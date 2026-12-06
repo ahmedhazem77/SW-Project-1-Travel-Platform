@@ -19,7 +19,7 @@ describe('reusable hotel search', () => {
     guests: 6,
     roomCount: 2,
     page: 1,
-    limit: 20,
+    limit: 10,
     sort: 'id' as const,
   });
   beforeAll(async () => {
@@ -55,6 +55,10 @@ describe('reusable hotel search', () => {
       sort: 'priceAsc',
     });
     expect(result.total).toBe(1);
+    expect(result.limit).toBe(10);
+    await expect(search.search({ ...query(), limit: 11 })).rejects.toMatchObject({
+      status: 400,
+    });
     expect(result.items[0].matchingNightlyPrice).toBe(20);
     expect(result.items[0].rooms[1].stayTotal).toBe(40);
     expect((await search.search({ ...query(), guests: 7 })).total).toBe(0);
@@ -93,6 +97,28 @@ describe('reusable hotel search', () => {
       page: 2,
     });
     expect(second.items[0].rating.average).toBeNull();
+  });
+  it('rejects past dates even when no active hotel matches', async () => {
+    const dates = { checkIn: '2026-11-12', checkOut: '2026-11-14' };
+    await expect(search.search({ ...query(), ...dates })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(
+      search.search({ ...query(), ...dates, countryId: new Types.ObjectId() }),
+    ).rejects.toMatchObject({ status: 400 });
+    await f.tx.hotels.updateOne({ _id: seed.hotelId }, { active: false });
+    await expect(search.search({ ...query(), ...dates })).rejects.toMatchObject({
+      status: 400,
+    });
+    expect((await search.search(query())).total).toBe(0);
+  });
+  it('preserves hotel-local date validation across UTC midnight', async () => {
+    f.setNow('2026-12-02T01:00:00Z');
+    await f.tx.hotels.updateOne(
+      { _id: seed.hotelId },
+      { timeZone: 'America/New_York' },
+    );
+    expect((await search.search(query())).total).toBe(1);
   });
   it('requires whole-stay availability and reclaims overdue holds consistently', async () => {
     const bookings = f.module.get(HotelBookingsService);

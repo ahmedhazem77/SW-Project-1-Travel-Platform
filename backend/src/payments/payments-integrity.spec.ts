@@ -473,3 +473,48 @@ describe('Refund actions from Members 2/3 (PAY-03)', () => {
     expect(t.stripe.createRefund).toHaveBeenCalledTimes(1);
   });
 });
+
+// Expiry actions must remain retryable until cancellation or refund is durable.
+describe('Payment expiry recovery (PAY-01, PAY-03)', () => {
+  const action: IncomingBookingAction = {
+    id: `flight:${BOOKING}:expiry-intent-cancellation`,
+    kind: 'expiry-intent-cancellation',
+    bookingId: BOOKING,
+    userId: USER,
+  };
+  const receiverFor = (t: ReturnType<typeof setup>) =>
+    new BookingPaymentsReceiver(t.payments as any, t.stripe as any, t.refundsService);
+
+  it('does not acknowledge an expiry action while the intent is still processing', async () => {
+    const t = setup();
+    const p = await t.pay();
+    const receiver = receiverFor(t);
+    t.stripe.retrievePaymentIntent.mockResolvedValue(intent('processing'));
+    t.stripe.cancelPaymentIntent.mockRejectedValueOnce(new Error('Cannot cancel yet'));
+    await expect(receiver.deliver(action)).rejects.toMatchObject({ status: 503 });
+    expect(t.payments.get(p.id).status).toBe(PaymentStatus.PENDING);
+
+    await receiver.deliver(action);
+    expect(t.payments.get(p.id).status).toBe(PaymentStatus.CANCELLED);
+  });
+
+  it('retries compensation when recording a late-payment refund fails', async () => {
+    const t = setup();
+    const p = await t.pay();
+    const receiver = receiverFor(t);
+    const refund = jest.spyOn(t.refundsService, 'requestRefund');
+    refund.mockRejectedValueOnce(new Error('Database temporarily unavailable'));
+
+    await expect(receiver.deliver(action)).rejects.toThrow('Database temporarily unavailable');
+    expect(t.payments.get(p.id).status).toBe(PaymentStatus.SUCCEEDED);
+    expect(t.payments.get(p.id).bookingSettled).toBe(false);
+    expect(t.refunds.docs).toHaveLength(0);
+
+    await receiver.deliver(action);
+    expect(t.payments.get(p.id).bookingSettled).toBe(true);
+    expect(t.refunds.docs).toHaveLength(1);
+    expect(t.refunds.docs[0]).toMatchObject({ amountMinor: AMOUNT, reason: RefundReason.LATE_PAYMENT });
+    await receiver.deliver(action);
+    expect(t.stripe.createRefund).toHaveBeenCalledTimes(1);
+  });
+});

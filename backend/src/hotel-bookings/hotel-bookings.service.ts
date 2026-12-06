@@ -146,17 +146,29 @@ export class HotelBookingsService {
   }
   // Administrative summary reads use stored booking state; no inventory mutations.
   async countAdminBookings(filter: AdminBookingFilter): Promise<number> {
-    return this.tx.bookings.countDocuments(filter as QueryFilter<BookingRecord>).exec();
+    return this.tx.bookings.countDocuments(this.adminBookingQuery(filter)).exec();
+  }
+
+  private adminBookingQuery(filter: AdminBookingFilter): QueryFilter<BookingRecord> {
+    const { travelStart, ...rest } = filter;
+    const checkIn = travelStart ? {
+      ...(travelStart.$gte ? { $gte: travelStart.$gte.toISOString().slice(0, 10) } : {}),
+      ...(travelStart.$lte ? { $lte: travelStart.$lte.toISOString().slice(0, 10) } : {}),
+    } : undefined;
+    return { ...rest, ...(checkIn ? { checkIn } : {}) } as QueryFilter<BookingRecord>;
   }
 
   async readAdminBookings(filter: AdminBookingFilter, offset: number, limit: number): Promise<AdminBookingSummary[]> {
-    const rows = await this.tx.bookings.find(filter as QueryFilter<BookingRecord>)
-      .select('_id ownerId reference status total currency createdAt')
+    const rows = await this.tx.bookings.find(this.adminBookingQuery(filter))
+      .select('_id ownerId reference status total currency createdAt hotelId terms.hotelName checkIn checkOut')
       .sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec();
     return rows.map((row) => ({
       id: String(row._id), type: 'hotel', userId: String(row.ownerId),
       bookingReference: row.reference ?? null, status: row.status,
       amountMinor: row.total, currency: row.currency, createdAt: row.createdAt,
+      providers: row.hotelId ? [{ id: String(row.hotelId), name: row.terms?.hotelName ?? null }] : [],
+      travelStart: row.checkIn ?? null,
+      travelEnd: row.checkOut ?? null,
     }));
   }
 

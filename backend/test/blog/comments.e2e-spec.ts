@@ -38,7 +38,7 @@ describe('Blog comments (e2e)', () => {
   // ---- Step 9
   it.each([
     ['only whitespace', { content: '   ' }],
-    ['1001 characters', { content: 'x'.repeat(1001) }],
+    ['501 characters', { content: 'x'.repeat(501) }],
     ['an unknown field', { content: 'x', post: '6735f0c2a1b2c3d4e5f60700' }],
   ])('P3-9 comment with %s -> 400', (_n, body) =>
     as(request(ctx.http).post(`/api/posts/${P}/comments`), B).send(body).expect(400));

@@ -6,7 +6,7 @@ import { PublicAuthorDto } from '../../common/user-directory';
 
 /** Comment limits agreed with the team (the project PDF sets no values). */
 export const COMMENT_MIN = 1;
-export const COMMENT_MAX = 1000;
+export const COMMENT_MAX = 500;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 

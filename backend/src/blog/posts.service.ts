@@ -8,7 +8,10 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model, QueryFilter, SortOrder } from 'mongoose';
 import { Types } from 'mongoose';
+import { Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
+import { Itinerary, ItineraryVisibility } from '../itineraries/schemas/itinerary.schema';
+import { UserStatus } from '../enums/user-status.enum';
 import type { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import {
@@ -21,6 +24,7 @@ import { MediaService } from '../media/media.service';
 import { EXCERPT_LENGTH, IMAGES_PER_POST_MAX } from './blog.constants';
 import { CreatePostDto } from './dto/create-post.dto';
 import {
+  AuthorProfileQueryDto,
   ListPostsQueryDto,
   MyPostsQueryDto,
   MyPostsSort,
@@ -90,6 +94,7 @@ function toImageDto(img: PostImage): PostImageDto {
 export class PostsService {
   constructor(
     @InjectModel(Post.name) private readonly posts: Model<Post>,
+    @InjectModel(Itinerary.name) private readonly itineraries: Model<Itinerary>,
     @InjectModel(Comment.name) private readonly comments: Model<Comment>,
     @InjectModel(Like.name) private readonly likeDocs: Model<Like>,
     @InjectModel(Report.name) private readonly reports: Model<Report>,
@@ -122,19 +127,25 @@ export class PostsService {
   async listPublic(query: ListPostsQueryDto, viewer?: AuthUser): Promise<Paginated<PostSummaryDto>> {
     const filter: QueryFilter<Post> = { ...PUBLIC_POST_FILTER };
     if (query.tag) filter.tags = query.tag;
-    if (query.author) filter.author = new Types.ObjectId(query.author);
-    if (query.q) filter.$text = { $search: query.q };
-
-    const sortKey = query.sort ?? (query.q ? PostSort.RELEVANCE : PostSort.NEWEST);
-    if (sortKey === PostSort.RELEVANCE && !query.q) {
+    const excluded = await this.users.deactivatedIds();
+    filter.author = { $nin: excluded };
+    if (query.author) filter.$and = [{ author: new Types.ObjectId(query.author) }];
+    if (query.q) {
+      const escaped = query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const keyword = new RegExp(escaped, 'i');
+      const authorIds = await this.users.matchingAuthorIds(keyword);
+      filter.$or = [
+        { title: keyword }, { tags: keyword }, { author: { $in: authorIds } },
+        // Retain existing whole-word body search as an additional capability.
+        { content: new RegExp(`\\b${escaped}\\b`, 'i') },
+      ];
+      return this.findSummaries(filter, {}, query, false, viewer, true);
+    }
+    const sortKey = query.sort ?? PostSort.NEWEST;
+    if (sortKey === PostSort.RELEVANCE) {
       throw new BadRequestException('sort=relevance requires a search term (q)');
     }
-    const sort =
-      sortKey === PostSort.RELEVANCE
-        ? { score: { $meta: 'textScore' }, publishedAt: -1, _id: -1 }
-        : PUBLIC_SORTS[sortKey];
-
-    return this.findSummaries(filter, sort as Record<string, SortOrder>, query, false, viewer);
+    return this.findSummaries(filter, PUBLIC_SORTS[sortKey], query, false, viewer);
   }
 
   /** BLG-08: published posts with one tag (tag already normalized and validated). */
@@ -160,26 +171,40 @@ export class PostsService {
   async findOne(id: Types.ObjectId, viewer?: AuthUser): Promise<PostDetailDto> {
     const post = await this.posts.findById(id).lean<LeanPost>();
     const isAuthor = !!post && !!viewer && post.author.equals(viewer.id);
-    if (!post || (!isPublic(post) && !isAuthor)) {
+    const canModerate = !!post && post.isHidden && viewer?.role === Role.ADMIN;
+    if (!post || (!isAuthor && !canModerate &&
+      (!isPublic(post) || await this.users.isDeactivated(post.author)))) {
       throw new NotFoundException('Post not found');
     }
-    return this.toDetail(post, isAuthor, viewer);
+    return this.toDetail(post, isAuthor || !!canModerate, viewer);
   }
 
   /** BLG-12: public author profile + their visible published posts. */
   async authorProfile(
     authorId: Types.ObjectId,
-    query: SortedPostsQueryDto,
+    query: AuthorProfileQueryDto,
     viewer?: AuthUser,
   ): Promise<AuthorProfileDto> {
     const [user, page] = await Promise.all([
       this.users.findOne(authorId),
       this.listPublic({ ...query, author: authorId.toString(), q: undefined, tag: undefined }, viewer),
     ]);
-    // TODO: once Member 1's User model exists, throw NotFoundException when `user` is null.
-    // Until then no user documents exist, so an unknown id returns an empty profile instead of 404.
+    if (user?.status === UserStatus.DEACTIVATED) throw new NotFoundException('Author not found');
+    const itineraryQuery = { page: query.itineraryPage ?? 1, limit: 10 };
+    const itineraryFilter = { ownerId: authorId, visibility: ItineraryVisibility.PUBLIC, isHidden: { $ne: true } };
+    // Public itineraries must have a real, non-deactivated owner (same rule as ITN-21).
+    const [trips, tripTotal] = user ? await Promise.all([
+      this.itineraries.find(itineraryFilter).select('_id title countryIds startDate days')
+        .sort({ createdAt: -1, _id: -1 }).skip(skipFor(itineraryQuery)).limit(itineraryQuery.limit).lean(),
+      this.itineraries.countDocuments(itineraryFilter),
+    ]) : [[], 0] as const;
+    const publicItineraries = toPaginated(trips.map((trip) => ({
+      _id: trip._id.toString(), title: trip.title, countryIds: trip.countryIds.map(String),
+      startDate: trip.startDate, dayCount: trip.days?.length ?? 0,
+    })), tripTotal, itineraryQuery);
     return {
       author: user ? toPublicAuthor(user) : unknownAuthor(authorId),
+      publicItineraries,
       publishedPostCount: page.total,
       ...page,
     };
@@ -187,8 +212,9 @@ export class PostsService {
 
   /** Popular tags (most used first) across visible published posts. */
   async listTags(query: PaginationQueryDto): Promise<Paginated<TagCountDto>> {
+    const excluded = await this.users.deactivatedIds();
     const [result] = await this.posts.aggregate<{ data: TagCountDto[]; total: { n: number }[] }>([
-      { $match: PUBLIC_POST_FILTER },
+      { $match: { ...PUBLIC_POST_FILTER, author: { $nin: excluded } } },
       { $unwind: '$tags' },
       { $group: { _id: '$tags', count: { $sum: 1 } } },
       { $sort: { count: -1, _id: 1 } },
@@ -375,14 +401,18 @@ export class PostsService {
     query: PaginationQueryDto,
     includeHiddenFlag: boolean,
     viewer?: AuthUser,
+    rankByInteraction = false,
   ): Promise<Paginated<PostSummaryDto>> {
     const [docs, total] = await Promise.all([
-      this.posts
-        .find(filter, SUMMARY_PROJECTION)
-        .sort(sort as Record<string, SortOrder>)
-        .skip(skipFor(query))
-        .limit(query.limit)
-        .lean<LeanPost[]>(),
+      rankByInteraction
+        ? this.posts.aggregate<LeanPost>([
+            { $match: filter },
+            { $addFields: { interactionScore: { $add: [{ $ifNull: ['$likeCount', 0] }, { $ifNull: ['$commentCount', 0] }] } } },
+            { $sort: { interactionScore: -1, publishedAt: -1, _id: -1 } },
+            { $skip: skipFor(query) }, { $limit: query.limit }, { $project: SUMMARY_PROJECTION },
+          ]).exec()
+        : this.posts.find(filter, SUMMARY_PROJECTION)
+            .sort(sort as Record<string, SortOrder>).skip(skipFor(query)).limit(query.limit).lean<LeanPost[]>(),
       this.posts.countDocuments(filter),
     ]);
     // Authors and likes are each fetched with ONE query for the whole page.

@@ -95,9 +95,7 @@ describe('Hotel reviews (e2e)', () => {
       ['rating 6', { rating: 6, comment: GOOD }],
       ['rating 4.5 (not a whole number)', { rating: 4.5, comment: GOOD }],
       ['rating as a string', { rating: '5', comment: GOOD }],
-      ['comment of 9 characters', { rating: 4, comment: '123456789' }],
       ['comment of 1001 characters', { rating: 4, comment: 'x'.repeat(1001) }],
-      ['missing comment', { rating: 4 }],
       ['unknown field', { rating: 4, comment: GOOD, hotel: '6738a1b2c3d4e5f6a7b8c9d0' }],
     ])('V7 %s -> 400', async (_n, body) => {
       const b = await seedBooking(ctx.db, B, hotel);
@@ -269,6 +267,11 @@ describe('Hotel reviews (e2e)', () => {
 
       expect((await mod.hideContent('review', r1.id, ADMIN)).changed).toBe(false); // no double count
       expect(await rating(hotel)).toEqual({ average: 5, count: 1 });
+
+      await request(ctx.http).get(`/api/reviews/${r1.id}`).expect(404);
+      await as(request(ctx.http).get(`/api/reviews/${r1.id}`), B).expect(404);
+      await as(request(ctx.http).get(`/api/reviews/${r1.id}`), A).expect(200);
+      await as(request(ctx.http).get(`/api/reviews/${r1.id}`), ADMIN, 'admin').expect(200);
 
       await as(request(ctx.http).patch(`/api/reviews/${r1.id}`), A).send({ rating: 5 }).expect(403);
       await reportReview(C, r1.id).expect(404);

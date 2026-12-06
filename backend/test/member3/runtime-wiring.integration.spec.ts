@@ -38,6 +38,7 @@ import {
 } from '../../src/payments/schemas/payment.schema';
 
 import { Refund } from '../../src/refunds/schemas/refund.schema';
+import { RefundReadService } from '../../src/refunds/refund-read.service';
 import { Notification } from '../../src/notifications/schemas/notification.schema';
 import { StripeService } from '../../src/payments/stripe/stripe.service';
 import { startMongo } from '../member2/member2-fixture';
@@ -480,5 +481,15 @@ describe('Hotel runtime bindings through AppModule', () => {
       amountMinor: 10000,
       currency: 'USD',
     });
+
+    // PAY-03: the booking reader must see the persisted receiver result.
+    const reader = app.get(RefundReadService);
+    expect(await reader.listForBooking('hotel', bookingId, ownerId)).toEqual([{
+      id: String(rows[0]._id),
+      status: rows[0].status,
+      reason: rows[0].reason,
+      amountMinor: 10000,
+      currency: 'USD',
+    }]);
   });
 });

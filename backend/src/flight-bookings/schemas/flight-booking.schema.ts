@@ -12,6 +12,7 @@ export type FlightBookingDocument = HydratedDocument<FlightBooking>;
 export enum FlightBookingStatus {
   PENDING_PAYMENT = 'pending_payment',
   CONFIRMED = 'confirmed',
+  COMPLETED = 'completed',
   CANCELLED = 'cancelled',
   EXPIRED = 'expired',
 }

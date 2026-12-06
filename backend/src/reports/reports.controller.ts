@@ -29,14 +29,14 @@ export class ReportsController {
   @ApiOperation({
     summary: 'GEN-09: Report a post, comment, hotel review or itinerary',
     description:
-      'One pending report per user per item. ' +
+      'At most one report per user per item, regardless of status. ' +
       'Description is required when reason is "other".',
   })
   @ApiCreatedResponse({ type: ReportDto })
   @ApiBadRequestResponse({ description: 'Invalid input' })
   @ApiForbiddenResponse({ description: 'Reporting your own content, or role not allowed' })
   @ApiNotFoundResponse({ description: 'Content not found or not publicly visible' })
-  @ApiConflictResponse({ description: 'You already have a pending report on this content' })
+  @ApiConflictResponse({ description: 'You have already reported this content' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateReportDto): Promise<ReportDto> {
     return this.reports.create(user, dto);
   }

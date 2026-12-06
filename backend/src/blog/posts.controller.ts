@@ -67,7 +67,7 @@ export class PostsController {
       'When logged in, each item also has likedByMe.',
   })
   @ApiPaginatedResponse(PostSummaryDto)
-  @ApiBadRequestResponse({ description: 'Invalid query (e.g. limit > 50, sort=relevance without q)' })
+  @ApiBadRequestResponse({ description: 'Invalid query (e.g. limit > 10, sort=relevance without q)' })
   list(
     @Query() query: ListPostsQueryDto,
     @CurrentUser() user?: AuthUser,
@@ -91,7 +91,7 @@ export class PostsController {
   @OptionalAuth()
   @ApiOperation({
     summary: 'BLG-02: Get one post',
-    description: 'Public for published posts. Drafts and hidden posts are visible only to their author (404 for others).',
+    description: 'Public for published posts. Drafts are author-only; hidden posts are visible to the author and admins.',
   })
   @ApiParam(ID_PARAM)
   @ApiOkResponse({ type: PostDetailDto })
@@ -147,7 +147,7 @@ export class PostsController {
   @ImageUpload('images', IMAGES_PER_POST_MAX)
   @ApiOperation({
     summary: 'BLG-10, GEN-08: Upload images to own post',
-    description: `JPEG/PNG/WebP, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
+    description: `JPEG/PNG, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
   })
   @ApiParam(ID_PARAM)
   @ApiCreatedResponse({ type: PostDetailDto })

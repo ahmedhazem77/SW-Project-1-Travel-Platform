@@ -85,13 +85,12 @@ export class Report {
 export const ReportSchema = SchemaFactory.createForClass(Report);
 
 /**
- * At most ONE pending report per user per piece of content. A partial unique
- * index (only pending reports) means: duplicates are rejected even under
- * concurrent requests, but the user can report again after it is resolved.
+ * GEN-09: at most one report per user per item, including resolved reports.
+ * Deploy only after checking historical duplicates; never delete report history automatically.
  */
 ReportSchema.index(
   { reporter: 1, targetType: 1, targetId: 1 },
-  { unique: true, partialFilterExpression: { status: ReportStatus.PENDING }, name: 'one_pending_report_per_user' },
+  { unique: true, name: 'one_report_per_user_item' },
 );
 /** Admin queue: newest pending first, filtered by status/type. */
 ReportSchema.index({ status: 1, targetType: 1, createdAt: -1 });

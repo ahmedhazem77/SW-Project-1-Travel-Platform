@@ -4,10 +4,11 @@ import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
 import { isPublic, PUBLIC_POST_FILTER } from '../blog/post-visibility';
 import { Post } from '../blog/schemas/post.schema';
+import { Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, skipFor, toPaginated } from '../common/pagination';
 import { runInTransaction } from '../common/transaction';
-import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
+import { toContributionAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
 import { BlogNotificationType, NotificationSender } from '../reports/notifications/notification-sender';
 import { closePendingReports } from '../reports/report-closure';
 import { ReportCloseReason, ReportStatus, ReportTargetType } from '../reports/reports.constants';
@@ -40,7 +41,7 @@ export class CommentsService {
         .findOne({ _id: postId, ...PUBLIC_POST_FILTER }, { author: 1 })
         .session(session)
         .lean<{ author: Types.ObjectId }>();
-      if (!post) throw new NotFoundException('Post not found');
+      if (!post || await this.users.isDeactivated(post.author)) throw new NotFoundException('Post not found');
       const [created] = await this.comments.create(
         [{ post: postId, author: user.id, content: dto.content }],
         { session },
@@ -80,9 +81,13 @@ export class CommentsService {
   ): Promise<Paginated<CommentDto>> {
     const post = await this.findPost(postId);
     const isPostAuthor = !!post && !!viewer && post.author.equals(viewer.id);
-    if (!post || (!isPublic(post) && !isPostAuthor)) throw new NotFoundException('Post not found');
+    const isAdmin = viewer?.role === Role.ADMIN;
+    if (!post || (!isPostAuthor && !(isAdmin && post.isHidden) &&
+      (!isPublic(post) || await this.users.isDeactivated(post.author)))) throw new NotFoundException('Post not found');
 
-    const filter = { post: postId, isHidden: false };
+    const filter = isAdmin ? { post: postId } : viewer
+      ? { post: postId, $or: [{ isHidden: false }, { author: viewer.id }] }
+      : { post: postId, isHidden: false };
     const dir = query.sort === CommentSort.NEWEST ? -1 : 1;
     const [docs, total] = await Promise.all([
       this.comments
@@ -102,7 +107,7 @@ export class CommentsService {
     if (comment.isHidden) {
       throw new ForbiddenException('This comment was hidden by a moderator and can no longer be edited');
     }
-    if (!post || !isPublic(post)) {
+    if (!post || !isPublic(post) || await this.users.isDeactivated(post.author)) {
       throw new ForbiddenException('The post is no longer public. You can delete your comment but not edit it.');
     }
     const updated = await this.comments
@@ -187,7 +192,7 @@ export class CommentsService {
       return {
         id: d._id.toString(),
         postId: d.post.toString(),
-        author: u ? toPublicAuthor(u) : unknownAuthor(d.author),
+        author: u ? toContributionAuthor(u) : unknownAuthor(d.author),
         content: d.content,
         editedAt: d.editedAt ?? null,
         createdAt: d.createdAt,

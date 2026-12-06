@@ -96,10 +96,16 @@ export class HotelSearchService {
         ...(q.countryId ? { countryId: q.countryId } : {}),
       })
       .lean();
+    const now = this.tx.clock.now();
     const candidates = hotels.filter(
-      (h) => q.checkIn >= localDateAt(this.tx.clock.now(), h.timeZone),
+      (h) => q.checkIn >= localDateAt(now, h.timeZone),
     );
-    if (hotels.length && !candidates.length)
+    // Without a matching active hotel there is no destination time zone.
+    // Use UTC for date validation rather than accepting an invalid past date.
+    if (
+      (hotels.length > 0 && !candidates.length) ||
+      (hotels.length === 0 && q.checkIn < localDateAt(now, 'UTC'))
+    )
       invalid('Check-in is in the past at the destination');
     const summaries = candidates.length
       ? await this.deps.summaries(candidates.map((h) => h._id))

@@ -93,11 +93,11 @@ describe('ModerationService (e2e)', () => {
     await expect(mod.resolveReport(r, ModerationAction.DISMISS, 'not-an-id')).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('M4 after a report is dismissed, the same user can report again -> 201', async () => {
+  it('M4 after a report is dismissed, the same user cannot report again -> 409', async () => {
     const P = await publish();
     const r = await report(B, 'post', P);
     await mod.resolveReport(r, ModerationAction.DISMISS, ADMIN);
-    await report(B, 'post', P);
+    await as(request(ctx.http).post('/api/reports'), B).send({ targetType: 'post', targetId: P, reason: 'spam' }).expect(409);
   });
 
   // ---------------------------------------------------------------- hide / unhide posts

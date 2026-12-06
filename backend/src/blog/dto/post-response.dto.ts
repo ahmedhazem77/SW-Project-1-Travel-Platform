@@ -87,7 +87,26 @@ export class TagCountDto {
   count: number;
 }
 
+export class AuthorItineraryDto {
+  @ApiProperty() _id: string;
+  @ApiProperty() title: string;
+  @ApiProperty({ type: [String] }) countryIds: string[];
+  @ApiProperty({ type: Date }) startDate: Date;
+  @ApiProperty() dayCount: number;
+}
+
+export class AuthorItinerariesDto {
+  @ApiProperty({ type: [AuthorItineraryDto] }) data: AuthorItineraryDto[];
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
+  @ApiProperty() total: number;
+  @ApiProperty() totalPages: number;
+}
+
 export class AuthorProfileDto {
+  @ApiProperty({ type: AuthorItinerariesDto })
+  publicItineraries: AuthorItinerariesDto;
+
   @ApiProperty({ type: PublicAuthorDto })
   author: PublicAuthorDto;
 

@@ -66,7 +66,7 @@ export class CommentsController {
   @OptionalAuth()
   @ApiOperation({
     summary: "BLG-05: List a post's comments (paginated)",
-    description: 'Public for published posts. Hidden comments are never listed.',
+    description: 'Public for published posts. Hidden comments are visible only to their author or admins.',
   })
   @ApiParam(POST_ID)
   @ApiPaginatedResponse(CommentDto)

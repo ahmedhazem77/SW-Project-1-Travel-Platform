@@ -157,6 +157,20 @@ describe('Authentication and session contracts', () => {
       expect(users.registerFailedLogin).toHaveBeenCalledWith(user);
       expect(sessions.create).not.toHaveBeenCalled();
     });
+    it('returns the lockout message on the fifth failed attempt', async () => {
+      const user = await validUser({ failedLoginAttempts: 4 });
+      users.findByEmail.mockResolvedValue(user);
+      users.isLocked.mockImplementation((account) => !!account.lockedUntil && account.lockedUntil > new Date());
+      users.registerFailedLogin.mockImplementation(async (account) => {
+        account.failedLoginAttempts += 1;
+        account.lockedUntil = new Date(Date.now() + 15 * 60000);
+      });
+      await expect(service.login(credentials('WrongPass1'))).rejects.toMatchObject({
+        status: HttpStatus.LOCKED,
+        message: expect.stringContaining('Account locked'),
+      });
+      expect(sessions.create).not.toHaveBeenCalled();
+    });
     it('rejects locked accounts with HTTP 423', async () => {
       users.findByEmail.mockResolvedValue(makeUser({ lockedUntil: new Date(Date.now() + 600000) }));
       users.isLocked.mockReturnValue(true);

@@ -35,6 +35,7 @@ import { BookingPaymentsReceiver } from '../../src/payments/receivers/booking-pa
 import { Payment, PaymentStatus } from '../../src/payments/schemas/payment.schema';
 import { StripeService } from '../../src/payments/stripe/stripe.service';
 import { Refund, RefundStatus } from '../../src/refunds/schemas/refund.schema';
+import { RefundReadService } from '../../src/refunds/refund-read.service';
 import { startMongo } from './member2-fixture';
 
 const HOUR = 3_600_000;
@@ -298,6 +299,14 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect(String(refunds[0].userId)).toBe(String(user.userId));
     expect(String(refunds[0].paymentId)).toBe(String(payment._id));
 
+    // PAY-03: the real receiver writes a refund visible to the booking reader.
+    const reader = moduleRef.get(RefundReadService, { strict: false });
+    expect(await reader.listForBooking('flight', String(booking._id), String(user.userId)))
+      .toEqual([{
+        id: String(refunds[0]._id), status: RefundStatus.REFUNDED,
+        reason: 'CANCELLATION', amountMinor: 22500, currency: booking.currency,
+      }]);
+
     // Simulate a lost acknowledgement and repeated delivery.
     await resetToPending(booking._id, 'refund-request');
     await actions.deliverPending();
@@ -380,11 +389,13 @@ describe('Flight actions reach Member 4 receivers (real bindings, in-memory Mong
     expect(await notificationModel.countDocuments({ sourceKey: `flight:${booking._id}:expiry-notification` })).toBe(1);
   });
 
-  it('cancelling an unpaid booking sends the intent cancellation to the payments receiver', async () => {
+  it('an unpaid booking expires at its deadline and sends the intent cancellation to the payments receiver', async () => {
     const flight = await newFlight();
     const { user, booking } = await pendingBooking([String(flight._id)]);
     const payment = await openPayment(booking, user);
-    await bookings.cancelByUser(String(booking._id), user);
+    await bookingModel.updateOne({ _id: booking._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+    await bookings.expireDueBookings();
+    expect((await saved(booking._id)).status).toBe('expired');
     await actions.deliverPending();
     expect((await paymentModel.findById(payment._id))!.status).toBe(PaymentStatus.CANCELLED);
     expect(stripeCalls.cancelled).toEqual([payment.stripePaymentIntentId]);

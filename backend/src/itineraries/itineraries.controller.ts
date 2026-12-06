@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 
 import type { Request } from 'express';
+import { Role } from '../enums/role.enum';
 
 import { ItinerariesService } from './itineraries.service';
 
@@ -38,6 +39,7 @@ import {
 type AuthenticatedRequest = Request & {
   user: {
     userId: string;
+    role: Role;
   };
 };
 
@@ -178,7 +180,7 @@ export class ItinerariesController {
   @ApiItineraryOperation({
     requirement: 'ITN-03',
     summary: 'Get an owned itinerary',
-    description: 'Returns itinerary details only to the authenticated owner.',
+    description: 'Returns itinerary details to the owner, or to an administrator when the itinerary is hidden for moderation.',
     response: ItineraryResponseDto,
     params: ['id'],
   })
@@ -189,6 +191,7 @@ export class ItinerariesController {
     return this.itinerariesService.findOne(
       id,
       req.user.userId,
+      req.user.role === Role.ADMIN,
     );
   }
 

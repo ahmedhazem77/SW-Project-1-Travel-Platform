@@ -1,7 +1,6 @@
 
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -439,14 +438,16 @@ describe('ItinerariesService', () => {
     expect(itinerary.save).toHaveBeenCalledTimes(1);
   });
 
-  it('prevents deleting a day while it has an assigned transport expense', async () => {
+  it('deletes assigned transport expenses and preserves other days and costs', async () => {
     const userId = new Types.ObjectId().toString();
     const itineraryId = new Types.ObjectId().toString();
     const dayId = new Types.ObjectId();
+    const remainingDayId = new Types.ObjectId();
     const itinerary = {
       ownerId: new Types.ObjectId(userId),
       days: [
         { _id: dayId, order: 1, activities: [], budgets: [] },
+        { _id: remainingDayId, order: 2, activities: [], budgets: [] },
       ],
       transportCosts: [
         {
@@ -454,6 +455,7 @@ describe('ItinerariesService', () => {
           amountMinor: 1200,
           currency: 'EUR',
         },
+        { dayId: remainingDayId, amountMinor: 300, currency: 'EUR' },
       ],
       save: resolvedMock(undefined),
     };
@@ -461,13 +463,17 @@ describe('ItinerariesService', () => {
       exec: resolvedMock(itinerary),
     });
 
-    await expect(
-      service.deleteDay(itineraryId, dayId.toString(), userId),
-    ).rejects.toThrow(ConflictException);
+    await service.deleteDay(itineraryId, dayId.toString(), userId);
 
-    expect(itinerary.days).toHaveLength(1);
-    expect(itinerary.transportCosts).toHaveLength(1);
-    expect(itinerary.save).not.toHaveBeenCalled();
+    expect(itinerary.days.map((day) => day.order)).toEqual([1]);
+    expect(itinerary.days[0]._id).toEqual(remainingDayId);
+    expect(itinerary.transportCosts).toEqual([
+      { dayId: remainingDayId, amountMinor: 300, currency: 'EUR' },
+    ]);
+    expect(itinerary.save).toHaveBeenCalledTimes(1);
+    const budget = await service.calculateBudget(itineraryId, userId);
+    expect(budget.currencies[0].totalMinor).toBe(300);
+    expect(budget.days[0].currencies[0].totalMinor).toBe(300);
   });
 
   it('should reorder days without losing activities or budgets', async () => {
@@ -1572,6 +1578,15 @@ describe('ItinerariesService', () => {
       intercityTransportationMinor: 1000,
     });
     expect(result.rateDate).toBe('2026-11-19');
+  });
+
+  it('rejects a conversion target outside the supported currency list', async () => {
+    await expect(service.calculateConvertedBudget(
+      new Types.ObjectId().toString(),
+      new Types.ObjectId().toString(),
+      'ZZZ',
+    )).rejects.toThrow(BadRequestException);
+    expect(getRatesMock).not.toHaveBeenCalled();
   });
 
   it('should reject conversion when an exchange rate is missing', async () => {

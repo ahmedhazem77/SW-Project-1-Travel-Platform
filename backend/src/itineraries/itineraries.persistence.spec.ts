@@ -26,6 +26,8 @@ import {
 } from './schemas/itinerary.schema';
 
 import { BudgetCategory } from './schemas/budget-entry.schema';
+import { ItineraryVisibility } from './schemas/itinerary.schema';
+import { BadRequestException } from '@nestjs/common';
 
 describe('Itineraries MongoDB persistence', () => {
   const findUserMock = jest.fn<
@@ -239,13 +241,14 @@ describe('Itineraries MongoDB persistence', () => {
         }
     )._id.toString();
 
+    const { city: destination } = await createReferenceCity();
     await service.addTransportCost(
       created._id.toString(),
       userId,
       {
         dayId,
-        fromCityId: new Types.ObjectId().toString(),
-        toCityId: new Types.ObjectId().toString(),
+        fromCityId: city._id.toString(),
+        toCityId: destination._id.toString(),
         mode: 'train',
         amountMinor: 2400,
         currency: 'EUR',
@@ -254,5 +257,77 @@ describe('Itineraries MongoDB persistence', () => {
 
     const saved = await itineraryModel.findById(created._id).exec();
     expect(saved?.transportCosts[0].mode).toBe('train');
+  });
+
+  it('clones notes and remaps transport day IDs, preserving independent budgets', async () => {
+    const owner = new Types.ObjectId().toString();
+    const cloner = new Types.ObjectId().toString();
+    const { country, city } = await createReferenceCity();
+    const { city: destination } = await createReferenceCity();
+    const source = await service.create({
+      title: 'Public trip', startDate: '2026-12-10',
+      countryIds: [country._id.toString()],
+      visibility: ItineraryVisibility.PUBLIC,
+    }, owner);
+    const withDay = await service.addDay(source._id.toString(), owner, {
+      cityId: city._id.toString(), notes: 'Keep these notes',
+    });
+    const originalDayId = (withDay.days[0] as
+      typeof withDay.days[number] & { _id: Types.ObjectId })._id.toString();
+    await service.addTransportCost(source._id.toString(), owner, {
+      dayId: originalDayId, fromCityId: city._id.toString(),
+      toCityId: destination._id.toString(), mode: 'train',
+      amountMinor: 2400, currency: 'EUR',
+    });
+    const clone = await service.clonePublicItinerary(source._id.toString(), cloner);
+    const clonedDayId = (clone.days[0] as
+      typeof clone.days[number] & { _id: Types.ObjectId })._id.toString();
+    expect(clonedDayId).not.toBe(originalDayId);
+    expect(clone.days[0].notes).toBe('Keep these notes');
+    expect(clone.transportCosts[0].dayId?.toString()).toBe(clonedDayId);
+    expect(clone.visibility).toBe(ItineraryVisibility.PRIVATE);
+    expect(clone.originalOwnerId?.toString()).toBe(owner);
+    const budget = await service.calculateBudget(clone._id.toString(), cloner);
+    expect(budget.days[0].currencies[0].totalMinor).toBe(2400);
+    await service.deleteDay(clone._id.toString(), clonedDayId, cloner);
+    const after = await service.calculateBudget(clone._id.toString(), cloner);
+    expect(after.currencies).toEqual([]);
+    const original = await itineraryModel.findById(source._id).exec();
+    expect(original?.transportCosts[0].dayId?.toString()).toBe(originalDayId);
+    expect(original?.days[0].notes).toBe('Keep these notes');
+  });
+
+  it('rejects nonexistent transport cities and unsupported expense currencies', async () => {
+    const owner = new Types.ObjectId().toString();
+    const { country, city } = await createReferenceCity();
+    const { city: destination } = await createReferenceCity();
+    const trip = await service.create({
+      title: 'Validation trip', startDate: '2026-12-10',
+      countryIds: [country._id.toString()],
+    }, owner);
+    const id = trip._id.toString();
+    const withDay = await service.addDay(id, owner, { cityId: city._id.toString() });
+    const dayId = (withDay.days[0] as
+      typeof withDay.days[number] & { _id: Types.ObjectId })._id.toString();
+    const transport = {
+      dayId, fromCityId: city._id.toString(), toCityId: destination._id.toString(),
+      mode: 'train', amountMinor: 100, currency: 'EUR',
+    };
+    await expect(service.addTransportCost(id, owner, {
+      ...transport, toCityId: new Types.ObjectId().toString(),
+    })).rejects.toThrow(BadRequestException);
+    await expect(service.addTransportCost(id, owner, {
+      ...transport, currency: 'ZZZ',
+    })).rejects.toThrow(BadRequestException);
+    await expect(service.addBudgetEntry(id, dayId, owner, {
+      category: BudgetCategory.FOOD, amountMinor: 100, currency: 'ZZZ',
+    })).rejects.toThrow(BadRequestException);
+    await expect(service.addActivity(id, dayId, owner, {
+      title: 'Invalid currency', costMinor: 100, costCurrency: 'ZZZ',
+    })).rejects.toThrow(BadRequestException);
+    const saved = await itineraryModel.findById(id).exec();
+    expect(saved?.transportCosts).toHaveLength(0);
+    expect(saved?.days[0].activities).toHaveLength(0);
+    expect(saved?.days[0].budgets).toHaveLength(0);
   });
 });

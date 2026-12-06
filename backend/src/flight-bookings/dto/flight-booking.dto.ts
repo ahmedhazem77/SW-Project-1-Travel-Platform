@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { BookingRefundDto } from '../../refunds/dto/booking-refund.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -184,6 +185,11 @@ export class FlightBookingResponseDto {
   @ApiProperty() createdAt: Date;
 }
 
+export class FlightBookingDetailDto extends FlightBookingResponseDto {
+  @ApiProperty({ type: [BookingRefundDto], description: 'Recorded Stripe refund statuses (PAY-03); empty until a refund record exists' })
+  refunds: BookingRefundDto[];
+}
+
 export class FlightBookingPageDto {
   @ApiProperty({ type: [FlightBookingResponseDto] }) items: FlightBookingResponseDto[];
   @ApiProperty({ type: PageMetaDto }) meta: PageMetaDto;
@@ -213,7 +219,7 @@ export class ModeratorBookingDto {
   @ApiProperty({ type: [String] }) passengerNames: string[];
   @ApiProperty({ enum: CabinClass }) cabinClass: CabinClass;
   @ApiProperty() seats: number;
-  @ApiProperty({ enum: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.CANCELLED] })
+  @ApiProperty({ enum: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.CANCELLED, FlightBookingStatus.COMPLETED] })
   status: FlightBookingStatus;
 }
 

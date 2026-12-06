@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -43,6 +42,13 @@ import { UserStatus } from '../enums/user-status.enum';
 import { Country } from '../reference/schemas/country.schema';
 import { City } from '../reference/schemas/city.schema';
 import { AirportsService } from '../flights/airports.service';
+import { SUPPORTED_CURRENCIES } from '../reference/currency';
+
+function validateSupportedCurrency(currency: string): void {
+  if (!SUPPORTED_CURRENCIES.some((supported) => supported === currency)) {
+    throw new BadRequestException(`Unsupported currency: ${currency}`);
+  }
+}
 
 function currencyDecimals(currency: string): number {
   return new Intl.NumberFormat('en', {
@@ -133,6 +139,7 @@ export class ItinerariesService {
   async findOne(
     itineraryId: string,
     userId: string,
+    canReadHiddenForModeration = false,
   ): Promise<ItineraryDocument & { cityGroups: CityGroupSummary[] }> {
     // Step 1: Validate the itinerary ID
     if (!Types.ObjectId.isValid(itineraryId)) {
@@ -146,8 +153,8 @@ export class ItinerariesService {
     if (!itinerary) {
       throw new NotFoundException('Itinerary not found');
     }
-    // Step 4: Check ownership
-    if (itinerary.ownerId.toString() !== userId) {
+    // GEN-10: an administrator may read hidden content, but only the owner may mutate it.
+    if (itinerary.ownerId.toString() !== userId && !(canReadHiddenForModeration && itinerary.isHidden === true)) {
       throw new ForbiddenException(
         'You do not have access to this itinerary',
       );
@@ -465,15 +472,11 @@ if (dto.notes !== undefined) {
     if (dayIndex === -1) {
       throw new NotFoundException('Day not found');
     }
-    if (
-      itinerary.transportCosts.some(
-        (cost) => cost.dayId?.toString() === dayId,
-      )
-    ) {
-      throw new ConflictException(
-        'Reassign or delete transport costs before deleting this day',
-      );
-    }
+    // Removing a day also removes expenses assigned to that day.
+    // Keep costs assigned to other days and legacy unassigned expenses.
+    itinerary.transportCosts = itinerary.transportCosts.filter(
+      (cost) => cost.dayId?.toString() !== dayId,
+    );
     const removedDay = itinerary.days[dayIndex];
     const filenames = removedDay.activities.flatMap((activity) =>
       activity.images.map((image) => image.filename),
@@ -560,6 +563,9 @@ if (dto.notes !== undefined) {
     if (!day) {
       throw new NotFoundException('Day not found');
     }
+    if (dto.costCurrency !== undefined) {
+      validateSupportedCurrency(dto.costCurrency);
+    }
     // 4. Create the embedded activity
     day.activities.push({
       title: dto.title,
@@ -624,6 +630,9 @@ if (dto.notes !== undefined) {
       throw new BadRequestException(
         'costCurrency is required when costMinor is provided',
       );
+    }
+    if (dto.costCurrency !== undefined) {
+      validateSupportedCurrency(dto.costCurrency);
     }
     if (dto.title !== undefined) {
       activity.title = dto.title;
@@ -832,6 +841,7 @@ if (dto.notes !== undefined) {
     if (!day) {
       throw new NotFoundException('Day not found');
     }
+    validateSupportedCurrency(dto.currency);
     // 4. Add the budget entry
     day.budgets.push({
       category: dto.category,
@@ -876,6 +886,9 @@ if (dto.notes !== undefined) {
     );
     if (!budget) {
       throw new NotFoundException('Budget entry not found');
+    }
+    if (dto.currency !== undefined) {
+      validateSupportedCurrency(dto.currency);
     }
     if (dto.category !== undefined) {
       budget.category = dto.category;
@@ -962,6 +975,8 @@ if (dto.notes !== undefined) {
         'Departure and arrival cities must be different',
       );
     }
+    await this.validateTransportCities(dto.fromCityId, dto.toCityId);
+    validateSupportedCurrency(dto.currency);
     // Add the expense to the itinerary
     itinerary.transportCosts.push({
       dayId: new Types.ObjectId(dayId),
@@ -1024,6 +1039,12 @@ if (dto.notes !== undefined) {
       throw new BadRequestException(
         'Departure and arrival cities must be different',
       );
+    }
+    if (dto.fromCityId !== undefined || dto.toCityId !== undefined) {
+      await this.validateTransportCities(fromCityId, toCityId);
+    }
+    if (dto.currency !== undefined) {
+      validateSupportedCurrency(dto.currency);
     }
     if (dto.fromCityId !== undefined) {
       transport.fromCityId = new Types.ObjectId(dto.fromCityId);
@@ -1313,6 +1334,7 @@ if (dto.notes !== undefined) {
         'Invalid target currency',
       );
     }
+    validateSupportedCurrency(target);
     let targetDecimals: number;
     try {
       targetDecimals = currencyDecimals(target);
@@ -1657,9 +1679,17 @@ const filter: Record<string, unknown> & {
       throw new NotFoundException('Public itinerary not found');
     }
     // 3. Copy days, activities, images and budgets
+    const dayIds = new Map(
+      source.days.map((day) => [
+        String((day as typeof day & { _id: Types.ObjectId })._id),
+        new Types.ObjectId(),
+      ] as const),
+    );
     const copiedDays = source.days.map((day) => ({
+      _id: dayIds.get(String((day as typeof day & { _id: Types.ObjectId })._id))!,
       order: day.order,
       cityId: day.cityId,
+      notes: day.notes,
       activities: day.activities.map((activity) => ({
         title: activity.title,
         description: activity.description,
@@ -1685,7 +1715,8 @@ const filter: Record<string, unknown> & {
     // 4. Copy intercity transportation costs
     const copiedTransportCosts =
       source.transportCosts.map((transport) => ({
-        dayId: transport.dayId,
+        // Preserve legacy unassigned costs without retaining a foreign day ID.
+        dayId: transport.dayId ? dayIds.get(transport.dayId.toString()) : undefined,
         fromCityId: transport.fromCityId,
         toCityId: transport.toCityId,
         mode: transport.mode,
@@ -1763,6 +1794,24 @@ const filter: Record<string, unknown> & {
         return null;
       }
       throw error;
+    }
+  }
+
+  private async validateTransportCities(from: string, to: string): Promise<void> {
+    if (!Types.ObjectId.isValid(from) || !Types.ObjectId.isValid(to)) {
+      throw new BadRequestException('Invalid transport city ID');
+    }
+    const ids = [new Types.ObjectId(from), new Types.ObjectId(to)];
+    if (ids[0].equals(ids[1])) {
+      throw new BadRequestException('Departure and arrival cities must be different');
+    }
+    const cities = await this.cityModel
+      .find({ _id: { $in: ids } })
+      .select('_id')
+      .lean()
+      .exec();
+    if (cities.length !== ids.length) {
+      throw new BadRequestException('One or more transport cities do not exist');
     }
   }
 
