@@ -25,7 +25,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Types } from 'mongoose';
-import { Auth, CurrentUser, Role } from '../common/auth-placeholders';
+import { Auth, CurrentUser, OptionalAuth, Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
@@ -76,6 +76,20 @@ export class ReviewsController {
     @Query() query: ListReviewsQueryDto,
   ): Promise<Paginated<ReviewDto>> {
     return this.reviews.listForHotel(hotelId, query);
+  }
+
+  @Get('reviews/:id')
+  @OptionalAuth()
+  @ApiOperation({ summary: 'GEN-10: Read a review; hidden reviews are author/admin only' })
+  @ApiParam({ name: 'id', type: String, description: 'Review id' })
+  @ApiOkResponse({ type: ReviewDto })
+  @ApiBadRequestResponse(INVALID)
+  @ApiNotFoundResponse({ description: 'Review not found or hidden' })
+  findOne(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user?: AuthUser,
+  ): Promise<ReviewDto> {
+    return this.reviews.findOne(id, user);
   }
 
   @Patch('reviews/:id')

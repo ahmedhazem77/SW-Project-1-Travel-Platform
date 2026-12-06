@@ -4,6 +4,7 @@ import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
 import type { AuthUser } from '../common/auth-placeholders';
 import { isDuplicateKeyError, runInTransaction } from '../common/transaction';
+import { UserDirectoryService } from '../common/user-directory';
 import { LikeStatusDto } from './dto/like-status.dto';
 import { PUBLIC_POST_FILTER } from './post-visibility';
 import { Like } from './schemas/like.schema';
@@ -15,6 +16,7 @@ export class LikesService {
     @InjectModel(Like.name) private readonly likes: Model<Like>,
     @InjectModel(Post.name) private readonly posts: Model<Post>,
     @InjectConnection() private readonly connection: Connection,
+    private readonly users: UserDirectoryService,
   ) {}
 
   /**
@@ -59,8 +61,8 @@ export class LikesService {
 
   /** Same 404 as GET /posts/:id for missing, draft or hidden posts (no existence leak). */
   private async ensureVisible(postId: Types.ObjectId, session: ClientSession): Promise<void> {
-    const exists = await this.posts.exists({ _id: postId, ...PUBLIC_POST_FILTER }).session(session);
-    if (!exists) throw new NotFoundException('Post not found');
+    const post = await this.posts.findOne({ _id: postId, ...PUBLIC_POST_FILTER }, { author: 1 }).session(session).lean();
+    if (!post || await this.users.isDeactivated(post.author)) throw new NotFoundException('Post not found');
   }
 
   /** Atomic $inc (no read-modify-write); returns the new count. */

@@ -499,14 +499,18 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect(await economy(inbound._id)).toMatchObject({ available: 3, booked: 0 });
     });
 
-    it('an unpaid booking cancels without a refund and frees the seats', async () => {
+    it('an unpaid booking cannot be cancelled and releases seats only on expiry', async () => {
       const flight = await newFlight(3);
       const { user, booking } = await pendingBooking([String(flight._id)]);
-      const cancelled = await bookings.cancelByUser(String(booking._id), user);
-      expect(cancelled.status).toBe(FlightBookingStatus.CANCELLED);
-      expect(cancelled.cancellation!.refundAmountMinor).toBe(0);
-      expect(cancelled.actions.some((a) => a.kind === 'refund-request')).toBe(false);
-      expect(await economy(flight._id)).toMatchObject({ available: 3, held: 0 });
+      await expect(bookings.cancelByUser(String(booking._id), user)).rejects.toBeInstanceOf(ConflictException);
+      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+      expect(await economy(flight._id)).toMatchObject({ available: 2, held: 1, booked: 0 });
+      await bookingModel.updateOne({ _id: booking._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+      expect(await bookings.expireDueBookings()).toBe(1);
+      const expired = await bookingModel.findById(booking._id).orFail();
+      expect(expired.status).toBe(FlightBookingStatus.EXPIRED);
+      expect(expired.actions.some((a) => a.kind === 'refund-request')).toBe(false);
+      expect(await economy(flight._id)).toMatchObject({ available: 3, held: 0, booked: 0 });
     });
 
     it('cannot cancel after departure', async () => {
@@ -775,6 +779,40 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
 
   // ------------------------------------------------------- FLT-23, FLT-25, FLT-29
 
+  describe('booking completion (GEN-11)', () => {
+    it('completes a one-way booking after arrival without releasing seats or refunding a repeated payment', async () => {
+      const flight = await newFlight(3);
+      const { user, booking } = await confirmedBooking([String(flight._id)]);
+      const id = String(booking._id);
+      expect(await bookings.completeDueBookings(new Date(flight.arrivalUtc.getTime() - 1))).toBe(0);
+      await worker.run(flight.arrivalUtc);
+      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.COMPLETED);
+      expect(await bookings.completeDueBookings(flight.arrivalUtc)).toBe(0);
+      expect(await economy(flight._id)).toMatchObject({ available: 2, held: 0, booked: 1 });
+      const repeat = await bookings.confirmPayment({
+        bookingId: id, ownerId: user.userId, paymentId: 'pay_1',
+        amountMinor: booking.totalPriceMinor, currency: booking.currency,
+      });
+      expect(repeat.disposition).toBe('already-confirmed');
+      expect((await bookings.listOwn(user, { page: 1, limit: 10, group: 'past' as never })).items.map((b) => b.id)).toContain(id);
+      expect((await bookings.listForAdmin({ status: 'completed' })).items.map((b) => b.id)).toContain(id);
+      expect((await bookings.getETicket(id, user)).bookingReference).toBe(booking.bookingReference);
+      expect((await bookings.listForFlight(String(flight._id), moderator, { page: 1, limit: 10 })).items[0].status).toBe(FlightBookingStatus.COMPLETED);
+      expect((await bookings.passengerCsv(String(flight._id), moderator)).csv).toContain(booking.bookingReference);
+      await expect(bookings.cancelByUser(id, user)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('waits for the return arrival before completing a round trip', async () => {
+      const outbound = await newFlight(3, { daysAhead: 20 });
+      const inbound = await newFlight(3, { daysAhead: 25, from: 'LHR', to: 'CAI' });
+      const { booking } = await confirmedBooking([String(outbound._id), String(inbound._id)]);
+      expect(await bookings.completeDueBookings(outbound.arrivalUtc)).toBe(0);
+      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.CONFIRMED);
+      expect(await bookings.completeDueBookings(inbound.arrivalUtc)).toBe(1);
+      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.COMPLETED);
+    });
+  });
+
   describe('reading bookings (FLT-23, FLT-25, FLT-29)', () => {
     it('e-ticket only for confirmed bookings, with local times', async () => {
       const flight = await newFlight(3);
@@ -851,12 +889,15 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
       expect(saved!.actions.map((a) => a.kind)).toEqual(['confirmation-notification']);
     });
 
-    it('cancelling an unpaid booking leaves it pending', async () => {
+    it('rejects cancellation and cancellation quotes for unpaid bookings without releasing seats', async () => {
       const flight = await newFlight(3);
       const { user, booking } = await pendingBooking([String(flight._id)]);
-      await breakCounters(flight._id, 'heldSeats');
-      await expect(bookings.cancelByUser(String(booking._id), user)).rejects.toBeInstanceOf(InternalServerErrorException);
-      expect((await bookingModel.findById(booking._id))!.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+      await expect(bookings.quoteCancellation(String(booking._id), user)).rejects.toBeInstanceOf(ConflictException);
+      await expect(bookings.cancelByUser(String(booking._id), user)).rejects.toBeInstanceOf(ConflictException);
+      const saved = await bookingModel.findById(booking._id);
+      expect(saved!.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+      expect(saved!.actions).toHaveLength(0);
+      expect(await economy(flight._id)).toMatchObject({ available: 2, held: 1, booked: 0 });
     });
 
     it('expiring a booking leaves it pending, and the sweep logs it and carries on', async () => {
@@ -897,7 +938,8 @@ describe('Flights and flight bookings (in-memory MongoDB replica set)', () => {
 
       const { booking: unpaid } = await pendingBooking([String(flight._id)], user);
       expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(false); // pending does not count
-      await bookings.cancelByUser(String(unpaid._id), user);
+      await bookingModel.updateOne({ _id: unpaid._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+      await bookings.expireDueBookings();
 
       const { booking } = await confirmedBooking([String(flight._id)], user);
       expect(await bookings.hasUpcomingConfirmedBookings(id)).toBe(true);

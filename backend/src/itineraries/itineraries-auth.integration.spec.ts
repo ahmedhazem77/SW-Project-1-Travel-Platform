@@ -288,6 +288,21 @@ describe('Itineraries and Auth integration', () => {
     );
   });
 
+  it('allows an admin to read a hidden itinerary, but not to edit it or read unrelated private itineraries', async () => {
+    const admin = await usersService.create({ name: 'Admin', email: 'admin@example.test', password: PASSWORD, role: Role.ADMIN });
+    const adminCookie = await login(admin.email);
+    const hiddenId = await createItinerary(ownerCookie, 'Hidden trip', 'public');
+    const privateId = await createItinerary(ownerCookie, 'Private trip');
+    await itineraryModel.updateOne({ _id: hiddenId }, { $set: { isHidden: true } });
+    const url = `/api/itineraries/${hiddenId}`;
+    await request(app.getHttpServer()).get(url).set('Cookie', ownerCookie).expect(200);
+    await request(app.getHttpServer()).get(url).set('Cookie', adminCookie).expect(200);
+    await request(app.getHttpServer()).get(url).set('Cookie', otherUserCookie).expect(403);
+    await request(app.getHttpServer()).get(`/api/itineraries/public/${hiddenId}`).expect(404);
+    await request(app.getHttpServer()).patch(url).set('Cookie', adminCookie).send({ title: 'Not allowed' }).expect(403);
+    await request(app.getHttpServer()).get(`/api/itineraries/${privateId}`).set('Cookie', adminCookie).expect(403);
+  });
+
   it('does not let another user read, modify, or delete a private itinerary', async () => {
     const itineraryId = await createItinerary(ownerCookie, 'Owner private trip');
 

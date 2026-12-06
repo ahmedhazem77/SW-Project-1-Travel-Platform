@@ -39,18 +39,15 @@ export class AuthService {
     if (!user) throw new UnauthorizedException(INVALID_CREDENTIALS);
 
     if (this.usersService.isLocked(user)) {
-      const minutes = Math.ceil(
-        (user.lockedUntil!.getTime() - Date.now()) / 60000,
-      );
-      throw new HttpException(
-        `Account locked after too many failed attempts. Try again in ${minutes} minute(s).`,
-        HttpStatus.LOCKED,
-      );
+      throw this.lockoutError(user);
     }
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!valid) {
       await this.usersService.registerFailedLogin(user);
+      if (this.usersService.isLocked(user)) {
+        throw this.lockoutError(user);
+      }
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
@@ -118,6 +115,14 @@ async logout(
     await this.sessionsService.revoke(payload.sid);
   }
 }
+
+  private lockoutError(user: UserDocument): HttpException {
+    const minutes = Math.max(1, Math.ceil((user.lockedUntil!.getTime() - Date.now()) / 60000));
+    return new HttpException(
+      `Account locked after too many failed attempts. Try again in ${minutes} minute(s).`,
+      HttpStatus.LOCKED,
+    );
+  }
 
   private signAccessToken(
     user: UserDocument,

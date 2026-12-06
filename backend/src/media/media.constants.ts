@@ -10,8 +10,8 @@ export const ALLOWED_IMAGES: Record<ImageKind, { mime: string; extensions: strin
   webp: { mime: 'image/webp', extensions: ['.webp'] },
 };
 
-/** Default upper bound on files in one multipart request (the blog's per-post cap is also 10). */
-export const MAX_FILES_PER_REQUEST = 10;
+/** Default upper bound on files in one multipart request (GEN-08). */
+export const MAX_FILES_PER_REQUEST = 5;
 
 /** Public URL prefix under the global /api prefix; served by MediaController. */
 export const MEDIA_URL_PREFIX = '/api/media';

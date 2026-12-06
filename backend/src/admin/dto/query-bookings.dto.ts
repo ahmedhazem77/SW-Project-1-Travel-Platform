@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { BookingType } from '../enums/booking-type.enum';
 
 export class QueryBookingsDto {
@@ -20,6 +20,11 @@ export class QueryBookingsDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @ApiPropertyOptional({ enum: ['created', 'travel_start'], default: 'created', description: 'Creation timestamp or travel start (first departure UTC / hotel check-in date). Travel mode accepts YYYY-MM-DD bounds.' })
+  @IsOptional()
+  @IsIn(['created', 'travel_start'])
+  dateBasis?: 'created' | 'travel_start';
 
   @ApiPropertyOptional({ example: '2026-11-01' })
   @IsOptional()

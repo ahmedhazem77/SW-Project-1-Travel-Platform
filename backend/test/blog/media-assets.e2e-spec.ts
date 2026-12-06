@@ -25,6 +25,7 @@ type File = { buf: Buffer; name: string; type: string };
 const jpg: File = { buf: JPEG, name: 'a.jpg', type: 'image/jpeg' };
 const png: File = { buf: PNG, name: 'b.png', type: 'image/png' };
 const webp: File = { buf: WEBP, name: 'c.webp', type: 'image/webp' };
+const jpg2: File = { buf: JPEG, name: 'd.jpg', type: 'image/jpeg' };
 
 describe('Media records and MediaLookupService (e2e)', () => {
   let ctx: TestContext;
@@ -54,13 +55,13 @@ describe('Media records and MediaLookupService (e2e)', () => {
 
   // ---------------------------------------------------------------- POST /media/images
   describe('POST /media/images', () => {
-    it('MA1 JPEG + PNG + WebP -> 201 [{ id, url, filename, mimeType, size, uploadedAt }]; records with owner, mime, bytes', async () => {
-      const res = await upload(A, [jpg, png, webp]).expect(201);
+    it('MA1 JPEG + PNG + JPEG -> 201 [{ id, url, filename, mimeType, size, uploadedAt }]; records with owner, mime, bytes', async () => {
+      const res = await upload(A, [jpg, png, jpg2]).expect(201);
       expect(res.body).toHaveLength(3);
       expect(Object.keys(res.body[0]).sort()).toEqual(['filename', 'id', 'mimeType', 'size', 'uploadedAt', 'url']);
-      expect(res.body.map((i: { mimeType: string }) => i.mimeType)).toEqual(['image/jpeg', 'image/png', 'image/webp']);
+      expect(res.body.map((i: { mimeType: string }) => i.mimeType)).toEqual(['image/jpeg', 'image/png', 'image/jpeg']);
 
-      for (const [i, buf] of [JPEG, PNG, WEBP].entries()) {
+      for (const [i, buf] of [JPEG, PNG, JPEG].entries()) {
         const img = res.body[i];
         expect(img.url).toBe(`/api/media/${img.filename}`);
         const rec = await record(img.id);
@@ -70,9 +71,9 @@ describe('Media records and MediaLookupService (e2e)', () => {
         expect(rec).not.toHaveProperty('deletedAt');
         expect(existsSync(join(ctx.uploadsDir, img.filename))).toBe(true);
       }
-      // The URL serves the WebP bytes.
+      // The URL serves the JPEG bytes.
       const served = await request(ctx.http).get(res.body[2].url).expect(200);
-      expect(served.headers['content-type']).toBe('image/webp');
+      expect(served.headers['content-type']).toBe('image/jpeg');
     });
 
     it('MA2 guest -> 401; no file -> 400; 6 files -> 400; nothing stored', async () => {
@@ -85,6 +86,7 @@ describe('Media records and MediaLookupService (e2e)', () => {
 
     it('MA3 bytes that do not match the extension -> 415, no record and no file (even when sent with a valid file)', async () => {
       const before = [await assets.countDocuments(), filesOnDisk().length];
+      await upload(A, [jpg, webp]).expect(415);
       await upload(A, [{ buf: PNG, name: 'x.jpg', type: 'image/jpeg' }]).expect(415);
       await upload(A, [jpg, { buf: Buffer.from('not an image'), name: 'y.webp', type: 'image/webp' }]).expect(415);
       expect([await assets.countDocuments(), filesOnDisk().length]).toEqual(before);
@@ -93,28 +95,28 @@ describe('Media records and MediaLookupService (e2e)', () => {
 
   // ---------------------------------------------------------------- resolveOwned
   describe('MediaLookupService.resolveOwned', () => {
-    let ids: { jpeg: string; png: string; webp: string };
+    let ids: { jpeg: string; png: string; jpeg2: string };
 
     beforeAll(async () => {
-      const res = await upload(A, [jpg, png, webp]).expect(201);
-      ids = { jpeg: res.body[0].id, png: res.body[1].id, webp: res.body[2].id };
+      const res = await upload(A, [jpg, png, jpg2]).expect(201);
+      ids = { jpeg: res.body[0].id, png: res.body[1].id, jpeg2: res.body[2].id };
     });
 
     it('MA4 returns every type unfiltered, one per id, in the requested order; { id, url, mime, bytes }', async () => {
-      const out = await lookup.resolveOwned([ids.webp, ids.jpeg, ids.png], actor(A));
+      const out = await lookup.resolveOwned([ids.jpeg2, ids.jpeg, ids.png], actor(A));
       expect(out.map((o) => [o.id, o.mime, o.bytes])).toEqual([
-        [ids.webp, 'image/webp', WEBP.length],
+        [ids.jpeg2, 'image/jpeg', JPEG.length],
         [ids.jpeg, 'image/jpeg', JPEG.length],
         [ids.png, 'image/png', PNG.length],
       ]);
       expect(Object.keys(out[0]).sort()).toEqual(['bytes', 'id', 'mime', 'url']);
-      expect(out[0].url).toBe((await record(ids.webp))!.url);
+      expect(out[0].url).toBe((await record(ids.jpeg2))!.url);
     });
 
     it('MA5 uses a single find query', async () => {
       const find = jest.spyOn(assets, 'find');
       try {
-        await lookup.resolveOwned([ids.jpeg, ids.png, ids.webp], actor(A));
+        await lookup.resolveOwned([ids.jpeg, ids.png, ids.jpeg2], actor(A));
         expect(find).toHaveBeenCalledTimes(1);
       } finally {
         find.mockRestore();

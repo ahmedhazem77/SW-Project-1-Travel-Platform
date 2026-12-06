@@ -12,7 +12,7 @@ import { Types } from 'mongoose';
 import { CurrentUser, OptionalAuth } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { AppValidationPipe } from '../common/validation.pipe';
-import { SortedPostsQueryDto } from './dto/list-posts-query.dto';
+import { AuthorProfileQueryDto } from './dto/list-posts-query.dto';
 import { AuthorProfileDto } from './dto/post-response.dto';
 import { PostsService } from './posts.service';
 
@@ -25,7 +25,7 @@ export class AuthorsController {
   @Get(':id')
   @OptionalAuth()
   @ApiOperation({
-    summary: 'BLG-12: Public author page with their published posts',
+    summary: 'BLG-12: Public author page with published posts and public itineraries',
     description:
       'Public. Returns display name, avatar and member-since date only (never email). ' +
       'When logged in, each post also has likedByMe. ' +
@@ -40,7 +40,7 @@ export class AuthorsController {
   })
   profile(
     @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
-    @Query() query: SortedPostsQueryDto,
+    @Query() query: AuthorProfileQueryDto,
     @CurrentUser() user?: AuthUser,
   ): Promise<AuthorProfileDto> {
     return this.posts.authorProfile(id, query, user);

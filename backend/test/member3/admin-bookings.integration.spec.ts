@@ -58,6 +58,7 @@ describe('Admin booking listing through AppModule', () => {
         status: n === 1 ? 'pending_payment' : 'confirmed', totalPriceMinor: n * 100, currency: 'USD',
         createdAt: new Date(Date.UTC(2026, 11, 1, 0, n)),
         paymentDeadline: new Date(Date.now() + 600000),
+        legs: [{ airlineId: new Types.ObjectId(), airlineName: 'Example Airline', departureUtc: new Date('2099-12-01T10:00:00Z'), arrivalUtc: new Date('2099-12-01T12:00:00Z') }],
         passengers: [{ documentNumber: 'SYNTHETIC-PRIVATE' }], actions: [],
       };
     });
@@ -67,7 +68,8 @@ describe('Admin booking listing through AppModule', () => {
         _id: new Types.ObjectId(), ownerId: userId, hotelId: new Types.ObjectId(), idempotencyKey: `key-${n}`,
         reference: `HTL-${n}`, status: n === 2 ? 'pending' : 'confirmed', total: n * 100, currency: 'USD',
         createdAt: new Date(Date.UTC(2026, 11, 1, 0, n)),
-        holdExpiresAt: new Date(Date.now() + 600000), checkOut: '2099-12-02', actions: [],
+        holdExpiresAt: new Date(Date.now() + 600000), checkIn: '2099-12-01', checkOut: '2099-12-02',
+        terms: { hotelName: 'Example Hotel' }, actions: [],
       };
     });
     await connection.collection('flightBookings').insertMany(flights);
@@ -107,6 +109,14 @@ describe('Admin booking listing through AppModule', () => {
       expect(item).not.toHaveProperty('passengers');
       expect(item).not.toHaveProperty('actions');
       expect(item.userId).toMatch(/^[a-f\d]{24}$/i);
+      expect(item).not.toHaveProperty('legs');
+      expect(item).not.toHaveProperty('terms');
+      expect(item.providers).toEqual([{
+        id: expect.stringMatching(/^[a-f\d]{24}$/i),
+        name: item.type === 'flight' ? 'Example Airline' : 'Example Hotel',
+      }]);
+      expect(item.travelStart).toBe(item.type === 'flight' ? '2099-12-01T10:00:00.000Z' : '2099-12-01');
+      expect(item.travelEnd).toBe(item.type === 'flight' ? '2099-12-01T12:00:00.000Z' : '2099-12-02');
     }
     const second = await admin.get('/api/admin/bookings').query({ page: 2 }).expect(200);
     expect(second.body.items.map((r: { amountMinor: number }) => r.amountMinor)).toEqual([200, 100]);
@@ -117,6 +127,15 @@ describe('Admin booking listing through AppModule', () => {
     const hotels = await admin.get('/api/admin/bookings').query({ type: 'hotel', from: '2026-12-01', to: '2026-12-01' }).expect(200);
     expect(hotels.body.total).toBe(6);
     expect(hotels.body.items.every((r: { type: string }) => r.type === 'hotel')).toBe(true);
+    const travel = await admin.get('/api/admin/bookings').query({ dateBasis: 'travel_start', from: '2099-12-01', to: '2099-12-01' }).expect(200);
+    expect(travel.body.total).toBe(12);
+    expect(travel.body.items).toHaveLength(10);
+    const hotelTravel = await admin.get('/api/admin/bookings').query({ type: 'hotel', dateBasis: 'travel_start', from: '2099-12-01', to: '2099-12-01' }).expect(200);
+    expect(hotelTravel.body.total).toBe(6);
+    const empty = await admin.get('/api/admin/bookings').query({ dateBasis: 'travel_start', from: '2026-12-01', to: '2026-12-01' }).expect(200);
+    expect(empty.body.total).toBe(0);
+    await admin.get('/api/admin/bookings').query({ dateBasis: 'invalid' }).expect(400);
+    await admin.get('/api/admin/bookings').query({ dateBasis: 'travel_start', from: '2099-12-01T00:00:00Z' }).expect(400);
     const pending = await admin.get('/api/admin/bookings').query({ status: 'pending' }).expect(200);
     expect(pending.body.items.map((r: { status: string }) => r.status)).toEqual(['pending', 'pending_payment']);
     await admin.get('/api/admin/bookings').query({ status: 'paid' }).expect(400);

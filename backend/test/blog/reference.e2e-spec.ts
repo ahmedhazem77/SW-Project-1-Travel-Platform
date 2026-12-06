@@ -109,7 +109,7 @@ describe('Reference data endpoints and currencies (e2e)', () => {
   it.each([
     ['/cities?country=EGY', 'country must be a 2-letter country code'],
     ['/attractions?city=New%20York', 'city must be an official city_id, e.g. new_york'],
-    ['/countries?limit=51', 'limit must not be greater than 50'],
+    ['/countries?limit=11', 'limit must not be greater than 10'],
     ['/countries?sort=name', 'property sort should not exist'],
     [`/countries?q=${'x'.repeat(101)}`, 'q must be shorter than or equal to 100 characters'],
   ])('R9 %s -> 400', async (url, message) => {
@@ -123,6 +123,17 @@ describe('Reference data endpoints and currencies (e2e)', () => {
       expect(res.body).toHaveLength(7);
       expect(res.body.find((c: { code: string }) => c.code === 'EUR')).toEqual({ code: 'EUR', countries: ['DE', 'FR'] });
       expect(res.body.map((c: { code: string }) => c.code)).toEqual([...SUPPORTED_CURRENCIES]);
+    });
+
+    it('paginates currencies without changing the array response', async () => {
+      const first = await get('/currencies?page=1&limit=2').expect(200);
+      const second = await get('/currencies?page=2&limit=2').expect(200);
+      expect(first.body).toHaveLength(2);
+      expect(second.body).toHaveLength(2);
+      expect(first.headers['x-total-count']).toBe('7');
+      expect(first.headers['x-total-pages']).toBe('4');
+      expect(second.body[0].code).not.toBe(first.body[0].code);
+      await get('/currencies?limit=11').expect(400);
     });
 
     it('R11 SUPPORTED_CURRENCIES equals the distinct currencies of Countries.csv (guards against drift)', () => {

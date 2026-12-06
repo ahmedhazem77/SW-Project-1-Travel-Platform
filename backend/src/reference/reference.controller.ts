@@ -1,7 +1,10 @@
-import { Controller, Get, Query, UsePipes } from '@nestjs/common';
+import { Controller, Get, Query, Res, UsePipes } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
+import type { Response } from 'express';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { arrayPageHeaders, paginateArray } from '../common/array-pagination';
 import { CurrencyService } from './currency.service';
 import {
   AttractionDto,
@@ -60,8 +63,8 @@ export class ReferenceController {
     summary: 'Reference data: supported currencies (from Countries.csv)',
     description: `${SEEDED} Each currency with the countries that use it.`,
   })
-  @ApiOkResponse({ type: [CurrencyDto] })
-  currencyList(): Promise<CurrencyDto[]> {
-    return this.currencies.list();
+  @ApiOkResponse({ type: [CurrencyDto], headers: arrayPageHeaders })
+  async currencyList(@Query() query: PaginationQueryDto, @Res({ passthrough: true }) res: Response): Promise<CurrencyDto[]> {
+    return paginateArray(await this.currencies.list(), query, res);
   }
 }

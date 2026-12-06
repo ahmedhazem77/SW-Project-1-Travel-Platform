@@ -7,7 +7,7 @@ import { PublicAuthorDto } from '../../common/user-directory';
 /** Review limits agreed with the team (the project PDF sets no values). */
 export const RATING_MIN = 1;
 export const RATING_MAX = 5;
-export const REVIEW_COMMENT_MIN = 10;
+export const REVIEW_COMMENT_MIN = 0;
 export const REVIEW_COMMENT_MAX = 1000;
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -20,15 +20,16 @@ export class CreateReviewDto {
   @Max(RATING_MAX)
   rating: number;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     minLength: REVIEW_COMMENT_MIN,
     maxLength: REVIEW_COMMENT_MAX,
     example: 'Spotless room, friendly staff and a great view of the Nile.',
   })
+  @IsOptional()
   @Transform(trim)
   @IsString()
   @Length(REVIEW_COMMENT_MIN, REVIEW_COMMENT_MAX)
-  comment: string;
+  comment?: string;
 }
 
 /** PATCH /reviews/:id: rating and/or comment. */

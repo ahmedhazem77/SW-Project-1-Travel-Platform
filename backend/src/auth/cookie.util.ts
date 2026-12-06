@@ -7,7 +7,7 @@ const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const base = (): CookieOptions => ({
   httpOnly: true,
-  secure: process.env.COOKIE_SECURE !== 'false',
+  secure: process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE !== 'false',
   sameSite: 'lax',
 });
 

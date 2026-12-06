@@ -44,7 +44,7 @@ describe('Blog posts (e2e)', () => {
   // ---- Step 3
   it.each([
     ['title too short', { title: 'ab', content: 'x' }],
-    ['11 tags', { title: 'abc', content: 'x', tags: Array.from({ length: 11 }, (_, i) => `tag${i}`) }],
+    ['6 tags', { title: 'abc', content: 'x', tags: Array.from({ length: 6 }, (_, i) => `tag${i}`) }],
     ['tag with invalid characters', { title: 'abc', content: 'x', tags: ['road trip!'] }],
     ['unknown field likeCount', { title: 'abc', content: 'x', likeCount: 5 }],
     ['invalid status', { title: 'abc', content: 'x', status: 'archived' }],

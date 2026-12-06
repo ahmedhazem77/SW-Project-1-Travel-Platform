@@ -22,10 +22,12 @@ import {
   CreateFlightBookingDto,
   ETicketResponseDto,
   FlightBookingListQueryDto,
+  FlightBookingDetailDto,
   FlightBookingPageDto,
   FlightBookingResponseDto,
 } from './dto/flight-booking.dto';
 import { CreateHoldDto, HoldResponseDto } from './dto/flight-hold.dto';
+import { RefundReadService } from '../refunds/refund-read.service';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightHoldsService } from './flight-holds.service';
 
@@ -36,6 +38,7 @@ export class FlightBookingsController {
   constructor(
     private readonly bookings: FlightBookingsService,
     private readonly holds: FlightHoldsService,
+    private readonly refunds: RefundReadService,
   ) {}
 
   @Post('hold')
@@ -76,11 +79,15 @@ export class FlightBookingsController {
 
   @Get(':id')
   @Protected('traveler')
-  @ApiOperation({ summary: 'FLT-25: One of my flight bookings in full' })
-  @ApiOkResponse({ type: FlightBookingResponseDto })
+  @ApiOperation({ summary: 'FLT-25, PAY-03: One of my flight bookings with recorded refund statuses' })
+  @ApiOkResponse({ type: FlightBookingDetailDto })
   @ApiErrors(400, 404)
   async findOne(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
-    return FlightBookingsService.toResponse(await this.bookings.findOwned(id, actor.userId));
+    const booking = await this.bookings.findOwned(id, actor.userId);
+    return {
+      ...FlightBookingsService.toResponse(booking),
+      refunds: await this.refunds.listForBooking('flight', id, String(actor.userId)),
+    };
   }
 
   @Get(':id/cancellation-quote')
@@ -99,7 +106,7 @@ export class FlightBookingsController {
     summary: 'FLT-26: Cancel my booking before departure',
     description:
       'Refund follows the cancellation tiers accepted at booking (the outbound flight for round trips). ' +
-      'Seats go back once. Calling it again returns the cancelled booking.',
+      'Only confirmed bookings can be cancelled. Unpaid bookings expire at the payment deadline. Seats go back once. Calling it again returns the cancelled booking.',
   })
   @ApiOkResponse({ type: FlightBookingResponseDto })
   @ApiErrors(404, 409)

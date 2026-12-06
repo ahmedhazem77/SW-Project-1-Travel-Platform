@@ -159,6 +159,6 @@ export class HotelsService {
       dates.start !== undefined && dates.end !== undefined
         ? await this.rooms.available(id, { start: dates.start, end: dates.end })
         : undefined;
-    return { ...hotelView(h), rating: summary, reviews, rooms };
+    return { ...hotelView(h), rating: summary, reviews, rooms: rooms?.slice(0, DEFAULT_PAGE_LIMIT), roomsTotal: rooms?.length };
   }
 }

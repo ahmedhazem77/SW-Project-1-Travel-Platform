@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { BOOKING_TYPES } from '../../payments/gateways/booking-gateway';
 import type { BookingType } from '../../payments/gateways/booking-gateway';
 
@@ -22,16 +22,16 @@ export type RefundDocument = HydratedDocument<Refund>;
 
 @Schema({ timestamps: true })
 export class Refund {
-  @Prop({ type: Types.ObjectId, ref: 'Payment', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Payment', required: true, index: true })
   paymentId: Types.ObjectId;
 
   @Prop({ type: String, enum: BOOKING_TYPES, required: true })
   bookingType: BookingType;
 
-  @Prop({ type: Types.ObjectId, required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true, index: true })
   bookingId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   userId: Types.ObjectId;
 
   // In cents

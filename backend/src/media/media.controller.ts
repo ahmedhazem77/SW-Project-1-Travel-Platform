@@ -44,7 +44,7 @@ export class MediaController {
   @ApiOperation({
     summary: 'GEN-08: Upload images (any logged-in user)',
     description:
-      'Validates and stores up to 5 JPEG/PNG/WebP images (max 5 MB each, checked by file content) and ' +
+      'Validates and stores up to 5 JPEG/PNG images (max 5 MB each, checked by file content) and ' +
       'records the caller as their owner. Use the returned ids where another module asks for uploaded ' +
       "images (e.g. hotel photos); they resolve only for their owner or an admin.",
   })

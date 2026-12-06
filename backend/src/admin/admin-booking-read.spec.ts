@@ -40,12 +40,14 @@ describe('Administrative booking read', () => {
   });
 
   it('maps both pending aliases without changing native response statuses', async () => {
-    const sources = [source('flight', [row('flight', 1, 'pending_payment')]), source('hotel', [row('hotel', 2, 'pending'), row('hotel', 3, 'completed')])];
+    const sources = [source('flight', [row('flight', 1, 'pending_payment'), row('flight', 4, 'completed')]), source('hotel', [row('hotel', 2, 'pending'), row('hotel', 3, 'completed')])];
     for (const status of ['pending', 'pending_payment']) {
       const page = await readAdminBookings({ status }, sources);
       expect(page.items.map((r) => r.status)).toEqual(['pending', 'pending_payment']);
     }
-    expect((await readAdminBookings({ status: 'completed' }, sources)).total).toBe(1);
+    const completed = await readAdminBookings({ status: 'completed' }, sources);
+    expect(completed.total).toBe(2);
+    expect(completed.items.map((r) => r.type)).toEqual(['flight', 'hotel']);
   });
 
   it('includes all times on a date-only upper bound and sorts ties consistently', async () => {

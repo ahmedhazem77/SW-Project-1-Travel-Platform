@@ -17,6 +17,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { RefundReadService } from '../refunds/refund-read.service';
 import { HotelBookingsService } from './hotel-bookings.service';
 import { BookingCancellationService } from './booking-cancellation.service';
 import {
@@ -26,6 +27,7 @@ import {
 } from './dto/booking.dto';
 import {
   BookingResponseDto,
+  BookingDetailDto,
   GroupedBookingsDto,
   QuoteResponseDto,
 } from '../hotels/dto/hotel-response.dto';
@@ -49,6 +51,7 @@ export class HotelBookingsController {
   constructor(
     private readonly bookings: HotelBookingsService,
     private readonly cancellation: BookingCancellationService,
+    private readonly refunds: RefundReadService,
   ) {}
   @Post()
   @ApiOperation({
@@ -102,11 +105,15 @@ export class HotelBookingsController {
   }
   @Get(':id')
   @ApiOperation({
-    summary: 'HTL-20: Read an authorized reservation',
+    summary: 'HTL-20, PAY-03: Read an authorized reservation with recorded refund statuses',
     description: hotelIdentityDescription,
   })
-  @ApiOkResponse({ type: BookingResponseDto })
-  get(@CurrentHotelActor() actor: Actor, @Param('id') id: string) {
-    return this.bookings.get(actor, objectId(id));
+  @ApiOkResponse({ type: BookingDetailDto })
+  async get(@CurrentHotelActor() actor: Actor, @Param('id') id: string) {
+    const booking = await this.bookings.get(actor, objectId(id));
+    return {
+      ...booking,
+      refunds: await this.refunds.listForBooking('hotel', id, booking.ownerId),
+    };
   }
 }

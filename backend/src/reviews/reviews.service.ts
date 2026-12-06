@@ -8,6 +8,7 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
+import { Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError, runInTransaction } from '../common/transaction';
@@ -53,7 +54,7 @@ export class ReviewsService {
               booking: bookingId,
               author: user.id,
               rating: dto.rating,
-              comment: dto.comment,
+              comment: dto.comment ?? '',
               stayMonth: e.checkOut.slice(0, 7),
             },
           ],
@@ -81,6 +82,15 @@ export class ReviewsService {
     return toPaginated(items, total, query);
   }
 
+  /** GEN-10: hidden reviews are readable only by their author and admins. */
+  async findOne(reviewId: Types.ObjectId, user?: AuthUser): Promise<ReviewDto> {
+    const review = await this.reviews.findById(reviewId).lean<Review>();
+    if (!review || (review.isHidden && user?.role !== Role.ADMIN && !(user && review.author.equals(user.id)))) {
+      throw new NotFoundException('Review not found');
+    }
+    return (await this.read.toDtos([review]))[0];
+  }
+
   /** HTL-23: the author edits rating and/or comment (only while the review is visible). */
   async update(reviewId: Types.ObjectId, user: AuthUser, dto: UpdateReviewDto): Promise<ReviewDto> {
     if (dto.rating === undefined && dto.comment === undefined) {
@@ -94,7 +104,7 @@ export class ReviewsService {
     const updated = await runInTransaction(this.connection, async (session) => {
       const set: Partial<Review> = { editedAt: new Date() };
       if (dto.rating !== undefined) set.rating = dto.rating;
-      if (dto.comment !== undefined) set.comment = dto.comment;
+      if (dto.comment !== undefined) set.comment = dto.comment ?? '';
       // 'before' gives the old rating, so the stats change by exactly (new - old).
       const before = await this.reviews
         .findOneAndUpdate(

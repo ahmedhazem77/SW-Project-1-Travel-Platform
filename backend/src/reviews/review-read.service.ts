@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, SortOrder } from 'mongoose';
 import { Types } from 'mongoose';
-import { toPublicAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
+import { toContributionAuthor, unknownAuthor, UserDirectoryService } from '../common/user-directory';
 import { HotelRatingDto, ReviewDto, ReviewSort } from './dto/review.dto';
 import { HotelReviewStats } from './schemas/hotel-review-stats.schema';
 import { Review } from './schemas/review.schema';
@@ -83,9 +83,9 @@ export class ReviewReadService {
       return {
         id: d._id.toString(),
         hotelId: d.hotel.toString(),
-        reviewer: u ? toPublicAuthor(u) : unknownAuthor(d.author),
+        reviewer: u ? toContributionAuthor(u) : unknownAuthor(d.author),
         rating: d.rating,
-        comment: d.comment,
+        comment: d.comment ?? '',
         stayMonth: d.stayMonth,
         createdAt: d.createdAt,
         editedAt: d.editedAt ?? null,

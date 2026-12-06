@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { RefundReadModule } from '../refunds/refund-read.module';
 import { FlightsModule } from '../flights/flights.module';
 import { FlightActionsService } from './flight-actions.service';
 import { FlightBookingsController } from './flight-bookings.controller';
@@ -21,6 +22,7 @@ import { FlightHold, FlightHoldSchema } from './schemas/flight-hold.schema';
       { name: FlightBooking.name, schema: FlightBookingSchema },
     ]),
     FlightsModule,
+    RefundReadModule,
   ],
   controllers: [FlightBookingsController, FlightManifestController],
   providers: [FlightHoldsService, FlightBookingsService, FlightActionsService, FlightWorker],

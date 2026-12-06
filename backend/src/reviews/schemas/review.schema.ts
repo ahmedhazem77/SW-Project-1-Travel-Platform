@@ -28,7 +28,7 @@ export class Review {
   @Prop({ type: Number, required: true, min: 1, max: 5 })
   rating: number;
 
-  @Prop({ type: String, required: true, trim: true })
+  @Prop({ type: String, default: '', trim: true, maxlength: 1000 })
   comment: string;
 
   /** "YYYY-MM" of the booking's checkout date, shown publicly instead of exact dates. */
