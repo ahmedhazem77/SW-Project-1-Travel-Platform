@@ -8,6 +8,8 @@ export const TAG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const TAG_MIN = 2;
 export const TAG_MAX = 30;
 export const SEARCH_MAX = 100;
+/** Comment length, as in the backend's CommentContentDto (1 to 500 after trimming). */
+export const COMMENT_MAX = 500;
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
