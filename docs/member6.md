@@ -137,24 +137,24 @@ On 2026-11-18 the full reference data was seeded on Atlas: 8 countries, 8 cities
 
 ## Rules and limits
 
-The project PDF sets no values for these; they were agreed in the team and can be changed in one place each.
+Pagination, tag, image, comment and review limits follow the project requirements; the rest were agreed in the team. Each can be changed in one place.
 
 | Rule | Value | Defined in (`backend/src/…`) |
 |---|---|---|
-| Pagination | `page` from 1, `limit` default 10, max 50 | `common/dto/pagination-query.dto.ts` |
+| Pagination | `page` from 1, `limit` default 10, max 10 | `common/dto/pagination-query.dto.ts` |
 | Post title | 3–150 characters | `blog/blog.constants.ts` |
 | Post content | 1–20,000 characters (plain text or Markdown) | `blog/blog.constants.ts` |
 | Post status | `draft` or `published` | `blog/schemas/post.schema.ts` |
-| Tags | up to 10 per post, 2–30 chars, `a-z 0-9 -`, trimmed, lowercased, no duplicates | `blog/blog.constants.ts` |
-| Images | JPEG, PNG or WebP (checked by file content), max 5 MB each, max 10 per post, max 5 per `POST /media/images` request | `media/media.constants.ts`, `blog/blog.constants.ts` |
-| Comment | 1–1,000 characters; edit and delete by its author (admins remove through moderation) | `comments/dto/comment.dto.ts` |
+| Tags | up to 5 per post, 2–30 chars, `a-z 0-9 -`, trimmed, lowercased, no duplicates | `blog/blog.constants.ts` |
+| Images | JPEG or PNG (checked by file content; WebP gets 415, older WebP files are still served), max 5 MB each, max 5 per post, max 5 per `POST /media/images` request | `media/media.constants.ts`, `blog/blog.constants.ts` |
+| Comment | 1–500 characters; edit and delete by its author (admins remove through moderation) | `comments/dto/comment.dto.ts` |
 | Likes | one per user per post (unique index); liking twice 409, unliking when not liked 404 | `blog/likes.service.ts` |
 | Notifications | post author on a new comment (not on their own); author when content is hidden, restored or deleted; reporter when a report is resolved | `reports/notifications/notification-sender.ts` |
-| Report targets | `post`, `comment`, `review` | `reports/reports.constants.ts` |
+| Report targets | `post`, `comment`, `review`, `itinerary` | `reports/reports.constants.ts` |
 | Report reasons | `spam`, `harassment`, `hate_speech`, `inappropriate`, `misinformation`, `other` (description required); description max 500 | `reports/reports.constants.ts` |
 | Duplicate / own reports | one pending report per user per item (409); reporting your own content 403 | `reports/reports.service.ts` |
 | Report statuses | `pending` → `dismissed` / `action_taken`; `closed` when the content is deleted by its author | `reports/reports.constants.ts` |
-| Review | rating whole number 1–5; comment 10–1,000 characters; one per booking; edit and delete by its author | `reviews/dto/review.dto.ts` |
+| Review | rating whole number 1–5; comment optional, up to 1,000 characters; one per booking; edit and delete by its author | `reviews/dto/review.dto.ts` |
 | Review eligibility | your own hotel booking with status `completed` (set by Member 3 after check-out) | `reviews/member3.ports.ts` |
 | E-ticket | `GET /api/flight-bookings/{id}/e-ticket/pdf`; confirmed bookings; access as Member 2's `getETicket` decides; times in each airport's IANA zone; names in passport (Latin) spelling | `tickets/` |
 | Sort options | posts: `newest`, `oldest`, `most_liked`, `most_commented`, `relevance` (with `q`); my posts: `newest`, `oldest`, `recently_updated`; comments: `oldest`, `newest`; reviews: `newest`, `highest`, `lowest` | the matching `dto/` files |
