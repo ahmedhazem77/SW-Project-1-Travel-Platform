@@ -1,0 +1,47 @@
+/**
+ * Mirrors of the backend's blog limits (backend/src/blog/blog.constants.ts and
+ * list-posts-query.dto.ts). The backend stays the source of truth; these only
+ * decide whether a value is worth sending at all.
+ */
+
+export const TAG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const TAG_MIN = 2;
+export const TAG_MAX = 30;
+export const SEARCH_MAX = 100;
+
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
+
+export function isObjectId(value: string): boolean {
+  return OBJECT_ID.test(value);
+}
+
+export function isValidTag(value: string): boolean {
+  return value.length >= TAG_MIN && value.length <= TAG_MAX && TAG_PATTERN.test(value);
+}
+
+/** Same normalisation as the backend: trim, lowercase. */
+export function normalizeTag(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** Tag from a route segment. A malformed escape such as "%E0" yields an invalid tag, not a crash. */
+export function tagFromParam(param: string): string {
+  try {
+    return normalizeTag(decodeURIComponent(param));
+  } catch {
+    return "";
+  }
+}
+
+export const LIST_SORTS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "most_liked", label: "Most liked" },
+  { value: "most_commented", label: "Most commented" },
+] as const;
+
+export type ListSort = (typeof LIST_SORTS)[number]["value"];
+
+export function isListSort(value: string | undefined): value is ListSort {
+  return LIST_SORTS.some((sort) => sort.value === value);
+}
