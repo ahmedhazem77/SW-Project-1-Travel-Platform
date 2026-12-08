@@ -27,6 +27,7 @@ import { MediaService } from './media.service';
 /** POST /media/images accepts up to this many files per request. */
 export const MEDIA_UPLOAD_MAX_FILES = 5;
 
+/** Served types. webp stays so images uploaded before the JPEG/PNG-only rule still load. */
 const CONTENT_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   png: 'image/png',
@@ -57,7 +58,10 @@ export class MediaController {
   }
 
   @Get(':filename')
-  @ApiOperation({ summary: 'GEN-08: Download an uploaded image (public)' })
+  @ApiOperation({
+    summary: 'GEN-08: Download an uploaded image (public)',
+    description: 'New uploads are JPEG or PNG. WebP is still served for images stored before that rule.',
+  })
   @ApiParam({ name: 'filename', example: '3f1c2b9e-8d7a-4c1e-9b2f-0a1b2c3d4e5f.jpg' })
   @ApiProduces('image/jpeg', 'image/png', 'image/webp')
   @ApiOkResponse({ description: 'The image bytes' })
