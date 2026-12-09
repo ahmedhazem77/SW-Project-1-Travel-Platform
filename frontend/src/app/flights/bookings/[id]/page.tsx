@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CancelBookingDialog } from "@/components/flight-bookings/cancel-booking-dialog";
 import { FlightLeg, legLabel } from "@/components/flight-bookings/flight-leg";
-import { RefundStatusPlaceholder } from "@/components/flight-bookings/refund-status-placeholder";
+import { RefundStatusList } from "@/components/flight-bookings/refund-status-placeholder";
 import { CardsSkeleton, Notice } from "@/components/flight-bookings/states";
 import { BookingStatusBadge } from "@/components/flight-bookings/status-badge";
 import { getMyBooking, redirectIfLoggedOut } from "@/lib/flight-bookings/api.server";
@@ -123,7 +123,7 @@ function BookingView({ booking, now }: { booking: FlightBookingDetail; now: numb
         </Notice>
       )}
 
-      <RefundStatusPlaceholder refunds={booking.refunds} />
+      <RefundStatusList refunds={booking.refunds} />
 
       {(hasTicket || canCancel) && (
         <div className="flex flex-wrap gap-3">

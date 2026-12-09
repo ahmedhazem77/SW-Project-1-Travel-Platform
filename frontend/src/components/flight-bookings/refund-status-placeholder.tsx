@@ -1,30 +1,52 @@
+"use client";
+
 import { formatMoney, REFUND_INFO, TONE_CLASSES } from "@/lib/flight-bookings/format";
-import type { BookingRefund } from "@/lib/flight-bookings/types";
 import { cn } from "@/lib/utils";
 
-/**
- * TEMPORARY stand-in for Member 4's <RefundStatusBadge />. When theirs is on
- * develop, replace the one usage in app/flights/bookings/[id]/page.tsx with
- * it (same `refunds` list from GET /flight-bookings/:id) and delete this file.
+/*
+ * TEMPORARY stand-in for Member 4's RefundStatusList
+ * (@/components/payments/refund-status-badge), with the same name, props and
+ * behaviour. When theirs is on develop, change the import in
+ * app/flights/bookings/[id]/page.tsx to
+ *   import { RefundStatusList } from "@/components/payments/refund-status-badge";
+ * and delete this file.
  */
-export function RefundStatusPlaceholder({ refunds }: { refunds: BookingRefund[] }) {
-  if (refunds.length === 0) return null;
+
+export type RefundStatus = "PENDING" | "REFUNDED" | "FAILED";
+
+export type Refund = {
+  id: string;
+  status: RefundStatus;
+  amountMinor: number;
+  currency: string;
+  reason?: string;
+};
+
+/** One badge per refund; renders nothing when the list is empty. */
+export function RefundStatusList({
+  refunds,
+  className,
+}: {
+  refunds?: Refund[] | null;
+  className?: string;
+}) {
+  if (!refunds || refunds.length === 0) return null;
   return (
-    <ul className="flex flex-wrap gap-2">
+    <div className={cn("flex flex-wrap gap-2", className)}>
       {refunds.map((refund) => {
-        const info = REFUND_INFO[refund.status];
+        const info = REFUND_INFO[refund.status] ?? REFUND_INFO.PENDING;
         return (
-          <li
+          <span
             key={refund.id}
             className={cn(
               "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
               TONE_CLASSES[info.tone],
             )}
           >
-            {info.label} · {formatMoney(refund.amountMinor, refund.currency)}
-          </li>
+            {info.label} {formatMoney(refund.amountMinor, refund.currency)}
+          </span>
         );
       })}
-    </ul>
+    </div>
   );
 }
