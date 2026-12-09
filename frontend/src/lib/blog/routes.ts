@@ -5,6 +5,10 @@ export const blogRoutes = {
   tag: (tag: string) => `/blog/tags/${encodeURIComponent(tag)}`,
   author: (id: string) => `/blog/authors/${id}`,
   authorPosts: (id: string) => `/blog?author=${id}`,
+  /** Logged-in author pages (BLG-01, BLG-03, BLG-04). */
+  mine: "/blog/my",
+  newPost: "/blog/new",
+  edit: (id: string) => `/blog/posts/${id}/edit`,
 };
 
 /**

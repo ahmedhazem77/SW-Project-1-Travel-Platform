@@ -10,6 +10,14 @@ export const TAG_MAX = 30;
 export const SEARCH_MAX = 100;
 /** Comment length, as in the backend's CommentContentDto (1 to 500 after trimming). */
 export const COMMENT_MAX = 500;
+/** Post limits, as in blog.constants.ts (lengths after trimming). */
+export const TITLE_MIN = 3;
+export const TITLE_MAX = 150;
+export const CONTENT_MAX = 20_000;
+export const TAGS_MAX = 5;
+export const IMAGES_PER_POST_MAX = 5;
+export const MY_POST_SORTS = ["newest", "oldest", "recently_updated"] as const;
+export type MyPostSort = (typeof MY_POST_SORTS)[number];
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
