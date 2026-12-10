@@ -9,7 +9,7 @@ import { CardsSkeleton, Notice } from "@/components/flight-bookings/states";
 import { CancelHotelBookingDialog } from "@/features/hotels/cancel-dialog";
 import { ReviewForm } from "@/features/hotels/review-form";
 import { HotelStatusBadge } from "@/features/hotels/status-badge";
-import { findMyReview, getMyHotelBooking, getViewer, redirectIfLoggedOut } from "@/lib/hotels/api.server";
+import { findMyReview, getMyHotelBooking, redirectIfLoggedOut } from "@/lib/hotels/api.server";
 import { formatDay, formatMoment, formatMoney, formatStayDate, plural } from "@/lib/hotels/format";
 import { hotelCheckoutRoute, hotelRoutes } from "@/lib/hotels/routes";
 import { nightsBetween, todayIn } from "@/lib/hotels/rules";
@@ -54,8 +54,7 @@ async function BookingDetail({ params }: Pick<PageProps<"/hotels/bookings/[id]">
 
   let review = null;
   if (booking.status === "completed") {
-    const viewer = await getViewer();
-    if (viewer.ok) review = await findMyReview(booking.hotelId, viewer.data.id, booking.checkOut.slice(0, 7));
+    review = await findMyReview(booking.id);
   }
   return <BookingView booking={booking} now={result.at} review={review} />;
 }

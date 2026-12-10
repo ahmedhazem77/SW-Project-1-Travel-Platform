@@ -1662,6 +1662,11 @@ const filter: Record<string, unknown> & {
       countryIds: itinerary.countryIds,
       startDate: itinerary.startDate,
       visibility: itinerary.visibility,
+      cityIds: [
+        ...new Set(
+          (itinerary.days ?? []).map((day) => String(day.cityId)),
+        ),
+      ],
       dayCount: itinerary.days?.length ?? 0,
       createdAt: itinerary.createdAt,
     }));

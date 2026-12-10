@@ -136,6 +136,9 @@ export class PublicItinerarySummaryDto {
   @ApiProperty({ enum: ['private', 'public'] })
   visibility!: string;
 
+  @ApiProperty({ type: [String], description: 'Distinct city IDs visited across the days' })
+  cityIds!: string[];
+
   @ApiProperty()
   dayCount!: number;
 

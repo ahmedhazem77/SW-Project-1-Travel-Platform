@@ -125,18 +125,8 @@ export async function getViewer(): Promise<Settled<{ id: string; role: string }>
   return result.ok ? { ...result, data: { id: result.data._id, role: result.data.role } } : result;
 }
 
-/**
- * The viewer's own review of a stay. The API has no "review of booking X"
- * lookup, so this scans the hotel's newest reviews for one by the viewer
- * for the checkout month.
- */
-export async function findMyReview(hotelId: string, viewerId: string, stayMonth: string): Promise<Review | null> {
-  for (let page = 1; page <= 5; page++) {
-    const result = await getHotelReviews(hotelId, page);
-    if (!result.ok) return null;
-    const mine = result.data.data.find((r) => r.reviewer.id === viewerId && r.stayMonth === stayMonth);
-    if (mine) return mine;
-    if (page >= result.data.totalPages) break;
-  }
-  return null;
+/** The viewer's own review of a booking (GET /hotel-bookings/:id/review), or null if none. */
+export async function findMyReview(bookingId: string): Promise<Review | null> {
+  const result = await orNull(settle(hotelFetch<Review>(`/hotel-bookings/${bookingId}/review`, true)));
+  return result.ok ? result.data : null;
 }
