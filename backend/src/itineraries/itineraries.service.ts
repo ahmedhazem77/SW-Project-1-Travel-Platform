@@ -1349,11 +1349,16 @@ if (dto.notes !== undefined) {
       const user = await this.usersService.findById(userId);
       requestedCurrency = user.preferredCurrency;
     }
+    const target = requestedCurrency.toUpperCase();
+    if (!/^[A-Z]{3}$/.test(target)) {
+      throw new BadRequestException('Invalid target currency');
+    }
+    validateSupportedCurrency(target);
     const budget = await this.calculateBudget(
       itineraryId,
       userId,
     );
-    return this.convertBudget(budget, requestedCurrency);
+    return this.convertBudget(budget, target);
   }
 
   async calculatePublicConvertedBudget(

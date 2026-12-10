@@ -17,6 +17,7 @@ import { plainToInstance } from 'class-transformer';
 import { Role } from '../enums/role.enum';
 import { UserStatus } from '../enums/user-status.enum';
 import { UsersService } from '../users/users.service';
+import { ModeratorAssignmentsService } from '../admin/moderator-assignments.service';
 import { User, UserSchema } from '../users/user.schema';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
@@ -99,6 +100,7 @@ describe('Authentication and session contracts', () => {
       providers: [
         AuthService, SessionsService, JwtAuthGuard,
         { provide: UsersService, useValue: users },
+        { provide: ModeratorAssignmentsService, useValue: { findByUser: jest.fn() } },
         { provide: JwtService, useValue: jwt },
         { provide: IdentityService, useValue: identity },
         { provide: Reflector, useValue: { getAllAndOverride: () => false } },
