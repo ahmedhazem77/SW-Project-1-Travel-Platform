@@ -1,7 +1,10 @@
 import type { Role } from "@/lib/types";
 
 export function homeForRole(role: Role): string {
-  return role === "admin" ? "/admin/accounts" : "/";
+  if (role === "admin") return "/admin/accounts";
+  if (role === "hotel_moderator") return "/hotel/dashboard";
+  if (role === "airline_moderator") return "/airline/dashboard";
+  return "/";
 }
 
 // Only allow same-site relative paths (prevents open redirects).
