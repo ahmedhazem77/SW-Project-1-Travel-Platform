@@ -159,7 +159,7 @@ await step('FLT-15', 'search -> select fare -> reserve seats -> passenger form -
 await step('PAY-02', 'pay button disabled until policies accepted; payment failure is graceful', async () => {
   const pay = t.getByRole('button', { name: /pay/i }).last();
   if (await pay.isEnabled()) throw new Error('pay enabled before accepting');
-  await t.locator('input[type=checkbox]').first().check();
+  await t.locator('input[type=checkbox]').first().click(); await t.waitForTimeout(1200);
   if (!(await pay.isEnabled())) throw new Error('pay still disabled after accept');
   await pay.click(); await t.waitForTimeout(4000);
   const body = await t.locator('body').innerText();
@@ -175,6 +175,11 @@ await step('ITN-01', 'create itinerary via UI', async () => {
   await t.fill('#trip-title', 'UI trip ' + rnd); await t.fill('#trip-date', tomorrow(20));
   await t.getByLabel('Egypt (EG)').check();
   await t.click('button:has-text("Create itinerary")'); await t.waitForURL(/\/itineraries\/[0-9a-f]{24}/, { timeout: 8000 });
+  await t.waitForLoadState('networkidle');
+  await t.getByRole('button', { name: 'Add day' }).click(); await t.waitForTimeout(1500);
+  if (!/Day 1/i.test(await t.locator('body').innerText())) throw new Error('day not added');
+  await t.getByLabel('Display currency').selectOption({ index: 1 }); await t.waitForTimeout(1500);
+  if (BAD.test(await t.locator('body').innerText())) throw new Error('crash on currency change');
   await shot(t, 'traveler-itinerary-1280');
 });
 await step('BLG-01', 'create + publish blog post via UI', async () => {
@@ -184,8 +189,12 @@ await step('BLG-01', 'create + publish blog post via UI', async () => {
   await t.getByLabel(/Published/).check();
   await t.click('button:has-text("Create post")'); await t.waitForURL(/\/blog\/posts\/[0-9a-f]{24}/, { timeout: 8000 });
   await shot(t, 'traveler-blog-post-1280');
+  await t.setInputFiles('input[type=file]', { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await t.waitForTimeout(2000); if (!/Images \(1\/5\)/.test(await t.locator('body').innerText())) throw new Error('image upload failed');
+  await t.getByRole('link', { name: 'View post' }).or(t.getByRole('button', { name: 'View post' })).first().click(); await t.waitForLoadState('networkidle'); await shot(t, 'traveler-blog-view-1280');
 });
 await step('BLG-07', 'like once + comment on post', async () => {
+  await t.waitForSelector('textarea', { timeout: 10000 }).catch(() => {});
   const like = t.getByRole('button', { name: /like/i }).first();
   if (await like.count()) { await like.click(); await t.waitForTimeout(800); }
   const ta = t.locator('textarea').first();
@@ -224,12 +233,16 @@ await step('FLT-28', 'my flight bookings tabs render', async () => {
 });
 await step('HTL-21', 'my hotel bookings render', async () => { await visit(t2, '/hotels/bookings'); });
 await step('HTL-02', 'hotel search results -> hotel detail', async () => {
-  await visit(t2, '/hotels'); await t2.fill('#hotel-place', 'cai'); await t2.getByRole('option').first().click();
+  await visit(t2, '/hotels'); await t2.fill('#hotel-place', 'cai'); await t2.waitForSelector('[role=option]'); await t2.getByRole('option').first().click();
   await t2.getByLabel('Check-in').fill(tomorrow(60)); await t2.getByLabel('Check-out').fill(tomorrow(62));
   await t2.click('button:has-text("Search hotels")'); await t2.waitForTimeout(2000);
-  const a = t2.locator('a[href^="/hotels/"]:not([href="/hotels"]):not([href^="/hotels/bookings"])').first();
-  if (!(await a.count())) throw new Error('no hotel result links (reference sample may lack cairo hotels): ' + (await t2.locator('main').innerText()).slice(0, 150));
-  await a.click(); await t2.waitForLoadState('networkidle'); await shot(t2, 'traveler-hotel-detail-1280');
+  const a = t2.locator('a[href^="/hotels/"]:not([href^="/hotels/bookings"])').first();
+  if (await a.count()) await a.click();
+  else {
+    if (!/No hotels match/.test(await t2.locator('body').innerText())) throw new Error('neither results nor empty state');
+    await t2.goto(WEB + `/hotels/${ctx.hotelId}`);
+  }
+  await t2.waitForLoadState('networkidle'); if (BAD.test(await t2.locator('body').innerText())) throw new Error('detail error'); await shot(t2, 'traveler-hotel-detail-1280');
 });
 await t2.context().close();
 
@@ -314,11 +327,10 @@ await step('ADM-03', 'suspend + reactivate + reset password via UI', async () =>
   await ad.click('button:has-text("Reset password")'); await ad.waitForTimeout(800); await shot(ad, 'admin-reset-1280');
 });
 await step('ADM-04', 'providers page: airline create form + deactivate controls', async () => {
-  await visit(ad, '/admin/providers'); await ad.getByLabel('Provider type').first().selectOption({ index: 0 }); 
-  await ad.fill('#name', 'UI Air ' + rnd); await ad.fill('#code', 'U' + rnd.slice(-2)); await ad.click('button:has-text("Create airline")'); await ad.waitForTimeout(1800);
+  await visit(ad, '/admin/providers'); await ad.getByLabel('Name', { exact: true }).fill('UI Air ' + rnd); await ad.getByLabel('Airline code').fill('U' + rnd.slice(-2)); await ad.click('button:has-text("Create airline")'); await ad.waitForTimeout(1800);
   if (!new RegExp('UI Air ' + rnd).test(await ad.locator('body').innerText())) throw new Error('airline not listed');
 });
-await step('ADM-05', 'bookings list + filters', async () => { await visit(ad, '/admin/bookings', 'Bookings'); await ad.selectOption('#type', { index: 1 }); await ad.click('button:has-text("Apply")'); await ad.waitForLoadState('networkidle'); await shot(ad, 'admin-bookings-1280'); });
+await step('ADM-05', 'bookings list + filters', async () => { await visit(ad, '/admin/bookings', 'Bookings'); await ad.getByLabel('Type', { exact: true }).selectOption({ index: 1 }); await ad.click('button:has-text("Apply")'); await ad.waitForLoadState('networkidle'); await shot(ad, 'admin-bookings-1280'); });
 await step('ADM-06', 'audit logs list', async () => { await visit(ad, '/admin/audit-logs', 'Audit logs'); await shot(ad, 'admin-audit-1280'); });
 await step('GEN-09', 'reports moderation page renders (open + resolved)', async () => { await visit(ad, '/admin/reports', 'Reports'); await visit(ad, '/admin/reports?status=resolved'); await shot(ad, 'admin-reports-1280'); });
 await step('RESP', 'admin pages 390', async () => {
