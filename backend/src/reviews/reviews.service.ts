@@ -70,6 +70,13 @@ export class ReviewsService {
     }
   }
 
+  /** HTL-23: the caller's own review of a booking (404 if none; other users' reviews never match). */
+  async findMine(bookingId: Types.ObjectId, user: AuthUser): Promise<ReviewDto> {
+    const review = await this.reviews.findOne({ booking: bookingId, author: user.id }).lean<Review>();
+    if (!review) throw new NotFoundException('Review not found');
+    return (await this.read.toDtos([review]))[0];
+  }
+
   /** HTL-24: public list. 404 if the hotel doesn't exist; hidden reviews never listed. */
   async listForHotel(hotelId: Types.ObjectId, query: ListReviewsQueryDto): Promise<Paginated<ReviewDto>> {
     if (!(await this.hotels.exists(hotelId))) throw new NotFoundException('Hotel not found');

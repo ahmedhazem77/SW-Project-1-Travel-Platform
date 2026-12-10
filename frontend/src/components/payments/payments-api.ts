@@ -37,7 +37,12 @@ type HotelBookingResponse = {
   holdExpiresAt?: string | null;
   reference?: string | null;
   acceptedAt?: string | null;
-  terms?: { hotelName?: string; rooms?: { roomNumber: string; type: string }[] };
+  terms?: {
+    hotelName?: string;
+    checkInTime?: string;
+    checkOutTime?: string;
+    rooms?: { roomNumber: string; type: string }[];
+  };
 };
 
 type FlightBookingResponse = {
@@ -52,8 +57,10 @@ type FlightBookingResponse = {
     origin: { iataCode: string };
     destination: { iataCode: string };
     departureLocal: string;
+    policy?: { freeBags: number; maxBagKg: number };
   }[];
-  passengers?: unknown[];
+  passengers?: { fullName: string; type?: string }[];
+  baggage?: { passengerIndex: number; legIndex: number; extraBags: number }[];
   totalPriceMinor: number;
   currency: string;
   paymentDeadline?: string | null;
@@ -87,6 +94,9 @@ function hotelToCheckout(b: HotelBookingResponse): CheckoutBooking {
     title: b.terms?.hotelName ?? "Hotel reservation",
     details: [
       `${b.checkIn} → ${b.checkOut} (${nights} night${nights === 1 ? "" : "s"})`,
+      ...(b.terms?.checkInTime && b.terms?.checkOutTime
+        ? [`Check-in from ${b.terms.checkInTime}, check-out by ${b.terms.checkOutTime}`]
+        : []),
       `${rooms.length} room${rooms.length === 1 ? "" : "s"}: ${rooms
         .map((r) => `${r.roomNumber} (${r.type})`)
         .join(", ")}`,
@@ -103,7 +113,8 @@ function hotelToCheckout(b: HotelBookingResponse): CheckoutBooking {
 
 function flightToCheckout(b: FlightBookingResponse): CheckoutBooking {
   const legs = b.legs ?? [];
-  const passengers = b.passengers?.length ?? 0;
+  const passengers = b.passengers ?? [];
+  const extraBags = (b.baggage ?? []).reduce((n, x) => n + x.extraBags, 0);
   return {
     id: b.id,
     type: "flight",
@@ -114,7 +125,14 @@ function flightToCheckout(b: FlightBookingResponse): CheckoutBooking {
         (l) =>
           `${l.origin.iataCode} → ${l.destination.iataCode}, ${l.departureLocal.slice(0, 16).replace("T", " ")} (${l.cabinClass.replace("_", " ")})`,
       ),
-      `${passengers} passenger${passengers === 1 ? "" : "s"}`,
+      ...legs
+        .filter((l) => l.policy)
+        .map(
+          (l) =>
+            `${l.flightNumber} baggage: ${l.policy!.freeBags} free bag${l.policy!.freeBags === 1 ? "" : "s"} (${l.policy!.maxBagKg} kg each) per passenger`,
+        ),
+      ...(extraBags ? [`Extra bags: ${extraBags}`] : []),
+      `${passengers.length} passenger${passengers.length === 1 ? "" : "s"}: ${passengers.map((p) => p.fullName).join(", ")}`,
     ],
     amountMinor: b.totalPriceMinor,
     currency: b.currency,

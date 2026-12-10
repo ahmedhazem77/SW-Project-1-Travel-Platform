@@ -63,6 +63,20 @@ export class ReviewsController {
     return this.reviews.create(bookingId, user, dto);
   }
 
+  @Get('hotel-bookings/:id/review')
+  @Auth(Role.USER)
+  @ApiOperation({ summary: "HTL-23: Read the caller's own review of a hotel booking" })
+  @ApiParam({ name: 'id', type: String, description: 'Hotel booking id', example: '6738b1c2d3e4f5a6b7c8d9e0' })
+  @ApiOkResponse({ type: ReviewDto })
+  @ApiBadRequestResponse(INVALID)
+  @ApiNotFoundResponse({ description: 'No review by the caller for this booking' })
+  findMine(
+    @Param('id', ParseObjectIdPipe) bookingId: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+  ): Promise<ReviewDto> {
+    return this.reviews.findMine(bookingId, user);
+  }
+
   @Get('hotels/:id/reviews')
   @ApiOperation({
     summary: "HTL-24: List a hotel's reviews (public, paginated, newest | highest | lowest)",
