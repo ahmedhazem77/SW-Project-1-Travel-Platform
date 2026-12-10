@@ -148,6 +148,20 @@ export function BookingForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!hold || expired) return;
+    for (let i = 0; i < slots.length; i++) {
+      const dob = people[i].dateOfBirth;
+      if (!dob) {
+        setError(`Enter a date of birth for passenger ${i + 1}.`);
+        return;
+      }
+      const age = ageOn(dob, firstDeparture);
+      if (age === null || age < 0 || passengerTypeFor(age) !== slots[i]) {
+        setError(
+          `Passenger ${i + 1}: the date of birth does not match ${PASSENGER_LABELS[slots[i]].toLowerCase()} on the departure date. Change the date or the passenger counts.`,
+        );
+        return;
+      }
+    }
     setError(null);
     setPhase("submitting");
 
