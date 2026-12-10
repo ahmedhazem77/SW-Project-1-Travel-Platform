@@ -129,6 +129,14 @@ export function PaymentConfirmation({ type, bookingId }: PaymentConfirmationProp
           >
             View booking
           </Link>
+          {type === "flight" && (
+            <Link
+              href={`/flights/bookings/${booking.id}/ticket`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              View e-ticket
+            </Link>
+          )}
           <Link href="/" className={buttonVariants({ variant: "outline" })}>
             Back to home
           </Link>

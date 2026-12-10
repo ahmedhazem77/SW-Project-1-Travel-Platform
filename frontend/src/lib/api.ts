@@ -58,6 +58,10 @@ export async function apiFetch<T>(
       }
     }
 
+    if (response.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/") && !/^\/(login|register)/.test(window.location.pathname)) {
+      const next = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.assign(`/login?next=${next}&reason=expired`);
+    }
     throw new ApiError(response.status, message, data);
   }
 

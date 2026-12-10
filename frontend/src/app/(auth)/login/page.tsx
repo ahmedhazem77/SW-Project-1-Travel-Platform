@@ -28,6 +28,7 @@ async function LoginContent({ searchParams }: { searchParams: SearchParams }) {
   const rawNext = first(sp.next);
   const next = rawNext ? safeNextPath(rawNext, "") || undefined : undefined;
   const registered = first(sp.registered) === "1";
+  const expired = first(sp.reason) === "expired";
 
   // Already logged in: skip the form.
   const user = await getCurrentUser();
@@ -45,6 +46,11 @@ async function LoginContent({ searchParams }: { searchParams: SearchParams }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {expired && (
+          <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            Your session expired. Log in to continue where you left off.
+          </p>
+        )}
         {registered && (
           <p role="status" className="rounded-md border p-3 text-sm text-green-700">
             Account created. You can log in now.
