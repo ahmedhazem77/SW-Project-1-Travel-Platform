@@ -45,3 +45,30 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 export function shortId(id: string): string {
   return id.length > 8 ? `...${id.slice(-6)}` : id;
 }
+
+export const BOOKING_STATUS_LABELS: Record<string, string> = {
+  pending_payment: "Pending payment",
+  confirmed: "Confirmed",
+  completed: "Completed",
+  expired: "Expired",
+  cancelled: "Cancelled",
+};
+
+// Amounts are in minor units (2 decimals).
+export function formatMoney(amountMinor: number, currency: string): string {
+  const amount = amountMinor / 100;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+// "action_taken" -> "Action taken"
+export function humanize(value: string): string {
+  const text = value.replace(/_/g, " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "-";
+}

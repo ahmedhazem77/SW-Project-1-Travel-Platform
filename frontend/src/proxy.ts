@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const BACKEND = (process.env.BACKEND_URL || "http://localhost:3000").replace(
+const BACKEND = (process.env.BACKEND_URL || "http://localhost:4000").replace(
   /\/+$/,
   "",
 );

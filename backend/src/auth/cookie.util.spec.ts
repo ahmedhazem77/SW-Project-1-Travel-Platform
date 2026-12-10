@@ -15,7 +15,7 @@ describe('Authentication cookie security (ACC-19)', () => {
         const res = { cookie, clearCookie } as unknown as Response;
         setAuthCookies(res, 'access', 'refresh');
         clearAuthCookies(res);
-        for (const [name, path] of [['access_token', '/'], ['refresh_token', '/api/auth']]) {
+        for (const [name, path] of [['access_token', '/'], ['refresh_token', '/']]) {
           expect(cookie).toHaveBeenCalledWith(name, expect.any(String), expect.objectContaining({ httpOnly: true, secure, sameSite: 'lax', path }));
           expect(clearCookie).toHaveBeenCalledWith(name, expect.objectContaining({ httpOnly: true, secure, sameSite: 'lax', path }));
         }

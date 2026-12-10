@@ -386,3 +386,247 @@ Assisted with updating refund integration, regression tests
 and documentation following PR #23. Changes were reviewed
 and validated locally before merging.
 ------------------------------------------------
+
+MILESTONE 2 (FRONTEND) - MEMBER 1 ENTRIES
+
+================================================
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-14 to GEN-17
+Prompt:
+How should the frontend for Member 1 (accounts, authentication, administration) be planned and implemented for Milestone 2 with Next.js?
+How the output was used:
+Used the plan to split the work into days and to decide the page list, folder structure, a same-origin /api rewrite to the backend, and which pages are dynamic SSR with client-side forms.
+================================================
+
+================================================
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a, ACC-08, ACC-09, ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, GEN-07
+Prompt:
+Create a PDF with the required steps for Day 2, with a detailed summary of each step.
+How the output was used:
+Used as a personal task checklist for the account pages and the admin pages (steps, edge cases and a done-when check for each).
+================================================
+
+================================================
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: General (API verification before building the pages)
+Prompt:
+Briefly re-explain step 0 (verifying the endpoints) in simpler terms.
+How the output was used:
+Used the explanation to understand why request and response shapes and error messages must be checked before writing the pages, and which open questions it answers (provider lists, currency list, session behaviour after a password change).
+================================================
+
+================================================
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: General (API verification, Swagger)
+Prompt:
+I cannot access Swagger. Is it required for the code's functionality?
+How the output was used:
+Learned that Swagger is documentation only and is not needed by the frontend, and used the suggested alternatives (reading the DTOs and controllers, calling the endpoints directly, checking why Swagger would not open) to verify request and response shapes.
+================================================
+
+================================================
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-15, GEN-17
+Prompt:
+Briefly explain what the components in the components/ui folder do and whether they will be used in my part.
+How the output was used:
+Understood that they are shadcn/ui building blocks, decided which ones the forms, dialogs and tables would use, and which extra ones to add.
+================================================
+
+================================================
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a, ACC-19
+Prompt:
+Implement Step 1: the forced password change for accounts that must change their password after an admin reset or creation.
+How the output was used:
+Used for the /change-password page, the shared password form, the server-side current-user helper and the proxy that redirects users who must change their password. Import paths were adjusted to the project's component folder.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-14
+Prompt:
+Explain the file path frontend/src/app/(auth)/change-password/page.tsx. How does () work internally?
+How the output was used:
+Understood how App Router folders map to URLs, what a route group in parentheses does, and what page.tsx is for, which also explained why the proxy checks /change-password.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-06, ACC-19
+Prompt:
+If I change the refresh cookie path in cookie.util.ts, do my team members need to update their code? If yes, write a short message for them.
+How the output was used:
+Confirmed that only the refresh cookie path changes and that teammates need no code changes, only to pull the change and log in again. The short message was sent to the team.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a
+Prompt:
+Importing the new form components fails with "Cannot find module '@/components/auth/...'" even though I added the files. Why?
+How the output was used:
+Used the explanation of how the "@/" path alias resolves to fix the import path (the components were placed under components/ui/auth).
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-08
+Prompt:
+Implement the next step: the change password page for a logged-in user.
+How the output was used:
+Used for /account/password, reusing the shared password form in its normal (non-forced) mode.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-09
+Prompt:
+Implement the next step: the profile page (name, phone, preferred currency).
+How the output was used:
+Used for /account/profile and the profile form, with validation mirroring the backend rules and only changed fields sent in the update.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-09, ACC-13
+Prompt:
+List the dependencies (such as the currencies list) that are missing or that I need from other members' modules.
+How the output was used:
+Used the list to know which routes, endpoints and components to request from the other members (hotel and airline lists, currencies endpoint, moderator dashboard routes, bookings pages, notification bell).
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-13
+Prompt:
+For routes and endpoints owned by other members, do not add placeholders; just reference their names so I can change them when they are available. If a piece of code depends on a missing endpoint, mark it with a comment at the very beginning.
+How the output was used:
+Kept the other members' routes in one file (teammate-routes.ts) so they can be updated in one place, and used the top-of-file comment convention to mark code that depends on something not yet available.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-12
+Prompt:
+Implement account deactivation for a traveler, handling the upcoming-bookings conflict and an unavailable booking check.
+How the output was used:
+Used for the "Danger zone" section on the profile page with a confirmation dialog and separate messages for the 409 and 503 responses.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-13
+Prompt:
+Can I write a message to each member asking for their routes? Create a message for each one with the list of endpoints I need.
+How the output was used:
+Used the messages to ask the other members for their page routes, the notification bell component and the endpoints needed to continue.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-11, ACC-14, GEN-05
+Prompt:
+Implement the admin layout with a role guard and the admin accounts list with search, role and status filters and pagination.
+How the output was used:
+Used for the admin layout and sidebar, and the /admin/accounts page, where the list reads its filters and page number from the URL.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-15, ACC-16, ACC-13, ACC-07a, GEN-07
+Prompt:
+Briefly explain step 7 (suspend and reactivate), then implement steps 8 to 10: create moderator, the admin reset-password dialog and the audit logs page.
+How the output was used:
+Understood how suspend and reactivate behave (confirmation, session revocation, hidden actions for admins). Used the rest for the create-moderator form (provider entered by ID), the reset-password dialog with a generated temporary password, and /admin/audit-logs.
+================================================
+
+================================================
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-10
+Prompt:
+Implement the login and register pages, including returning the user to the page they requested. Explain the key differences between login and register.
+How the output was used:
+Used for /login and /register, with generic login errors, lockout and suspension messages shown from the backend and a validated ?next= redirect.
+================================================
+
+================================================
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, GEN-14, GEN-15
+Prompt:
+Add the navbar, with a slot for the NotificationBell component that a teammate is building, shown only when the user is logged in.
+How the output was used:
+Used for the shared navbar, the user menu (profile, change password, log out) and role-based links.
+================================================
+
+================================================
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-15, ACC-17, GEN-09, GEN-10
+Prompt:
+Continue with Day 3: implement the admin providers page, bookings list and reports page.
+How the output was used:
+Used for /admin/providers, /admin/bookings (filters for type, status and dates) and /admin/reports (open and resolved reports with dismiss, hide and delete, plus direct content moderation).
+================================================
+
+================================================
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-19
+Prompt:
+What is the difference between COOKIE_SECURE=false and COOKIE_SECURE=true, what does it do, and what are the consequences on a local run and on a live server?
+How the output was used:
+Understood that the Secure flag makes the browser send the authentication cookies only over HTTPS. Used the explanation to keep Secure cookies as the default, to use COOKIE_SECURE=false only for plain-http local runs (never disabled in a deployed environment, in line with ACC-19).
+================================================
+
+================================================
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-14 to GEN-17
+Prompt:
+Write the README section for my frontend part and explain what a responsive pass is.
+How the output was used:
+Used the README section as the documentation of the Accounts, Auth and Admin frontend (requirements covered, routes, session handling, setup). Used the explanation to plan the responsive check at phone, tablet and desktop widths.
+================================================

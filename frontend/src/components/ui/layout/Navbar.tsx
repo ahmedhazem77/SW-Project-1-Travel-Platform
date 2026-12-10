@@ -1,6 +1,6 @@
 // MISSING (other member): <NotificationBell /> (GEN-01). Assumed named export at the path below; adjust the import to the real one.
 import Link from "next/link";
-import { NotificationBell } from "@/components/ui/notifications/NotificationBell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { UserMenu } from "@/components/ui/layout/UserMenu";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -10,6 +10,7 @@ import {
   HOTEL_SEARCH_PATH,
   ITINERARIES_PATH,
   MY_BOOKINGS_PATH,
+  BLOG_PATH,
 } from "@/lib/teammate-routes";
 
 type NavLink = { href: string; label: string };

@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Add Bookings, Providers and Reports here when those pages are built.
 const ITEMS = [
   { href: "/admin/accounts", label: "Accounts" },
   { href: "/admin/moderators/new", label: "Create moderator" },
+  { href: "/admin/bookings", label: "Bookings" },
+  { href: "/admin/providers", label: "Providers" },
+  { href: "/admin/reports", label: "Reports" },
   { href: "/admin/audit-logs", label: "Audit logs" },
 ];
 
