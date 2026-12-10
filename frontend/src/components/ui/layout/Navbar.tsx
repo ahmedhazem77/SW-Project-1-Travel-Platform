@@ -24,9 +24,11 @@ export async function Navbar() {
     { href: FLIGHT_SEARCH_PATH, label: "Flights" },
     { href: HOTEL_SEARCH_PATH, label: "Hotels" },
     { href: ITINERARIES_PATH, label: "Itineraries" },
+    { href: BLOG_PATH, label: "Blog" },
   ];
   if (user?.role === "traveler") {
-    links.push({ href: MY_BOOKINGS_PATH, label: "My bookings" });
+    links.push({ href: MY_BOOKINGS_PATH, label: "My flights" });
+    links.push({ href: "/hotels/bookings", label: "My hotel bookings" });
   }
   if (user?.role === "hotel_moderator") {
     links.push({ href: HOTEL_MODERATOR_HOME, label: "Dashboard" });
