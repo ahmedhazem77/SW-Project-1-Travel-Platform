@@ -59,7 +59,6 @@ export function CancellationPolicyForm({ airline }: { airline: Airline }) {
   function submit(event: React.FormEvent) {
     event.preventDefault();
     const tiers = rows.map((r) => ({ daysBeforeDeparture: Number(r.days), refundPercent: Number(r.percent) }));
-    if (rows.length === 0) return fail({ tiers: "Add at least one tier." });
     if (rows.some((r) => !/^\d+$/.test(r.days) || !/^\d+$/.test(r.percent) || Number(r.percent) > 100)) {
       return fail({ tiers: "Days must be whole numbers 0 or more and refund a whole number from 0 to 100." });
     }

@@ -132,7 +132,7 @@ export function HotelSearchForm({ initial, searched }: { initial: SearchCriteria
           Minimum rating
           <select className={fieldClass} value={draft.minRating} onChange={(e) => set("minRating", e.target.value)}>
             <option value="">Any rating</option>
-            {[4.5, 4, 3, 2, 1].map((r) => (
+            {[5, 4.5, 4, 3, 2, 1].map((r) => (
               <option key={r} value={r}>
                 {r}+ stars
               </option>
