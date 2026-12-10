@@ -11,7 +11,14 @@ import type { Model } from 'mongoose';
 import { Types } from 'mongoose';
 import { MediaImageDto } from './dto/stored-image.dto';
 import { detectImageKind } from './image-signature';
-import { ALLOWED_IMAGES, IMAGE_MAX_BYTES, MAX_FILES_PER_REQUEST, MEDIA_URL_PREFIX } from './media.constants';
+import {
+  ALLOWED_IMAGES,
+  IMAGE_MAX_BYTES,
+  isUploadableImageKind,
+  MAX_FILES_PER_REQUEST,
+  MEDIA_URL_PREFIX,
+} from './media.constants';
+import type { UploadableImageKind } from './media.constants';
 import { MediaAsset } from './schemas/media-asset.schema';
 import { StorageService } from './storage/storage.service';
 
@@ -51,7 +58,7 @@ export class MediaService {
         );
       }
       const kind = detectImageKind(file.buffer);
-      const allowed = kind && kind !== 'webp' ? ALLOWED_IMAGES[kind] : undefined;
+      const allowed = isUploadableImageKind(kind) ? ALLOWED_IMAGES[kind] : undefined;
       const ext = extname(name).toLowerCase();
       if (!allowed || !allowed.extensions.includes(ext) || file.mimetype !== allowed.mime) {
         throw new UnsupportedMediaTypeException(
@@ -77,7 +84,8 @@ export class MediaService {
     const saved: MediaImageDto[] = [];
     try {
       for (const file of files) {
-        const kind = detectImageKind(file.buffer)!;
+        // validateImages has already checked every file is JPEG or PNG.
+        const kind = detectImageKind(file.buffer) as UploadableImageKind;
         // Extension comes from the detected type, never from the client's file name.
         const filename = await this.storage.save(file.buffer, kind === 'jpeg' ? 'jpg' : kind);
         saved.push({
