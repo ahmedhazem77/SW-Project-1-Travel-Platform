@@ -72,7 +72,7 @@ export function PaymentConfirmation({ type, bookingId }: PaymentConfirmationProp
   if (!booking) {
     return (
       <p className="flex items-center gap-2 text-muted-foreground">
-        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        <LoaderCircle className="size-4" aria-hidden="true" />
         Confirming your booking...
       </p>
     );

@@ -7,7 +7,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import { Elements } from "@stripe/react-stripe-js";
 import { CircleAlert, Clock, LoaderCircle } from "lucide-react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError } from "@/lib/api";
 import { BookingSummary } from "@/components/payments/booking-summary";
@@ -41,6 +41,7 @@ type Phase =
   | "loading" // reading the booking
   | "ready" // waiting for the user (accept + card)
   | "processing" // payment sent, waiting for Stripe / backend
+  | "verifying" // still PENDING (or paid but booking not settled yet): no retry
   | "failed" // card declined -> user can retry
   | "expired" // the 10-minute hold ended
   | "closed" // booking cancelled / not payable
@@ -48,11 +49,18 @@ type Phase =
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// A payment is finished when it FAILED, was CANCELLED, or SUCCEEDED and the
+// backend has also confirmed the booking (bookingSettled).
+function isFinished(payment: Payment): boolean {
+  if (payment.status === "SUCCEEDED") return payment.bookingSettled;
+  return payment.status === "FAILED" || payment.status === "CANCELLED";
+}
+
 // After paying, the backend confirms the booking only after Stripe verifies
 // the payment, so we ask for the status every 2 seconds (up to ~40 s).
 async function waitForResult(paymentId: string): Promise<Payment> {
   let payment = await getPayment(paymentId);
-  for (let i = 0; i < 20 && payment.status === "PENDING"; i++) {
+  for (let i = 0; i < 20 && !isFinished(payment); i++) {
     await sleep(2000);
     payment = await getPayment(paymentId);
   }
@@ -131,21 +139,34 @@ export function CheckoutFlow({ type, bookingId }: CheckoutFlowProps) {
     }
   }
 
-  // Show the result of a finished payment.
+  // Show the result of a payment.
   function showResult(payment: Payment) {
-    if (payment.status === "SUCCEEDED") {
+    setPaymentId(payment.id);
+    if (payment.status === "SUCCEEDED" && payment.bookingSettled) {
+      // Paid AND the booking is confirmed -> confirmation page.
       router.push(confirmationUrl);
     } else if (payment.status === "CANCELLED") {
       setPhase("expired");
     } else if (payment.status === "FAILED") {
-      setPaymentId(payment.id);
+      // Only a payment the backend marked FAILED can be retried.
       setMessage(payment.failureMessage ?? "The payment failed.");
       setPhase("failed");
     } else {
-      setMessage(
-        "Your payment is still being verified. Check your booking in a moment.",
-      );
-      setPhase("failed");
+      // Still PENDING, or SUCCEEDED but the booking is not settled yet:
+      // not a failure, so no retry. The user can check again.
+      setMessage(null);
+      setPhase("verifying");
+    }
+  }
+
+  // "Check status" button on the verifying screen.
+  async function handleCheckStatus() {
+    if (!paymentId) return;
+    setPhase("processing");
+    try {
+      showResult(await waitForResult(paymentId));
+    } catch {
+      setPhase("verifying"); // keep waiting; never offer a retry here
     }
   }
 
@@ -214,7 +235,7 @@ export function CheckoutFlow({ type, bookingId }: CheckoutFlowProps) {
   if (phase === "loading") {
     return (
       <p className="flex items-center gap-2 text-muted-foreground">
-        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        <LoaderCircle className="size-4" aria-hidden="true" />
         Loading your booking...
       </p>
     );
@@ -276,7 +297,7 @@ export function CheckoutFlow({ type, bookingId }: CheckoutFlowProps) {
         currency={booking.currency}
         accepted={accepted}
         accepting={accepting}
-        disabled={processing}
+        disabled={processing || phase === "verifying"}
         onAccept={handleAccept}
       />
 
@@ -306,9 +327,26 @@ export function CheckoutFlow({ type, bookingId }: CheckoutFlowProps) {
 
           {processing ? (
             <p className="flex items-center gap-2 text-sm">
-              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+              <LoaderCircle className="size-4" aria-hidden="true" />
               Processing your payment... please don&apos;t close this page.
             </p>
+          ) : phase === "verifying" ? (
+            <div
+              role="status"
+              className="flex flex-col items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900"
+            >
+              <p className="flex items-start gap-2">
+                <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Your payment is still being verified by Stripe. Please do not
+                  pay again. Your booking will be confirmed as soon as the
+                  payment is verified.
+                </span>
+              </p>
+              <Button variant="outline" size="sm" onClick={handleCheckStatus}>
+                Check status
+              </Button>
+            </div>
           ) : (
             <Elements stripe={stripePromise}>
               <StripeCardForm
