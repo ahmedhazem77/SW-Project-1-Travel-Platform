@@ -111,6 +111,16 @@ function providerNames(booking: AdminBooking): string {
   return names.length ? names.join(", ") : "-";
 }
 
+function UserCell({ booking }: { booking: AdminBooking }) {
+  if (!booking.userName && !booking.userEmail) return <>...{booking.userId.slice(-6)}</>;
+  return (
+    <>
+      <span className="block font-medium">{booking.userName ?? "Unnamed"}</span>
+      <span className="block text-xs text-muted-foreground">{booking.userEmail}</span>
+    </>
+  );
+}
+
 function travelDates(booking: AdminBooking): string {
   if (!booking.travelStart) return "-";
   const start = formatDate(booking.travelStart);
@@ -204,7 +214,9 @@ async function BookingsContent({ searchParams }: { searchParams: SearchParams })
                   <TableRow key={`${b.type}-${b.id}`}>
                     <TableCell className="font-medium">{b.bookingReference ?? "-"}</TableCell>
                     <TableCell>{humanize(b.type)}</TableCell>
-                    <TableCell title={b.userId}>...{b.userId.slice(-6)}</TableCell>
+                    <TableCell title={b.userId}>
+                      <UserCell booking={b} />
+                    </TableCell>
                     <TableCell>{providerNames(b)}</TableCell>
                     <TableCell className="whitespace-nowrap">{travelDates(b)}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatMoney(b.amountMinor, b.currency)}</TableCell>
@@ -223,6 +235,9 @@ async function BookingsContent({ searchParams }: { searchParams: SearchParams })
                   <p className="font-medium">{b.bookingReference ?? "No reference"}</p>
                   <StatusBadge status={b.status} />
                 </div>
+                <p>
+                  <UserCell booking={b} />
+                </p>
                 <p className="text-muted-foreground">
                   {humanize(b.type)} · {providerNames(b)}
                 </p>

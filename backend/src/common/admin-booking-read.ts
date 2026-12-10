@@ -10,6 +10,8 @@ export interface AdminBookingSummary {
   id: string;
   type: AdminBookingKind;
   userId: string;
+  userName?: string | null;
+  userEmail?: string | null;
   bookingReference: string | null;
   status: string;
   amountMinor: number;

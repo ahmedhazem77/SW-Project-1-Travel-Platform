@@ -70,6 +70,17 @@ export class UsersService {
     return query.exec();
   }
 
+  /** Name and email for many users in one query, keyed by id string. */
+  async findContacts(ids: string[]): Promise<Map<string, { name: string; email: string }>> {
+    const valid = [...new Set(ids)].filter((id) => isValidObjectId(id));
+    if (!valid.length) return new Map();
+    const rows = await this.userModel
+      .find({ _id: { $in: valid } }, { name: 1, email: 1 })
+      .lean<{ _id: { toString(): string }; name: string; email: string }[]>()
+      .exec();
+    return new Map(rows.map((r) => [r._id.toString(), { name: r.name, email: r.email }]));
+  }
+
   async findById(id: string, withPassword = false): Promise<UserDocument> {
     if (!isValidObjectId(id)) throw new NotFoundException('User not found');
 

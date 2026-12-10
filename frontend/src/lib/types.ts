@@ -48,6 +48,8 @@ export interface AdminBooking {
   id: string;
   type: "flight" | "hotel";
   userId: string;
+  userName?: string | null;
+  userEmail?: string | null;
   bookingReference: string | null;
   status: string;
   amountMinor: number;

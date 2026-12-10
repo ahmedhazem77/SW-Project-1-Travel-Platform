@@ -141,7 +141,7 @@ export class AdminIntegrationsService {
   }
 
   async listBookings(query: QueryBookingsDto) {
-    return readAdminBookings(query, [
+    const page = await readAdminBookings(query, [
       {
         type: 'flight',
         count: (filter) => this.moduleRef.get(FlightBookingsService, { strict: false }).countAdminBookings(filter),
@@ -153,6 +153,17 @@ export class AdminIntegrationsService {
         read: (filter, offset, limit) => this.moduleRef.get(HotelBookingsService, { strict: false }).readAdminBookings(filter, offset, limit),
       },
     ]);
+    const contacts = await this.moduleRef
+      .get(UsersService, { strict: false })
+      .findContacts(page.items.map((b) => b.userId));
+    return {
+      ...page,
+      items: page.items.map((b) => ({
+        ...b,
+        userName: contacts.get(b.userId)?.name ?? null,
+        userEmail: contacts.get(b.userId)?.email ?? null,
+      })),
+    };
   }
 
   async notify(
