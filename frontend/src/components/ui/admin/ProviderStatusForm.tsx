@@ -36,7 +36,7 @@ export function ProviderStatusForm() {
     e?.preventDefault();
     setSuccess(null);
     if (!providerId) {
-      setIdError(`Select a ${label.toLowerCase()}`);
+      setIdError(`Select ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label.toLowerCase()}`);
       return;
     }
     setIdError(null);

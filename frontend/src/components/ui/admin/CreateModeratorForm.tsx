@@ -81,7 +81,7 @@ export function CreateModeratorForm() {
       next.name = "Name must be between 2 and 100 characters";
     }
     if (!EMAIL_REGEX.test(trimmedEmail)) next.email = "Email is invalid";
-    if (!trimmedProvider) next.provider = `Select a ${providerLabel.toLowerCase()}`;
+    if (!trimmedProvider) next.provider = `Select ${/^[aeiou]/i.test(providerLabel) ? "an" : "a"} ${providerLabel.toLowerCase()}`;
     const rule = passwordError(password);
     if (rule) next.password = rule;
 

@@ -63,7 +63,7 @@ export function ProviderSelect({
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy}
       >
-        <option value="">Select a {type}</option>
+        <option value="">Select {/^[aeiou]/i.test(type) ? "an" : "a"} {type}</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.name}
