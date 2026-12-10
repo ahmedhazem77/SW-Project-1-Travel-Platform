@@ -55,6 +55,7 @@ export interface PublicItinerarySummary {
   author: ItineraryAuthor;
   title: string;
   countryIds: string[];
+  cityIds?: string[];
   startDate: string;
   visibility: ItineraryVisibility;
   dayCount: number;

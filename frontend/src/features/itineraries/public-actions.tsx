@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Copy, Flag, Link2 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { cloneItinerary } from "./api";
@@ -16,6 +17,7 @@ type Viewer = { _id?: string; id?: string; role: string };
 
 export function PublicActions({ itineraryId, ownerId }: { itineraryId: string; ownerId: string }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [session, setSession] = useState<"loading" | "signed-in" | "guest" | "error">("loading");
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [busy, setBusy] = useState<"clone" | "report" | null>(null);
@@ -97,7 +99,7 @@ export function PublicActions({ itineraryId, ownerId }: { itineraryId: string; o
         <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{busy === "report" ? "Submitting..." : "Submit report"}</button><button type="button" className={button} onClick={() => {setReportOpen(false);setReportError("");}}>Cancel</button></div>
       </fieldset>
     </form>}
-    {session === "guest" && <p className="text-xs text-muted-foreground">Sign in to clone or report this itinerary.</p>}
+    {session === "guest" && <p className="text-sm text-muted-foreground"><Link href={`/login?next=${encodeURIComponent(pathname)}`} className="font-medium text-primary underline-offset-4 hover:underline">Sign in</Link> to clone or report this itinerary.</p>}
     {session === "error" && <p className="text-xs text-muted-foreground">Unable to check your session. Refresh to retry.</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
