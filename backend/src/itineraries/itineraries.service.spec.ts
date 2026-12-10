@@ -30,6 +30,7 @@ describe('ItinerariesService', () => {
   const saveMock = jest.fn<() => Promise<unknown>>();
   const findByIdMock = jest.fn<(id: string) => unknown>();
   const findOneMock = jest.fn<(...args: unknown[]) => unknown>();
+  const findOneAndUpdateMock = jest.fn<(...args: unknown[]) => unknown>();
   const getRatesMock = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const findUserMock = jest.fn<
     (userId: string) => Promise<{
@@ -66,6 +67,7 @@ describe('ItinerariesService', () => {
     {
       findById: findByIdMock,
       findOne: findOneMock,
+      findOneAndUpdate: findOneAndUpdateMock,
       find: findMock,
       countDocuments: countDocumentsMock,
       distinct: distinctMock,
@@ -316,16 +318,33 @@ describe('ItinerariesService', () => {
       exec: resolvedMock(itinerary),
     });
 
-    await service.addDay(
-      itineraryId,
-      userId,
-      { cityId },
-    );
+    findOneAndUpdateMock.mockReturnValue({ exec: resolvedMock(itinerary) });
 
-    expect(itinerary.days).toHaveLength(3);
-    expect(itinerary.days[2].order).toBe(3);
-    expect(itinerary.days[2].cityId.toString()).toBe(cityId);
-    expect(itinerary.save).toHaveBeenCalledTimes(1);
+    await service.addDay(itineraryId, userId, { cityId });
+
+    const [filter, pipeline] = findOneAndUpdateMock.mock.calls[0] as [
+      { $expr: unknown },
+      unknown,
+    ];
+    expect(filter.$expr).toEqual({ $lt: [{ $size: '$days' }, 60] });
+    expect(JSON.stringify(pipeline)).toContain(cityId);
+  });
+
+  it('rejects a day when the atomic 60-day cap is already reached', async () => {
+    const userId = new Types.ObjectId().toString();
+    const itinerary = {
+      ownerId: new Types.ObjectId(userId),
+      days: [],
+      countryIds: [referenceCountryId],
+    };
+    findByIdMock.mockReturnValue({ exec: resolvedMock(itinerary) });
+    findOneAndUpdateMock.mockReturnValue({ exec: resolvedMock(null) });
+
+    await expect(
+      service.addDay(new Types.ObjectId().toString(), userId, {
+        cityId: new Types.ObjectId().toString(),
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('should update a day without changing its activities or order', async () => {

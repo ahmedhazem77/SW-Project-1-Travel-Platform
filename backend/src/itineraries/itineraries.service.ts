@@ -394,26 +394,41 @@ export class ItinerariesService {
       [dto.cityId],
       itinerary.countryIds,
     );
-    // Determine the position of the new day
-
-const nextOrder = itinerary.days.length + 1;
-
-if (nextOrder > 60) {
-  throw new BadRequestException(
-    'An itinerary cannot exceed 60 days',
-  );
-}
-
-itinerary.days.push({
-  order: nextOrder,
-  cityId: new Types.ObjectId(dto.cityId),
-  notes: dto.notes ?? '',
-  activities: [],
-  budgets: [],
-});
-
-    // Save the updated itinerary document
-    return itinerary.save();
+    // One atomic update: the 60-day cap and the next order number are
+    // evaluated in the database, so concurrent requests cannot exceed the cap
+    // or reuse an order number.
+    const updated = await this.itineraryModel
+      .findOneAndUpdate(
+        { _id: itinerary._id, $expr: { $lt: [{ $size: '$days' }, 60] } },
+        [
+          {
+            $set: {
+              days: {
+                $concatArrays: [
+                  '$days',
+                  [
+                    {
+                      _id: new Types.ObjectId(),
+                      order: { $add: [{ $size: '$days' }, 1] },
+                      cityId: new Types.ObjectId(dto.cityId),
+                      notes: dto.notes ?? '',
+                      activities: [],
+                      budgets: [],
+                    },
+                  ],
+                ],
+              },
+              updatedAt: '$$NOW',
+            },
+          },
+        ],
+        { new: true, updatePipeline: true },
+      )
+      .exec();
+    if (!updated) {
+      throw new BadRequestException('An itinerary cannot exceed 60 days');
+    }
+    return updated;
   }
 
   async updateDay(
