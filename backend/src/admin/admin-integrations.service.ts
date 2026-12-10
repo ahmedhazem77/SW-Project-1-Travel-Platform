@@ -140,6 +140,12 @@ export class AdminIntegrationsService {
     }
   }
 
+  listProviders(type: ProviderType, q?: string) {
+    return type === ProviderType.HOTEL
+      ? this.moduleRef.get(HotelsService, { strict: false }).listNames(q)
+      : this.moduleRef.get(AirlinesService, { strict: false }).listNames(q);
+  }
+
   async listBookings(query: QueryBookingsDto) {
     const page = await readAdminBookings(query, [
       {

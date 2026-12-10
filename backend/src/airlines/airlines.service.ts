@@ -142,4 +142,11 @@ export class AirlinesService {
     if (!airline) throw new NotFoundException('Airline not found');
     return airline;
   }
+
+  /** Admin picker: airlines by name (active or not), at most 50. */
+  async listNames(q?: string): Promise<{ id: string; name: string; active: boolean }[]> {
+    const filter = q ? { name: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') } : {};
+    const rows = await this.airlineModel.find(filter, { name: 1, status: 1 }).sort({ name: 1 }).limit(50).lean();
+    return rows.map((r) => ({ id: r._id.toString(), name: r.name, active: r.status === AirlineStatus.ACTIVE }));
+  }
 }

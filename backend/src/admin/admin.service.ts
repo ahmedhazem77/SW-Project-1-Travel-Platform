@@ -60,6 +60,10 @@ export class AdminService {
     return user;
   }
 
+  listProviders(type: ProviderType, q?: string) {
+    return this.integrations.listProviders(type, q);
+  }
+
   listAccounts(query: QueryUsersDto) {
     return this.usersService.findAll(query);
   }

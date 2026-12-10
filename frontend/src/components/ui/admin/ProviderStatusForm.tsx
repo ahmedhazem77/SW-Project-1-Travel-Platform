@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ProviderSelect } from "@/components/ui/admin/ProviderSelect";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api";
 
@@ -19,7 +19,6 @@ type Action = "deactivate" | "reactivate";
 
 const SELECT_CLASS =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
-const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i;
 
 export function ProviderStatusForm() {
   const [type, setType] = useState<ProviderType>("hotel");
@@ -36,8 +35,8 @@ export function ProviderStatusForm() {
   function request(action: Action, e?: FormEvent) {
     e?.preventDefault();
     setSuccess(null);
-    if (!OBJECT_ID_REGEX.test(providerId.trim())) {
-      setIdError(`Enter the ${label.toLowerCase()} ID (24 characters)`);
+    if (!providerId) {
+      setIdError(`Select a ${label.toLowerCase()}`);
       return;
     }
     setIdError(null);
@@ -98,6 +97,7 @@ export function ProviderStatusForm() {
             value={type}
             onChange={(e) => {
               setType(e.target.value as ProviderType);
+              setProviderId("");
               setIdError(null);
               setSuccess(null);
             }}
@@ -108,19 +108,17 @@ export function ProviderStatusForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="provider-id">{label} ID</Label>
-          <Input
+          <Label htmlFor="provider-id">{label}</Label>
+          <ProviderSelect
             id="provider-id"
+            type={type}
             value={providerId}
-            onChange={(e) => {
-              setProviderId(e.target.value);
+            onChange={(id) => {
+              setProviderId(id);
               setSuccess(null);
             }}
-            placeholder="24-character ID"
-            autoComplete="off"
-            className="font-mono"
-            aria-invalid={idError ? true : undefined}
-            aria-describedby={idError ? "provider-id-error" : undefined}
+            invalid={!!idError}
+            describedBy={idError ? "provider-id-error" : undefined}
           />
           {idError && (
             <p

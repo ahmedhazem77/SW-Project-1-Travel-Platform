@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -81,6 +81,16 @@ export class AdminController {
     @CurrentUser() admin: AuthUser,
   ) {
     return this.adminService.resetPassword(id, dto, admin.userId);
+  }
+
+  @Get('providers/:type')
+  @ApiOperation({ summary: 'List hotels or airlines by name for admin pickers (ACC-13, ACC-15)' })
+  @ApiQuery({ name: 'q', required: false, description: 'Name search' })
+  listProviders(
+    @Param('type', new ParseEnumPipe(ProviderType)) type: ProviderType,
+    @Query('q') q?: string,
+  ) {
+    return this.adminService.listProviders(type, q?.trim() || undefined);
   }
 
   @Patch('providers/:type/:id/deactivate')
