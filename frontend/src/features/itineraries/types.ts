@@ -39,6 +39,8 @@ export interface ItineraryDay {
 export interface Itinerary {
   _id: string;
   ownerId: string;
+  clonedFromId?: string | null;
+  originalOwnerId?: string | null;
   title: string;
   countryIds: string[];
   startDate: string;
