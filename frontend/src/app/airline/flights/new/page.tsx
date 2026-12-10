@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { serverApiFetch } from "@/lib/api.server";
+import type { Airport, AirportPage } from "@/features/itineraries/provider-search-api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CreateFlightForm } from "@/features/airline-dashboard/flight-form";
 import { getAssignedProviderId } from "@/features/moderator-dashboard/server";
@@ -7,7 +9,18 @@ import { NoProvider } from "@/features/moderator-dashboard/states";
 async function Content() {
   const airlineId = await getAssignedProviderId("airline");
   if (!airlineId) return <NoProvider kind="airline" />;
-  return <CreateFlightForm airlineId={airlineId} />;
+  const airports: Airport[] = [];
+  let airportError = "";
+  try {
+    for (let p = 1; ; p++) {
+      const data = await serverApiFetch<AirportPage>(`/airports?page=${p}&limit=10`);
+      airports.push(...data.items);
+      if (p >= data.meta.totalPages) break;
+    }
+  } catch {
+    airportError = "Unable to load airports. Refresh to retry.";
+  }
+  return <CreateFlightForm airlineId={airlineId} airports={airports} airportError={airportError} />;
 }
 
 export default function NewFlightPage() {
