@@ -153,6 +153,11 @@ function BookingCard({ booking, now }: { booking: HotelBooking; now: number }) {
         {plural(booking.guestCount, "guest")} ·{" "}
         <span className="font-medium">{formatMoney(booking.total, booking.currency)}</span>
       </p>
+      {booking.terms.rooms?.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Rooms: {booking.terms.rooms.map((r) => `${r.roomNumber} (${r.type})`).join(", ")}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Link href={hotelRoutes.booking(booking.id)} className={buttonVariants({ variant: "outline", size: "sm" })}>
           View details
