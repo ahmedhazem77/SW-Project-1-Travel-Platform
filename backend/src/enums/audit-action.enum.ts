@@ -7,5 +7,6 @@ export enum AuditAction {
   PROVIDER_REACTIVATED = 'provider_reactivated',
   REPORT_RESOLVED = 'report_resolved',
   CONTENT_HIDDEN = 'content_hidden',
+  CONTENT_UNHIDDEN = 'content_unhidden',
   CONTENT_DELETED = 'content_deleted',
 }

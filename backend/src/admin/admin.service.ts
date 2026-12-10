@@ -42,15 +42,21 @@ export class AdminService {
       role: dto.role,
       mustChangePassword: true,
     });
-    await this.assignmentsService.create(user.id, providerType, dto.providerId);
-
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.MODERATOR_CREATED,
-      targetType: 'user',
-      targetId: user.id,
-      details: { role: dto.role, providerType, providerId: dto.providerId },
-    });
+    try {
+      await this.assignmentsService.create(user.id, providerType, dto.providerId);
+      await this.auditService.log({
+        actorId: adminId,
+        action: AuditAction.MODERATOR_CREATED,
+        targetType: 'user',
+        targetId: user.id,
+        details: { role: dto.role, providerType, providerId: dto.providerId },
+      });
+    } catch (err) {
+      // No half-created moderator: drop the account and any assignment.
+      await this.assignmentsService.removeForUser(user.id);
+      await this.usersService.remove(user.id);
+      throw err;
+    }
     return user;
   }
 
@@ -161,41 +167,19 @@ export class AdminService {
     return this.integrations.listReports(query);
   }
 
+  /** Moderation audits itself in the same transaction (see AdminAuditLogger). */
   async resolveReport(reportId: string, dto: ResolveReportDto, adminId: string) {
-    const { targetType, targetId } = await this.integrations.resolveReport(
-      reportId,
-      dto.action,
-      adminId,
-    );
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.REPORT_RESOLVED,
-      targetType,
-      targetId,
-      details: { reportId, action: dto.action },
-    });
+    await this.integrations.resolveReport(reportId, dto.action, adminId);
     return { message: `Report ${dto.action} applied` };
   }
 
   async hideContent(type: ContentType, id: string, adminId: string) {
     await this.integrations.hideContent(type, id, adminId);
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.CONTENT_HIDDEN,
-      targetType: type,
-      targetId: id,
-    });
     return { message: 'Content hidden' };
   }
 
   async deleteContent(type: ContentType, id: string, adminId: string) {
     await this.integrations.deleteContent(type, id, adminId);
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.CONTENT_DELETED,
-      targetType: type,
-      targetId: id,
-    });
     return { message: 'Content deleted' };
   }
 
