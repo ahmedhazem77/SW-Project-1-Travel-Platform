@@ -13,6 +13,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
+import { ModeratorAssignmentsService } from '../admin/moderator-assignments.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -33,6 +34,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    private readonly assignments: ModeratorAssignmentsService,
   ) {}
 
   @Post('register')
@@ -100,7 +102,14 @@ export class AuthController {
   @ApiCookieAuth(ACCESS_COOKIE)
   @UseGuards(JwtAuthGuard)
   @SkipPasswordChange()
-  me(@CurrentUser() user: AuthUser) {
-    return this.usersService.findById(user.userId);
+  async me(@CurrentUser() user: AuthUser) {
+    const profile = await this.usersService.findById(user.userId);
+    const assignment = await this.assignments.findActiveByUserId(user.userId);
+    if (!assignment) return profile;
+    return {
+      ...profile.toJSON(),
+      providerType: assignment.providerType,
+      providerId: assignment.providerId.toString(),
+    };
   }
 }

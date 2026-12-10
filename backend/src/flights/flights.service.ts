@@ -63,6 +63,22 @@ export class FlightsService implements OnModuleInit {
     return new Map(docs.map((d) => [String(d._id), d]));
   }
 
+  // FLT-03..06: the moderator's own flights, newest departure first
+  async listForAirline(airlineId: string, actor: FlightActor, page: number, limit: number) {
+    const id = new Types.ObjectId(airlineId);
+    await this.dependencies.assertAirlineModerator(actor, id);
+    const [docs, total] = await Promise.all([
+      this.flightModel
+        .find({ airlineId: id })
+        .sort({ departureUtc: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      this.flightModel.countDocuments({ airlineId: id }),
+    ]);
+    const items = await Promise.all(docs.map((d) => this.toResponse(d)));
+    return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  }
+
   // FLT-17
   async getDetails(id: string): Promise<FlightResponseDto> {
     return this.toResponse(await this.findById(id));
