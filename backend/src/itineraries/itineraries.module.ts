@@ -13,7 +13,10 @@ import { ItineraryDaysController } from './itinerary-days.controller';
 import { ItineraryActivitiesController } from './itinerary-activities.controller';
 import { ItineraryBudgetsController } from './itinerary-budgets.controller';
 import { ItineraryTransportController } from './itinerary-transport.controller';
-import { ItineraryBudgetSummaryController } from './itinerary-budget-summary.controller';
+import {
+  ItineraryBudgetSummaryController,
+  PublicItineraryBudgetSummaryController,
+} from './itinerary-budget-summary.controller';
 
 import { FlightsModule } from '../flights/flights.module';
 import { ItineraryFlightsController } from './itinerary-flights.controller';
@@ -48,6 +51,7 @@ import {
     ItineraryBudgetsController,
     ItineraryTransportController,
     ItineraryBudgetSummaryController,
+    PublicItineraryBudgetSummaryController,
     ItineraryFlightsController,
     ItineraryHotelsController,
   ],

@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ImageUploader } from "@/components/media/image-uploader";
+import { PlacePicker } from "@/features/hotels/place-picker";
 import { apiFetch } from "@/lib/api";
+import type { Place } from "@/lib/hotels/types";
 import { Field, FormStatus, SELECT_CLASS, useAction } from "../moderator-dashboard/ui";
 import { uploadImages } from "../moderator-dashboard/upload";
 import type { Hotel } from "./types";
 
-const FIELDS = ["name", "address", "description", "starClass", "amenities", "photoIds"];
+const FIELDS = ["name", "address", "cityId", "countryId", "description", "starClass", "amenities", "photoIds"];
 const MAX_PHOTOS = 5;
 
 export function HotelProfileForm({ hotel }: { hotel: Hotel }) {
@@ -19,6 +21,8 @@ export function HotelProfileForm({ hotel }: { hotel: Hotel }) {
   const [description, setDescription] = useState(hotel.description);
   const [starClass, setStarClass] = useState(String(hotel.starClass));
   const [amenities, setAmenities] = useState(hotel.amenities.join(", "));
+  const [city, setCity] = useState<Place | null>(null);
+  const [country, setCountry] = useState<Place | null>(null);
   const { busy, errors, done, run, fail } = useAction(FIELDS);
   const photoState = useAction(FIELDS);
 
@@ -27,9 +31,13 @@ export function HotelProfileForm({ hotel }: { hotel: Hotel }) {
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!name.trim()) return fail({ name: "Enter the hotel name." });
+    const moving = city || country;
+    if (moving && city?.kind !== "city") return fail({ cityId: "Pick a city from the list." });
+    if (moving && country?.kind !== "country") return fail({ countryId: "Pick a country from the list." });
     void run(
       () =>
         patch({
+          ...(moving ? { cityId: city?.id, countryId: country?.id } : {}),
           name: name.trim(),
           address: address.trim(),
           description: description.trim(),
@@ -56,6 +64,12 @@ export function HotelProfileForm({ hotel }: { hotel: Hotel }) {
         </Field>
         <Field label="Address" htmlFor="h-address" error={errors.fields.address}>
           <Input id="h-address" value={address} onChange={(e) => setAddress(e.target.value)} aria-invalid={!!errors.fields.address} />
+        </Field>
+        <Field label="City" htmlFor="h-city" error={errors.fields.cityId} hint="Leave city and country empty to keep the current location.">
+          <PlacePicker inputId="h-city" value={city} onChange={setCity} inputClass={SELECT_CLASS} />
+        </Field>
+        <Field label="Country" htmlFor="h-country" error={errors.fields.countryId}>
+          <PlacePicker inputId="h-country" value={country} onChange={setCountry} inputClass={SELECT_CLASS} />
         </Field>
         <Field label="Description" htmlFor="h-desc" error={errors.fields.description}>
           <Textarea id="h-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={!!errors.fields.description} />

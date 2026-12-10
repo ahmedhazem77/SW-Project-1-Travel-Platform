@@ -1188,6 +1188,13 @@ if (dto.notes !== undefined) {
     userId: string,
   ): Promise<BudgetSummary> {
     const itinerary = await this.findOne(itineraryId, userId);
+    return this.summarizeBudget(itinerary, itineraryId);
+  }
+
+  private summarizeBudget(
+    itinerary: Awaited<ReturnType<ItinerariesService['findOne']>>,
+    itineraryId: string,
+  ): BudgetSummary {
     const totals = new Map<string, CurrencyBudgetSummary>();
     const getSummary = (
       map: Map<string, CurrencyBudgetSummary>,
@@ -1327,6 +1334,32 @@ if (dto.notes !== undefined) {
       const user = await this.usersService.findById(userId);
       requestedCurrency = user.preferredCurrency;
     }
+    const budget = await this.calculateBudget(
+      itineraryId,
+      userId,
+    );
+    return this.convertBudget(budget, requestedCurrency);
+  }
+
+  async calculatePublicConvertedBudget(
+    itineraryId: string,
+    targetCurrency?: string,
+  ) {
+    const itinerary = await this.findPublicItinerary(itineraryId);
+    const budget = this.summarizeBudget(
+      itinerary as unknown as Awaited<
+        ReturnType<ItinerariesService['findOne']>
+      >,
+      itineraryId,
+    );
+    return this.convertBudget(budget, targetCurrency ?? 'USD');
+  }
+
+  private async convertBudget(
+    budget: BudgetSummary,
+    requestedCurrency: string,
+  ) {
+    const itineraryId = budget.itineraryId;
     const target = requestedCurrency.toUpperCase();
     // 1. Validate the requested currency
     if (!/^[A-Z]{3}$/.test(target)) {
@@ -1343,11 +1376,6 @@ if (dto.notes !== undefined) {
         'Unsupported target currency',
       );
     }
-    // 2. Reuse our existing budget calculation
-    const budget = await this.calculateBudget(
-      itineraryId,
-      userId,
-    );
     // 3. Fetch exchange rates only if needed
     const needsConversion = budget.currencies.some(
       (entry) => entry.currency !== target,
