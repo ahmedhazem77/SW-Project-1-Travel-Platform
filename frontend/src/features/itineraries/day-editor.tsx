@@ -10,7 +10,7 @@ import { ActivityEditor } from "./activity-editor";
 import { BudgetEditor } from "./budget-editor";
 import { TransportEditor } from "./transport-editor";
 import { ProviderSearch } from "./provider-search";
-import { formatSubtotal, groupSubtotal, type BudgetSummary } from "./budget-model";
+import { formatSubtotal, groupSubtotal, money, type BudgetSummary, type ConvertedBudget } from "./budget-model";
 import { getReferenceList, type Country, type City } from "./reference";
 import type { Itinerary, ItineraryDay } from "./types";
 
@@ -21,7 +21,7 @@ const field = "w-full rounded-lg border border-input bg-background px-3 py-2.5 t
 type Draft = { id: string | null; cityId: string; notes: string };
 type CityResult = { key: string; cities: City[]; error: boolean };
 
-export function DayEditor({ itinerary, budgetSummary }: { itinerary: Itinerary; budgetSummary: BudgetSummary | null }) {
+export function DayEditor({ itinerary, budgetSummary, converted }: { itinerary: Itinerary; budgetSummary: BudgetSummary | null; converted?: ConvertedBudget | null }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [query, setQuery] = useState("");
@@ -149,7 +149,7 @@ export function DayEditor({ itinerary, budgetSummary }: { itinerary: Itinerary; 
     {groups.map(group => <div key={group.days[0]._id} className="relative space-y-4">
       <div className="flex items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><PlannerIcon name="pin" className="size-5"/></span>
-        <div className="min-w-0"><h3 className="break-words text-lg font-semibold">{cityName(group.cityId)}</h3><p className="text-xs text-muted-foreground">{cities.find(city => city.id === group.cityId)?.country.name ?? ""} · {group.days.length} {group.days.length === 1 ? "day" : "days"}</p><p className="mt-1 text-xs font-medium">Group subtotal: {budgetSummary ? groupSubtotal(budgetSummary, group.days.map(day => day._id)) : "Unavailable"}</p></div>
+        <div className="min-w-0"><h3 className="break-words text-lg font-semibold">{cityName(group.cityId)}</h3><p className="text-xs text-muted-foreground">{cities.find(city => city.id === group.cityId)?.country.name ?? ""} · {group.days.length} {group.days.length === 1 ? "day" : "days"}</p><p className="mt-1 text-xs font-medium">Group subtotal: {converted ? money(converted.days.filter(d => group.days.some(day => day._id === d.dayId)).reduce((n, d) => n + d.totalMinor, 0), converted.targetCurrency) : budgetSummary ? groupSubtotal(budgetSummary, group.days.map(day => day._id)) : "Unavailable"}</p></div>
         <span className="ml-auto shrink-0 rounded-full bg-muted px-3 py-1 text-xs font-medium">{group.days.length > 1 ? "Days" : "Day"} {group.days[0].order}{group.days.length > 1 ? `-${group.days[group.days.length - 1].order}` : ""}</span>
       </div>
       <div className="ml-4 space-y-5 border-l-2 border-border pl-5 sm:ml-5 sm:pl-7">
@@ -166,7 +166,7 @@ export function DayEditor({ itinerary, budgetSummary }: { itinerary: Itinerary; 
           <div className="space-y-4 p-4 sm:p-5">
             {day.notes && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{day.notes}</p>}
             <p className="text-xs text-muted-foreground">{day.activities.length} {day.activities.length === 1 ? "activity" : "activities"} <span aria-hidden="true">/</span> {day.budgets.length} {day.budgets.length === 1 ? "budget entry" : "budget entries"}</p>
-            <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm font-medium">Day total: {budgetSummary ? formatSubtotal(budgetSummary.days.find(row => row.dayId === day._id)?.currencies ?? []) : "Unavailable"}</p>
+            <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm font-medium">Day total: {converted?.days.find(row => row.dayId === day._id) ? money(converted.days.find(row => row.dayId === day._id)!.totalMinor, converted.targetCurrency) : budgetSummary ? formatSubtotal(budgetSummary.days.find(row => row.dayId === day._id)?.currencies ?? []) : "Unavailable"}</p>
             <ActivityEditor itineraryId={itinerary._id} day={day} disabled={busy || !!draft} mutate={mutate} />
             <BudgetEditor itineraryId={itinerary._id} day={day} disabled={busy || !!draft} mutate={mutate} />
           </div>

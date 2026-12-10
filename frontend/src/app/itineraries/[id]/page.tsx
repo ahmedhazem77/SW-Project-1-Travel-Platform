@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import { ItineraryForm } from "@/features/itineraries/itinerary-form";
 import { DayEditor } from "@/features/itineraries/day-editor";
 import { BudgetOverview } from "@/features/itineraries/budget-overview";
-import { currencies, type BudgetSummary } from "@/features/itineraries/budget-model";
+import { currencies, type BudgetSummary, type ConvertedBudget } from "@/features/itineraries/budget-model";
 import type { Itinerary } from "@/features/itineraries/types";
 import { getOriginalAuthorName } from "@/features/itineraries/original-author";
 
@@ -28,6 +28,8 @@ async function OwnedTrip({ params, searchParams }: { params: Promise<{ id: strin
   }
   let budgetSummary: BudgetSummary | null = null;
   try { budgetSummary = await serverApiFetch<BudgetSummary>(`/itineraries/${encodeURIComponent(id)}/budget-summary`, true); } catch { /* Keep itinerary usable when budget loading fails. */ }
+  let convertedBudget: ConvertedBudget | null = null;
+  try { convertedBudget = await serverApiFetch<ConvertedBudget>(`/itineraries/${encodeURIComponent(id)}/budget-summary/converted${selectedCurrency ? `?currency=${encodeURIComponent(selectedCurrency)}` : ""}`, true); } catch { /* Day cards fall back to original currencies. */ }
   const originalAuthor = itinerary.clonedFromId ? await getOriginalAuthorName(itinerary.originalOwnerId) : null;
   const dayCount = itinerary.days.length;
   const activityCount = itinerary.days.reduce((count, day) => count + day.activities.length, 0);
@@ -55,7 +57,7 @@ async function OwnedTrip({ params, searchParams }: { params: Promise<{ id: strin
     </details>
     <nav aria-label="Trip sections" className="flex flex-wrap gap-2"><a href="#trip-budget" className="rounded-lg border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Trip budget</a><a href="#trip-days" className="rounded-lg border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Daily plan</a></nav>
     <Suspense fallback={<p role="status" className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">Loading budget and exchange rates...</p>}><BudgetOverview itineraryId={itinerary._id} summary={budgetSummary} selectedCurrency={selectedCurrency}/></Suspense>
-    <div id="trip-days" className="scroll-mt-8"><DayEditor key={itinerary._id} itinerary={itinerary} budgetSummary={budgetSummary} /></div>
+    <div id="trip-days" className="scroll-mt-8"><DayEditor key={itinerary._id} itinerary={itinerary} budgetSummary={budgetSummary} converted={convertedBudget} /></div>
   </div>;
 }
 
