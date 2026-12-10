@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  * Rendering: ISR (project PDF §9, "Public Author Page"). The profile is read
  * through a "use cache" function refreshed every 5 minutes. The page shows the
  * first 10 posts; "See all posts" opens the dynamic listing filtered by author,
- * which has pagination. Same build placeholder as the post page.
+ * which has pagination. Public itineraries paginate with ?page=. Same build placeholder as the post page.
  */
 
 const BUILD_PLACEHOLDER_ID = "build-placeholder";
@@ -47,15 +47,20 @@ export default function AuthorPage(props: PageProps<"/blog/authors/[id]">) {
         ← All posts
       </Link>
       <Suspense fallback={<AuthorSkeleton />}>
-        <AuthorProfileView params={props.params} />
+        <AuthorProfileView params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function AuthorProfileView({ params }: Pick<PageProps<"/blog/authors/[id]">, "params">) {
+async function AuthorProfileView({
+  params,
+  searchParams,
+}: Pick<PageProps<"/blog/authors/[id]">, "params" | "searchParams">) {
   const { id } = await params;
-  const profile = await getAuthorProfile(id);
+  const rawPage = Number((await searchParams).page);
+  const itineraryPage = Number.isSafeInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const profile = await getAuthorProfile(id, itineraryPage);
   if (!profile) notFound();
 
   const { author, publishedPostCount, data: posts, publicItineraries } = profile;
@@ -121,10 +126,28 @@ async function AuthorProfileView({ params }: Pick<PageProps<"/blog/authors/[id]"
             ))}
           </ul>
         )}
-        {publicItineraries.total > publicItineraries.data.length && (
-          <p className="text-sm text-muted-foreground">
-            Showing {publicItineraries.data.length} of {publicItineraries.total} public itineraries.
-          </p>
+        {publicItineraries.totalPages > 1 && (
+          <nav aria-label="Public itineraries pagination" className="flex items-center gap-4 text-sm">
+            {itineraryPage > 1 && (
+              <Link
+                href={`${blogRoutes.author(author.id)}?page=${itineraryPage - 1}#author-itineraries`}
+                className="text-primary hover:underline"
+              >
+                ← Previous
+              </Link>
+            )}
+            <span className="text-muted-foreground">
+              Page {publicItineraries.page} of {publicItineraries.totalPages} · {publicItineraries.total} public itineraries
+            </span>
+            {itineraryPage < publicItineraries.totalPages && (
+              <Link
+                href={`${blogRoutes.author(author.id)}?page=${itineraryPage + 1}#author-itineraries`}
+                className="text-primary hover:underline"
+              >
+                Next →
+              </Link>
+            )}
+          </nav>
         )}
       </section>
     </>

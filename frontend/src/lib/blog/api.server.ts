@@ -91,14 +91,14 @@ export async function getPublishedPost(id: string): Promise<PostDetail | null> {
   return post?.status === "published" ? post : null;
 }
 
-/** GET /authors/:id, first page only (BLG-12). null for an unknown author. */
-export async function getAuthorProfile(id: string): Promise<AuthorProfile | null> {
+/** GET /authors/:id, one page of public itineraries (BLG-12). null for an unknown author. */
+export async function getAuthorProfile(id: string, itineraryPage = 1): Promise<AuthorProfile | null> {
   "use cache";
   cacheLife(AUTHOR_LIFE);
   cacheTag(blogCacheTags.author(id));
 
   if (!isObjectId(id)) return null;
-  const profile = await orNull(serverApiFetch<AuthorProfile>(`/authors/${id}`));
+  const profile = await orNull(serverApiFetch<AuthorProfile>(`/authors/${id}${query({ itineraryPage: itineraryPage > 1 ? itineraryPage : undefined })}`));
   // The backend answers an unknown id with an empty profile instead of 404.
   if (!profile || (profile.author.displayName === null && profile.publishedPostCount === 0)) {
     return null;
