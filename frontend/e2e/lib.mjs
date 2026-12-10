@@ -18,8 +18,8 @@ export function backendEnv() {
 
 export class Client {
   constructor(base = BASE) { this.base = base; this.jar = new Map(); }
-  async req(method, url, body, { raw } = {}) {
-    const headers = {};
+  async req(method, url, body, { raw, headers: extra } = {}) {
+    const headers = { ...extra };
     if (body !== undefined && !(body instanceof FormData)) headers['content-type'] = 'application/json';
     if (this.jar.size) headers.cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     const res = await fetch(this.base + url, {
@@ -38,7 +38,7 @@ export class Client {
     return { status: res.status, ok: res.ok, data, headers: res.headers };
   }
   get(u) { return this.req('GET', u); }
-  post(u, b = {}) { return this.req('POST', u, b); }
+  post(u, b = {}, o) { return this.req('POST', u, b, o); }
   patch(u, b = {}) { return this.req('PATCH', u, b); }
   put(u, b = {}) { return this.req('PUT', u, b); }
   del(u, b) { return this.req('DELETE', u, b); }
