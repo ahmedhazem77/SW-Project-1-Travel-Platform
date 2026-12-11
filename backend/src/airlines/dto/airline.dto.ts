@@ -29,7 +29,7 @@ export class CreateAirlineDto {
 
   @ApiPropertyOptional({ example: 'https://example.com/logo.png' })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   logoUrl?: string;
 }
 
@@ -48,7 +48,7 @@ export class UpdateAirlineDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   logoUrl?: string;
 }
 

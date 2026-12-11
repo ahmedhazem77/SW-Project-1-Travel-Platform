@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
   UsePipes,
 } from '@nestjs/common';
@@ -18,11 +19,13 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { arrayPageHeaders, paginateArray } from '../common/array-pagination';
 import { RoomsService } from './rooms.service';
 import { CreateRoomDto, UpdateRoomDto, AvailabilityDto } from './dto/room.dto';
 import {
   AvailableRoomsDto,
-  RoomDatesDto,
+  PageDto,
 } from '../hotels/dto/hotel-search.dto';
 import {
   RoomResponseDto,
@@ -53,6 +56,16 @@ export class RoomsController {
   @ApiOkResponse({ type: AvailableRoomsPageDto })
   available(@Param('id') id: string, @Query() q: AvailableRoomsDto) {
     return this.rooms.availablePage(objectId(id), q);
+  }
+  @Get('rooms')
+  @UseGuards(HotelAccessGuard)
+  @ApiOperation({
+    summary: 'HTL-03, HTL-05: Assigned moderator lists all rooms, including inactive',
+    description: hotelIdentityDescription,
+  })
+  @ApiOkResponse({ type: [RoomResponseDto] })
+  list(@CurrentHotelActor() actor: Actor, @Param('id') id: string) {
+    return this.rooms.listRooms(actor, objectId(id));
   }
   @Post('rooms')
   @UseGuards(HotelAccessGuard)
@@ -137,13 +150,15 @@ export class RoomsController {
     summary: 'HTL-04, HTL-05: List editable room date ranges',
     description: hotelIdentityDescription,
   })
-  @ApiOkResponse({ type: [AvailabilityResponseDto] })
-  ranges(
+  @ApiOkResponse({ type: [AvailabilityResponseDto], headers: arrayPageHeaders })
+  async ranges(
     @CurrentHotelActor() actor: Actor,
     @Param('id') id: string,
     @Param('roomId') roomId: string,
+    @Query() query: PageDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.rooms.listRanges(actor, objectId(id), objectId(roomId));
+    return paginateArray(await this.rooms.listRanges(actor, objectId(id), objectId(roomId)), query, res);
   }
   @Get('availability')
   @UseGuards(HotelAccessGuard)
@@ -151,15 +166,17 @@ export class RoomsController {
     summary: 'HTL-08: Assigned moderator room calendar',
     description: hotelIdentityDescription,
   })
-  @ApiOkResponse({ type: [CalendarCellDto] })
-  calendar(
+  @ApiOkResponse({ type: [CalendarCellDto], headers: arrayPageHeaders })
+  async calendar(
     @CurrentHotelActor() actor: Actor,
     @Param('id') id: string,
-    @Query() q: RoomDatesDto,
+    @Query() q: AvailableRoomsDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.rooms.calendar(actor, objectId(id), {
+    const cells = await this.rooms.calendar(actor, objectId(id), {
       start: q.checkIn,
       end: q.checkOut,
     });
+    return paginateArray(cells, q, res);
   }
 }

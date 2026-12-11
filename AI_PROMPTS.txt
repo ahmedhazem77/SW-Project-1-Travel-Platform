@@ -132,6 +132,23 @@ in docs/member2-flights.md.
 Date: 2026-11-20
 Student: Mohannd (Member 2)
 Tool: Claude Sonnet 5.5
+Related Requirement: FLT-01, FLT-03, FLT-23, FLT-26, GEN-13, ACC-12, ACC-15
+
+Prompt:
+Prove through real HTTP requests that the flight login binding in AppModule and
+the airline moderator assignments work (integ/flights-auth), and check what
+Member 1 can bind today for the upcoming-flight check and airline existence.
+
+How the output was used:
+Wrote tests that use the real AppModule, real cookies, sessions, users and
+assignment records in a local MongoDB. They check travelers and their own
+bookings, airline moderators and their own airline, hotel moderators, and
+missing, expired, suspended, deactivated and must-change-password accounts. I
+broke the binding on purpose twice and the tests failed both times. No
+production code was changed. Admin provisioning still answers 501 (Member 1's
+stub), so users were seeded as records; the PR says so. The handoff tests show
+that hasUpcomingConfirmedBookings is ready and that AirlinesService.findById is
+the existence check that also accepts inactive airlines.
 Related Requirement: GEN-05
 
 Prompt:
@@ -161,6 +178,30 @@ against my current service in a throwaway copy and it worked, so I removed the
 gateway class I had added (it was a duplicate with the same name) and fixed my
 notes. I kept a test for the policies method that their gateway calls. Merged
 develop again, ran the checks the guide lists and wrote down the real results.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-05, FLT-26, PAY-01, PAY-03, GEN-01
+
+Prompt:
+Connect flight booking payment and notification actions to Member 4's real
+receivers on current develop (integ/flights-payments), and test it against a
+local MongoDB without touching Stripe.
+
+How the output was used:
+Bound FLIGHT_PAYMENTS and FLIGHT_NOTIFICATIONS to Member 4's existing receivers
+with useExisting in AppModule (a first try in the flight module made every test
+app that includes flights need the Stripe key, which a review caught). Traced an action from the booking change, through the saved
+action and the worker, to the receiver. Found that Member 4's refund code does
+not check that the payment belongs to the booking, user and currency of the
+action, so refund requests stay held (pending, retried) until Member 4 adds
+that check; reported it on the PR instead of changing their code. Found and
+fixed my own bug: the two legs of a round trip got the same schedule-change
+action id, so the second notification was dropped. Added an integration test
+with the real receivers and a fake Stripe only. Checked the results myself.
 ------------------------------------------------
 
 MEMBER 3: Yassin Diab (hotels, rooms, hotel bookings)
@@ -299,6 +340,21 @@ or fail-open stand-ins) were fixed in the skill.
 ------------------------------------------------
 Date: 2026-11-20
 Student: Yassin Diab (Member 3)
+Tool: Claude Code
+Related Requirements: HTL-01, GEN-08
+
+Prompt:
+Own integ/hotels-media. Create the worktree from develop at 3fe9917, reuse the
+trial media slice (57f23e0), keep the current JPG/PNG-only, size, count and
+ownership rules, inspect the real media lookup, test it against local MongoDB,
+audit it with audit-M1, and open a PR against develop. No peer changes.
+
+How the output was used:
+HOTEL_MEDIA is bound to a MediaAdapter over Member 6's MediaLookupService. The
+trial's WebP acceptance was dropped to match develop. A new integration spec
+exercises the real lookup and the Member 3 fixture gained a realMedia option.
+Two notes for Member 6 (owner-id regex, lowercased ids) are recorded in the
+implementation report.
 Tool: Claude Code (Claude)
 Related Requirements: HTL-24
 Prompt:
@@ -450,3 +506,529 @@ main.ts is missing rawBody: true (needed for the Stripe webhook signature)
 and reported it to the file's owner.
 ----------------------------------------------
  
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirements: PAY-03
+
+Prompt:
+Assist with resolving the flight refund integration blocker
+and reviewing compatibility with develop.
+
+How the output was used:
+Assisted with updating refund integration, regression tests
+and documentation following PR #23. Changes were reviewed
+and validated locally before merging.
+------------------------------------------------
+
+MILESTONE 2 (FRONTEND) - MEMBER 1 ENTRIES
+
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-14 to GEN-17
+Prompt:
+How should the frontend for Member 1 (accounts, authentication, administration) be planned and implemented for Milestone 2 with Next.js?
+How the output was used:
+Used the plan to split the work into days and to decide the page list, folder structure, a same-origin /api rewrite to the backend, and which pages are dynamic SSR with client-side forms.
+
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a, ACC-08, ACC-09, ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, GEN-07
+Prompt:
+Create a PDF with the required steps for Day 2, with a detailed summary of each step.
+How the output was used:
+Used as a personal task checklist for the account pages and the admin pages (steps, edge cases and a done-when check for each).
+
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: General (API verification before building the pages)
+Prompt:
+Briefly re-explain step 0 (verifying the endpoints) in simpler terms.
+How the output was used:
+Used the explanation to understand why request and response shapes and error messages must be checked before writing the pages, and which open questions it answers (provider lists, currency list, session behaviour after a password change).
+
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: General (API verification, Swagger)
+Prompt:
+I cannot access Swagger. Is it required for the code's functionality?
+How the output was used:
+Learned that Swagger is documentation only and is not needed by the frontend, and used the suggested alternatives (reading the DTOs and controllers, calling the endpoints directly, checking why Swagger would not open) to verify request and response shapes.
+
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-15, GEN-17
+Prompt:
+Briefly explain what the components in the components/ui folder do and whether they will be used in my part.
+How the output was used:
+Understood that they are shadcn/ui building blocks, decided which ones the forms, dialogs and tables would use, and which extra ones to add.
+
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a, ACC-19
+Prompt:
+Implement Step 1: the forced password change for accounts that must change their password after an admin reset or creation.
+How the output was used:
+Used for the /change-password page, the shared password form, the server-side current-user helper and the proxy that redirects users who must change their password. Import paths were adjusted to the project's component folder.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-14
+Prompt:
+Explain the file path frontend/src/app/(auth)/change-password/page.tsx. How does () work internally?
+How the output was used:
+Understood how App Router folders map to URLs, what a route group in parentheses does, and what page.tsx is for, which also explained why the proxy checks /change-password.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-06, ACC-19
+Prompt:
+If I change the refresh cookie path in cookie.util.ts, do my team members need to update their code? If yes, write a short message for them.
+How the output was used:
+Confirmed that only the refresh cookie path changes and that teammates need no code changes, only to pull the change and log in again. The short message was sent to the team.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a
+Prompt:
+Importing the new form components fails with "Cannot find module '@/components/auth/...'" even though I added the files. Why?
+How the output was used:
+Used the explanation of how the "@/" path alias resolves to fix the import path (the components were placed under components/ui/auth).
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-08
+Prompt:
+Implement the next step: the change password page for a logged-in user.
+How the output was used:
+Used for /account/password, reusing the shared password form in its normal (non-forced) mode.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-09
+Prompt:
+Implement the next step: the profile page (name, phone, preferred currency).
+How the output was used:
+Used for /account/profile and the profile form, with validation mirroring the backend rules and only changed fields sent in the update.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-09, ACC-13
+Prompt:
+List the dependencies (such as the currencies list) that are missing or that I need from other members' modules.
+How the output was used:
+Used the list to know which routes, endpoints and components to request from the other members (hotel and airline lists, currencies endpoint, moderator dashboard routes, bookings pages, notification bell).
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-13
+Prompt:
+For routes and endpoints owned by other members, do not add placeholders; just reference their names so I can change them when they are available. If a piece of code depends on a missing endpoint, mark it with a comment at the very beginning.
+How the output was used:
+Kept the other members' routes in one file (teammate-routes.ts) so they can be updated in one place, and used the top-of-file comment convention to mark code that depends on something not yet available.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-12
+Prompt:
+Implement account deactivation for a traveler, handling the upcoming-bookings conflict and an unavailable booking check.
+How the output was used:
+Used for the "Danger zone" section on the profile page with a confirmation dialog and separate messages for the 409 and 503 responses.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-13
+Prompt:
+Can I write a message to each member asking for their routes? Create a message for each one with the list of endpoints I need.
+How the output was used:
+Used the messages to ask the other members for their page routes, the notification bell component and the endpoints needed to continue.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-11, ACC-14, GEN-05
+Prompt:
+Implement the admin layout with a role guard and the admin accounts list with search, role and status filters and pagination.
+How the output was used:
+Used for the admin layout and sidebar, and the /admin/accounts page, where the list reads its filters and page number from the URL.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-15, ACC-16, ACC-13, ACC-07a, GEN-07
+Prompt:
+Briefly explain step 7 (suspend and reactivate), then implement steps 8 to 10: create moderator, the admin reset-password dialog and the audit logs page.
+How the output was used:
+Understood how suspend and reactivate behave (confirmation, session revocation, hidden actions for admins). Used the rest for the create-moderator form (provider entered by ID), the reset-password dialog with a generated temporary password, and /admin/audit-logs.
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-10
+Prompt:
+Implement the login and register pages, including returning the user to the page they requested. Explain the key differences between login and register.
+How the output was used:
+Used for /login and /register, with generic login errors, lockout and suspension messages shown from the backend and a validated ?next= redirect.
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, GEN-14, GEN-15
+Prompt:
+Add the navbar, with a slot for the NotificationBell component that a teammate is building, shown only when the user is logged in.
+How the output was used:
+Used for the shared navbar, the user menu (profile, change password, log out) and role-based links.
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-15, ACC-17, GEN-09, GEN-10
+Prompt:
+Continue with Day 3: implement the admin providers page, bookings list and reports page.
+How the output was used:
+Used for /admin/providers, /admin/bookings (filters for type, status and dates) and /admin/reports (open and resolved reports with dismiss, hide and delete, plus direct content moderation).
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-19
+Prompt:
+What is the difference between COOKIE_SECURE=false and COOKIE_SECURE=true, what does it do, and what are the consequences on a local run and on a live server?
+How the output was used:
+Understood that the Secure flag makes the browser send the authentication cookies only over HTTPS. Used the explanation to keep Secure cookies as the default, to use COOKIE_SECURE=false only for plain-http local runs (never disabled in a deployed environment, in line with ACC-19).
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-14 to GEN-17
+Prompt:
+Write the README section for my frontend part and explain what a responsive pass is.
+How the output was used:
+Used the README section as the documentation of the Accounts, Auth and Admin frontend (requirements covered, routes, session handling, setup). Used the explanation to plan the responsive check at phone, tablet and desktop widths.
+
+Date: 2026-12-10
+Student: Team leader
+Tool: OpenCode (Claude)
+Related Requirement: HTL-02, HTL-11 to HTL-24, FLT-01 to FLT-29, ACC-04, ACC-17, GEN-02 to GEN-05
+Prompt:
+Complete Milestone 2: integrate the open frontend branches, then build the missing hotel traveler pages, airline and hotel moderator dashboards, admin bookings and provider creation.
+How the output was used:
+Used generated pages after reviewing them against the backend DTOs and the requirements workbook; checked with tsc, eslint and next build.
+
+MEMBER 5: Ahmed Alshafei (itineraries, budgets, backend integration, frontend and flight search)
+
+
+MILESTONE 1 (BACKEND)
+
+------------------------------------------------
+Date: November 2026
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-05, ITN-16, ITN-20, ITN-21
+
+Prompt:
+Review the itinerary data model, Mongoose schemas and DTOs with me. How
+should days, activities and transport costs be stored, and how should
+ownership and public/private access be handled?
+
+How the output was used:
+I worked through the structure of my itinerary module with ChatGPT,
+reviewing the proposed changes in the context of my existing NestJS and
+Mongoose code. I used made corrections to resolve schema and
+TypeScript issues and reviewed how the ownership checks separated private
+operations from public access. I ran the backend build locally to check
+the changes.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-10
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07 to ITN-10, GEN-05
+
+Prompt:
+Audit my itinerary module against the Milestone 1 requirements. Identify
+missing functionality and validation issues, particularly for day
+ordering, dates and city references.
+
+How the output was used:
+I used the requirements workbook as the basis for the review and worked
+through the findings by requirement area instead of treating the audit as
+a single implementation task. I compared the proposed changes with the
+expected behaviour for day numbering, the 60-day limit, derived dates,
+city references and pagination. The AI assisted with the corrections; I
+also compared the API contracts and Swagger documentation with the project
+requirements.
+------------------------------------------------
+
+------------------------------------------------
+Date: November 2026
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-10, ITN-12, GEN-08
+
+Prompt:
+Review the activity endpoints and
+compare the upload restrictions with the requirements.
+
+How the output was used:
+I raised the question of where activity image handling belonged in the
+existing module and used the AI review to compare the controller and
+validation logic with the required restrictions. I worked through the
+suggested corrections for the five-image limit, JPG/PNG formats and
+optional activity fields. The discussion helped me identify what needed to
+change in the existing endpoints rather than introduce a separate upload
+flow.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-12
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-14, ITN-16, ITN-18
+
+Prompt:
+Review how itinerary budgets and transport costs are calculated. Check
+the budget breakdown and currency conversion against the requirements,
+including what happens if exchange rates are unavailable.
+
+How the output was used:
+I worked through how the itinerary budget should be broken down by day and
+category and how transport costs fit into that calculation. I used the AI
+review to identify gaps in aggregation, exchange-rate caching and fallback
+behaviour, then used its implementation suggestions to address those
+areas. I checked the resulting behaviour using the backend tests.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-20, ITN-21, GEN-05
+
+Prompt:
+Review public itinerary search and cloning. Check visibility, search
+filters and what happens to the original when a copy is made.
+
+How the output was used:
+I reviewed the expected behaviour of public itineraries and cloning with
+ChatGPT, focusing on access restrictions, independent copies and original-
+author attribution. I used the audit findings to identify where the
+existing search needed country, city and duration filters and pagination
+corrections.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-25, ITN-26
+
+Prompt:
+Check whether my itinerary module reuses the other members' hotel and
+flight search services correctly. How should search dates and locations
+be derived from the itinerary?
+
+How the output was used:
+I worked through the integration boundaries between my itinerary module
+and the hotel and flight modules owned by other members. I reviewed the
+search contracts and discussed how dates, cities and city groups should
+come from the itinerary. I used the suggested implementation changes to
+connect those inputs to the existing search services, keeping provider
+booking logic outside my module.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Backend authentication, module integration and verification
+
+Prompt:
+Help me investigate the authentication, TypeScript and Jest failures
+that appeared while integrating the members' backend modules. Check
+whether the itinerary integrations and the real authentication are
+working together.
+
+How the output was used:
+I ran the integrated backend tests locally and shared the authentication,
+TypeScript and Jest failures for investigation. I worked through the
+proposed fixes for authentication helpers, role guard tests, itinerary
+persistence and integration tests in a separate local copy. I reran the
+relevant suites and used their actual results to assess the integrated
+backend before proceeding with the release.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-23
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: API documentation and backend verification
+
+Prompt:
+Help me review the Swagger validation errors and determine whether any API endpoints require corrections.
+
+How the output was used:
+I shared the Swagger audit results with ChatGPT and discussed the possible causes of the reported errors. Following the diagnostic suggestions, I checked that the latest backend version was running and repeated the audit. The new results showed no remaining path parameter issues. I also verified that the backend build and lint checks passed.
+
+MILESTONE 2 (FRONTEND)
+
+Date: 2026-11-30
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: GEN-14 to GEN-17, ITN frontend, flight search
+
+Prompt:
+Help me plan Milestone 2 based on the existing task distribution. How
+should we set up a common Next.js frontend so that each member can work
+on their own pages without conflicting with the others?
+
+How the output was used:
+I decided to align frontend responsibilities with the existing backend
+assignments and took on flight search in addition to my itinerary pages. I
+directed the discussion toward a simpler shared design and worked through
+the Next.js, TypeScript, Tailwind and UI setup. I used AI assistance for
+the foundation, layout and API utilities, and kept the shared setup
+changes separate from my feature work so the other members could build on
+the same foundation.
+
+Date: 2026-12-05 to 2026-12-01
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08
+
+Prompt:
+Work with me on the itinerary creation and editing pages, using the
+existing backend endpoints. How should the day editor be organized, and
+how can we verify that the main operations work correctly?
+
+How the output was used:
+I worked through the user flow from the personal itinerary list to
+creation and editing, using the existing backend endpoints as the basis
+for the frontend. AI assistance provided components and API integration
+suggestions. I ran the frontend locally and exercised the day editor
+against the real backend, using the results to check the implementation.
+Nine day-editor checks passed.
+
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-10, ITN-12, GEN-08
+
+Prompt:
+How should the activity editor connect to the existing endpoints,
+including optional fields and image uploads?
+
+How the output was used:
+I reviewed how the activity editor should use the existing activity and
+image-upload endpoints, including which fields were optional. I used
+generated components and API integration assistance to add the editor,
+then ran lint and TypeScript checks. I also used the browser checklist to
+guide functional verification of adding, editing, deleting, uploading and
+persistence. Not all browser checks were confirmed.
+
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT, Cursor
+Related Requirement: Frontend UI and usability
+
+Prompt:
+The current day and activity editor design is not satisfactory. Help me
+with suggestions for improving the layout while keeping the existing
+functionality.
+
+How the output was used:
+I reviewed the initial editor in the browser and decided that the layout
+needed improvement. I gave feedback on the design and asked that the
+existing functionality be preserved during the redesign. I used ChatGPT to
+feedback to make UI modifications.
+
+Date: 2026-12-05 to 2026-12-08
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-14, ITN-16, ITN-18, ITN-25, ITN-26
+
+Prompt:
+Review the itinerary editor's budget, transport and provider search
+sections. How can we connect them to the existing backend services and
+keep the interface simple?
+
+How the output was used:
+I worked through how the budget, transport and provider-search sections
+should fit into the itinerary editor without making the interface
+unnecessarily complex. I reviewed the API contracts and used AI-assisted
+implementation suggestions to connect the sections to the backend. I
+exercised the functionality locally as part of the editor and kept the
+provider searches tied to the existing services rather than duplicating
+backend logic.
+
+Date: 2026-12-06 to 2026-12-08
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-20, ITN-21, GEN-05, GEN-15
+
+Prompt:
+Review the public itinerary discovery page. How should we present search
+filters, itinerary details and the option to clone a public itinerary
+while keeping the UI consistent with the rest of the project?
+
+How the output was used:
+I reviewed the discovery flow and worked through how travelers should
+filter public itineraries, open their details and clone them. I used the
+design suggestions to develop those pages and ran the
+updates locally. I checked the search and details flow against the actual
+backend and reviewed how the interface behaved at different screen widths.
+
+Date: 2026-12-08 to 2026-12-09
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Flight search, flight booking integration, GEN-01
+
+Prompt:
+Should flight search exist as a standalone page as well as inside
+itineraries? Review the search results and how they connect to the
+flight booking page being developed by another member.
+
+How the output was used:
+I took responsibility for flight search and raised the question of whether
+it should be available both as a standalone page and within an itinerary.
+I worked through the difference between the two flows, used AI assistance
+for the search interface and checked search behaviour with the real
+backend. I also reviewed the booking-route contract supplied by my
+teammate, including flightId and the query parameters, to coordinate the
+handoff without taking over the booking implementation.
+
+
+Date: 2026-12-10 to 2026-12-11
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Milestone 2 integration and final verification
+
+Prompt:
+Review the integrated frontend and backend before the final release.
+Help me interpret the build and test results, identify any remaining
+integration issues and confirm whether my frontend is ready to merge.
+
+How the output was used:
+I ran the production frontend build locally and provided its output for
+review, including TypeScript and route generation. I used AI assistance to
+interpret the results and investigate compatibility with the other
+members' changes on develop. I also reviewed the backend build and
+regression test results. My release assessment was based on the observed
+checks, with runtime verification treated separately rather than assumed
+from a successful build.

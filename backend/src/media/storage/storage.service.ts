@@ -6,7 +6,10 @@ import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { DEFAULT_UPLOADS_DIR, UPLOADS_DIR_ENV } from '../media.constants';
 
-/** Stored file names are always "<uuid>.<ext>", so no user input ever reaches a path. */
+/**
+ * Stored file names are always "<uuid>.<ext>", so no user input ever reaches a path.
+ * webp matches only files stored before uploads became JPEG/PNG only.
+ */
 export const STORED_FILENAME_PATTERN = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
 
 /**

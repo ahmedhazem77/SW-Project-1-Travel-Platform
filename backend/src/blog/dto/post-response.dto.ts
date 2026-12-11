@@ -73,10 +73,34 @@ export class PostSummaryDto extends PostBaseDto {
   excerpt: string;
 }
 
+export class PostItineraryDto {
+  @ApiProperty({ example: '6735f0c2a1b2c3d4e5f60800' })
+  id: string;
+
+  @ApiProperty({ example: 'Cairo and Luxor in a week' })
+  title: string;
+
+  @ApiProperty({ example: 7 })
+  dayCount: number;
+
+  @ApiProperty({ type: Date })
+  startDate: Date;
+
+  @ApiProperty({ enum: ['public', 'private'], description: 'Readers only ever see public itineraries' })
+  visibility: string;
+}
+
 /** Full post (GET /posts/:id and write responses). */
 export class PostDetailDto extends PostBaseDto {
   @ApiProperty({ example: 'Day 1: the Pyramids of Giza. Go early to avoid the crowds...' })
   content: string;
+
+  @ApiPropertyOptional({
+    type: PostItineraryDto,
+    nullable: true,
+    description: 'BLG-13: the attached itinerary. Readers only get it while it is public and visible.',
+  })
+  itinerary?: PostItineraryDto | null;
 }
 
 export class TagCountDto {
@@ -87,7 +111,26 @@ export class TagCountDto {
   count: number;
 }
 
+export class AuthorItineraryDto {
+  @ApiProperty() _id: string;
+  @ApiProperty() title: string;
+  @ApiProperty({ type: [String] }) countryIds: string[];
+  @ApiProperty({ type: Date }) startDate: Date;
+  @ApiProperty() dayCount: number;
+}
+
+export class AuthorItinerariesDto {
+  @ApiProperty({ type: [AuthorItineraryDto] }) data: AuthorItineraryDto[];
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
+  @ApiProperty() total: number;
+  @ApiProperty() totalPages: number;
+}
+
 export class AuthorProfileDto {
+  @ApiProperty({ type: AuthorItinerariesDto })
+  publicItineraries: AuthorItinerariesDto;
+
   @ApiProperty({ type: PublicAuthorDto })
   author: PublicAuthorDto;
 

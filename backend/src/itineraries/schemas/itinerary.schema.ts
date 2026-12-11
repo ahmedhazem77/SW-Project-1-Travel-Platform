@@ -13,6 +13,11 @@ import {
   TransportCostSchema,
 } from './transport-cost.schema';
 
+import {
+  LinkedBooking,
+  LinkedBookingSchema,
+} from './linked-booking.schema';
+
 export type ItineraryDocument = HydratedDocument<Itinerary>;
 
 export enum ItineraryVisibility {
@@ -69,6 +74,10 @@ export class Itinerary {
   })
   visibility!: ItineraryVisibility;
 
+  // Only moderation may change this flag; owner visibility updates cannot clear it.
+  @Prop({ type: Boolean, default: false })
+  isHidden?: boolean;
+
   @Prop({
     type: MongooseSchema.Types.ObjectId,
     ref: 'Itinerary',
@@ -94,6 +103,12 @@ export class Itinerary {
     default: [],
   })
   transportCosts!: TransportCost[];
+
+  @Prop({
+    type: [LinkedBookingSchema],
+    default: [],
+  })
+  linkedBookings!: LinkedBooking[];
 
   createdAt!: Date;
   updatedAt!: Date;

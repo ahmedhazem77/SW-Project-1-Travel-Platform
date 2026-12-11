@@ -8,6 +8,8 @@ import {
   HOTEL_PAYMENTS,
   HOTEL_NOTIFICATIONS,
 } from './hotel-dependencies';
+import { MediaLookupModule } from '../media/lookup/media-lookup.module';
+import { MediaAdapter } from './adapters/media.adapter';
 import type { ReviewPort } from './hotel-dependencies';
 import { ReviewsReadModule } from '../reviews/reviews-read.module';
 import { ReviewReadService } from '../reviews/review-read.service';
@@ -18,17 +20,27 @@ const ports = [
   HOTEL_PAYMENTS,
   HOTEL_NOTIFICATIONS,
 ];
-// Replace these providers with agreed adapters imported from the owning modules.
-// Null means unavailable, never an authentication or payment bypass.
+// Local defaults deliberately fail closed in standalone hosts. AppModule
+// supplies the real runtime bindings; test fixtures may override these tokens.
+// HOTEL_MEDIA resolves photos through Member 6's owner-checked MediaLookupModule.
 @Module({
-  imports: [ReviewsReadModule],
+
+  imports: [MediaLookupModule, ReviewsReadModule],
   providers: [
-    ...ports.map((provide) => ({ provide, useValue: null })),
+    ...ports
+      .filter((port) => port !== HOTEL_MEDIA)
+      .map((port) => ({ provide: port, useValue: null })),
+    MediaAdapter,
+    {
+      provide: HOTEL_MEDIA,
+      useExisting: MediaAdapter,
+    },
     {
       provide: HOTEL_REVIEWS,
       inject: [ReviewReadService],
       useFactory: (reviews: ReviewReadService): ReviewPort => reviews,
     },
+
     HotelDependencies,
   ],
   exports: [...ports, HOTEL_REVIEWS, HotelDependencies],

@@ -39,6 +39,8 @@ export function hotelView(h: HotelRecord) {
     policyVersion: h.policyVersion,
   };
 }
+const escapeRegex = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 @Injectable()
 export class HotelsService {
   constructor(
@@ -138,6 +140,19 @@ export class HotelsService {
       await this.tx.hotels.updateOne({ _id: id }, { active }, { session });
     });
   }
+  /** Admin picker: hotels by name (active or not), at most 50. */
+  async listNames(q?: string): Promise<{ id: string; name: string; active: boolean }[]> {
+    const rows = await this.tx.hotels
+      .find(q ? { name: new RegExp(escapeRegex(q), 'i') } : {}, { name: 1, active: 1 })
+      .sort({ name: 1 })
+      .limit(50)
+      .lean();
+    return rows.map((r) => ({ id: r._id.toString(), name: r.name, active: r.active }));
+  }
+  /** Whether a hotel record exists, active or not. Used by reviews. */
+  async exists(id: Types.ObjectId): Promise<boolean> {
+    return !!(await this.tx.hotels.exists({ _id: id }));
+  }
   async detail(
     id: Types.ObjectId,
     dates: { start?: string; end?: string } = {},
@@ -155,6 +170,6 @@ export class HotelsService {
       dates.start !== undefined && dates.end !== undefined
         ? await this.rooms.available(id, { start: dates.start, end: dates.end })
         : undefined;
-    return { ...hotelView(h), rating: summary, reviews, rooms };
+    return { ...hotelView(h), rating: summary, reviews, rooms: rooms?.slice(0, DEFAULT_PAGE_LIMIT), roomsTotal: rooms?.length };
   }
 }

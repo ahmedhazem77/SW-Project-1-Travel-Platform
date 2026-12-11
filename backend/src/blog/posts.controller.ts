@@ -35,10 +35,11 @@ import { IMAGES_PER_POST_MAX } from './blog.constants';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ListPostsQueryDto, MyPostsQueryDto } from './dto/list-posts-query.dto';
 import { PostDetailDto, PostSummaryDto } from './dto/post-response.dto';
+import { SetPostItineraryDto } from './dto/set-post-itinerary.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
 
-const ID_PARAM = { name: 'id', description: 'Post id', example: '6735f0c2a1b2c3d4e5f60700' };
+const ID_PARAM = { name: 'id', description: 'Post id', type: String, example: '6735f0c2a1b2c3d4e5f60700' };
 const INVALID_ID = { description: 'Invalid ObjectId or invalid input' };
 const NOT_FOUND = { description: 'Post not found (or a draft/hidden post of another user)' };
 const NOT_OWNER = { description: "Not the author, or the post was hidden by a moderator" };
@@ -67,7 +68,7 @@ export class PostsController {
       'When logged in, each item also has likedByMe.',
   })
   @ApiPaginatedResponse(PostSummaryDto)
-  @ApiBadRequestResponse({ description: 'Invalid query (e.g. limit > 50, sort=relevance without q)' })
+  @ApiBadRequestResponse({ description: 'Invalid query (e.g. limit > 10, sort=relevance without q)' })
   list(
     @Query() query: ListPostsQueryDto,
     @CurrentUser() user?: AuthUser,
@@ -91,7 +92,7 @@ export class PostsController {
   @OptionalAuth()
   @ApiOperation({
     summary: 'BLG-02: Get one post',
-    description: 'Public for published posts. Drafts and hidden posts are visible only to their author (404 for others).',
+    description: 'Public for published posts. Drafts are author-only; hidden posts are visible to the author and admins.',
   })
   @ApiParam(ID_PARAM)
   @ApiOkResponse({ type: PostDetailDto })
@@ -123,6 +124,26 @@ export class PostsController {
     return this.posts.update(id, user, dto);
   }
 
+  @Patch(':id/itinerary')
+  @Auth(Role.USER)
+  @ApiOperation({
+    summary: 'BLG-13: Attach or detach an itinerary on own post',
+    description:
+      'Send itineraryId of one of your own PUBLIC itineraries to attach it, or null to detach. Readers only see it while it stays public.',
+  })
+  @ApiParam(ID_PARAM)
+  @ApiOkResponse({ type: PostDetailDto })
+  @ApiBadRequestResponse({ description: 'Not an own public itinerary' })
+  @ApiForbiddenResponse(NOT_OWNER)
+  @ApiNotFoundResponse(NOT_FOUND)
+  setItinerary(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SetPostItineraryDto,
+  ): Promise<PostDetailDto> {
+    return this.posts.setItinerary(id, user, dto.itineraryId);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Auth(Role.USER)
@@ -147,7 +168,7 @@ export class PostsController {
   @ImageUpload('images', IMAGES_PER_POST_MAX)
   @ApiOperation({
     summary: 'BLG-10, GEN-08: Upload images to own post',
-    description: `JPEG/PNG/WebP, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
+    description: `JPEG/PNG, max 5 MB each, at most ${IMAGES_PER_POST_MAX} images per post in total.`,
   })
   @ApiParam(ID_PARAM)
   @ApiCreatedResponse({ type: PostDetailDto })
@@ -167,7 +188,7 @@ export class PostsController {
   @Auth(Role.USER)
   @ApiOperation({ summary: 'BLG-10: Remove an image from own post (deletes the file too)' })
   @ApiParam(ID_PARAM)
-  @ApiParam({ name: 'imageId', description: 'Image id from the post\'s images[].id' })
+  @ApiParam({ name: 'imageId', type: String, description: 'Image id from the post\'s images[].id' })
   @ApiNoContentResponse({ description: 'Deleted' })
   @ApiBadRequestResponse(INVALID_ID)
   @ApiForbiddenResponse(NOT_OWNER)

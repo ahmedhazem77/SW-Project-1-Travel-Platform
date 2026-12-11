@@ -37,7 +37,7 @@ describe('ModerationService (e2e)', () => {
       .body.id as string;
   const getReport = (id: string) => ctx.db.collection('reports').findOne({ _id: new Types.ObjectId(id) });
   const auditFor = (targetId: string) =>
-    ctx.db.collection('moderation_audit_logs').find({ targetId: new Types.ObjectId(targetId) }).toArray();
+    ctx.db.collection('auditlogs').find({ targetId }).sort({ timestamp: 1, _id: 1 }).toArray();
   const commentCount = async (postId: string) =>
     (await as(request(ctx.http).get(`/api/posts/${postId}`), A).expect(200)).body.commentCount;
   const sent = (type: string) => ctx.notifications.filter((n) => n.type === type).map((n) => n.userId).sort();
@@ -77,7 +77,7 @@ describe('ModerationService (e2e)', () => {
 
     const audit = await auditFor(P);
     expect(audit).toHaveLength(1);
-    expect(audit[0]).toMatchObject({ action: 'report.dismiss', targetType: 'post' });
+    expect(audit[0]).toMatchObject({ action: 'report_resolved', targetType: 'post' });
     expect(audit[0].actorId.toString()).toBe(ADMIN);
     expect(sent('report_resolved')).toEqual([B]);
   });
@@ -93,11 +93,11 @@ describe('ModerationService (e2e)', () => {
     await expect(mod.resolveReport(r, ModerationAction.DISMISS, 'not-an-id')).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('M4 after a report is dismissed, the same user can report again -> 201', async () => {
+  it('M4 after a report is dismissed, the same user cannot report again -> 409', async () => {
     const P = await publish();
     const r = await report(B, 'post', P);
     await mod.resolveReport(r, ModerationAction.DISMISS, ADMIN);
-    await report(B, 'post', P);
+    await as(request(ctx.http).post('/api/reports'), B).send({ targetType: 'post', targetId: P, reason: 'spam' }).expect(409);
   });
 
   // ---------------------------------------------------------------- hide / unhide posts
@@ -118,7 +118,7 @@ describe('ModerationService (e2e)', () => {
     expect(list.body.data.map((p: any) => p.id)).not.toContain(P);
 
     const audit = await auditFor(P);
-    expect(audit[0]).toMatchObject({ action: 'content.hide', details: { reportsClosed: 2, changed: true } });
+    expect(audit[0]).toMatchObject({ action: 'content_hidden', details: { reportsClosed: 2, changed: true } });
     expect(sent('content_hidden')).toEqual([A]);
     expect(sent('report_resolved')).toEqual([B, D].sort());
   });
@@ -138,7 +138,7 @@ describe('ModerationService (e2e)', () => {
     expect(res).toEqual({ targetType: 'post', targetId: P, action: 'unhide', changed: true, reportsClosed: 0 });
     await request(ctx.http).get(`/api/posts/${P}`).expect(200);
     expect(sent('content_restored')).toEqual([A]);
-    expect((await auditFor(P)).map((a) => a.action)).toEqual(['content.hide', 'content.unhide']);
+    expect((await auditFor(P)).map((a) => a.action)).toEqual(['content_hidden', 'content_unhidden']);
 
     expect((await mod.unhideContent('post', P, ADMIN)).changed).toBe(false);
   });
@@ -206,7 +206,7 @@ describe('ModerationService (e2e)', () => {
     expect(readdirSync(ctx.uploadsDir).length).toBe(filesBefore - 1);
     expect(await getReport(rPost)).toMatchObject({ status: 'action_taken', action: 'delete' });
     expect(await getReport(rComment)).toMatchObject({ status: 'closed', closeReason: 'parent_post_deleted' });
-    expect((await auditFor(P))[0]).toMatchObject({ action: 'content.delete' });
+    expect((await auditFor(P))[0]).toMatchObject({ action: 'content_deleted' });
     expect(sent('content_deleted')).toEqual([A]);
   });
 
@@ -315,11 +315,11 @@ describe('ModerationService (e2e)', () => {
       expect(await ctx.db.collection('posts').findOne({ _id: new Types.ObjectId(P2) })).toBeNull();
     });
 
-    it("M20 bad action or Member 5's 'itinerary' type -> 400", async () => {
+    it('M20 invalid action -> 400 and missing itinerary -> 404', async () => {
       const P = await publish();
       const r = await report(B, 'post', P);
       await expect(adapter.resolveReport(r, 'ban', ADMIN)).rejects.toBeInstanceOf(BadRequestException);
-      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(adapter.hideContent('itinerary', P, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

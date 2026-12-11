@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { UsersService } from '../users/users.service';
 import { UserDocument } from '../users/user.schema';
 import { UserStatus } from '../enums/user-status.enum';
+import { MailService } from '../mail/mail.service';
 import { SessionsService } from './sessions.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -23,15 +24,48 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly sessionsService: SessionsService,
     private readonly jwtService: JwtService,
+    private readonly mail: MailService,
   ) {}
 
-  register(dto: RegisterDto) {
-    return this.usersService.create({
+  async register(dto: RegisterDto) {
+    const user = await this.usersService.create({
       name: dto.name,
       email: dto.email,
       password: dto.password,
       termsAcceptedAt: new Date(),
+      emailVerified: false,
     });
+    await this.sendVerification(user);
+    return user;
+  }
+
+  /** ACC-02 */
+  async sendVerification(user: UserDocument): Promise<void> {
+    const token = await this.usersService.issueEmailVerification(user.id);
+    await this.mail.send(
+      user.email,
+      'Verify your email address',
+      `Hi ${user.name},\n\nConfirm your email address to start booking:\n${this.mail.appUrl}/verify-email?token=${token}\n\nThe link works for 24 hours.`,
+    );
+  }
+
+  verifyEmail(token: string) {
+    return this.usersService.verifyEmail(token);
+  }
+
+  /** ACC-07: callers get the same answer whether or not the email exists. */
+  async forgotPassword(email: string): Promise<void> {
+    const issued = await this.usersService.issuePasswordReset(email);
+    if (!issued) return;
+    await this.mail.send(
+      issued.user.email,
+      'Reset your password',
+      `Hi ${issued.user.name},\n\nChoose a new password:\n${this.mail.appUrl}/reset-password?token=${issued.token}\n\nThe link works once and expires in 30 minutes. If you did not ask for it, ignore this email.`,
+    );
+  }
+
+  resetPassword(token: string, newPassword: string) {
+    return this.usersService.resetPasswordWithToken(token, newPassword);
   }
 
   async login(dto: LoginDto) {
@@ -39,18 +73,15 @@ export class AuthService {
     if (!user) throw new UnauthorizedException(INVALID_CREDENTIALS);
 
     if (this.usersService.isLocked(user)) {
-      const minutes = Math.ceil(
-        (user.lockedUntil!.getTime() - Date.now()) / 60000,
-      );
-      throw new HttpException(
-        `Account locked after too many failed attempts. Try again in ${minutes} minute(s).`,
-        HttpStatus.LOCKED,
-      );
+      throw this.lockoutError(user);
     }
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!valid) {
       await this.usersService.registerFailedLogin(user);
+      if (this.usersService.isLocked(user)) {
+        throw this.lockoutError(user);
+      }
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
@@ -118,6 +149,14 @@ async logout(
     await this.sessionsService.revoke(payload.sid);
   }
 }
+
+  private lockoutError(user: UserDocument): HttpException {
+    const minutes = Math.max(1, Math.ceil((user.lockedUntil!.getTime() - Date.now()) / 60000));
+    return new HttpException(
+      `Account locked after too many failed attempts. Try again in ${minutes} minute(s).`,
+      HttpStatus.LOCKED,
+    );
+  }
 
   private signAccessToken(
     user: UserDocument,

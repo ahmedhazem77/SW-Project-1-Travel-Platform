@@ -1,33 +1,41 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
+import { HotelBookingsService } from '../hotel-bookings/hotel-bookings.service';
+import { CurrencyService } from '../reference/currency.service';
 
-/**
- * Calls into other members' modules. Replace the bodies once those services exist.
- */
 @Injectable()
 export class AccountIntegrationsService {
-  private readonly logger = new Logger(AccountIntegrationsService.name);
+  constructor(private readonly moduleRef: ModuleRef) {}
 
-  // TODO(Member 2): FlightBookingsService.hasUpcomingConfirmedBookings(userId)
-  async hasUpcomingConfirmedFlightBookings(_userId: string): Promise<boolean> {
-    this.logger.warn(
-      'TODO(Member 2): hasUpcomingConfirmedFlightBookings — returning false',
+  async hasUpcomingConfirmedFlightBookings(
+    userId: string,
+  ): Promise<boolean> {
+    const flights = this.moduleRef.get(
+      FlightBookingsService,
+      { strict: false },
     );
-    return false;
+
+    return flights.hasUpcomingConfirmedBookings(userId);
   }
 
-  // TODO(Member 3): HotelBookingsService.hasUpcomingConfirmedBookings(userId)
-  async hasUpcomingConfirmedHotelBookings(_userId: string): Promise<boolean> {
-    this.logger.warn(
-      'TODO(Member 3): hasUpcomingConfirmedHotelBookings — returning false',
+  async hasUpcomingConfirmedHotelBookings(
+    userId: string,
+  ): Promise<boolean> {
+    const hotels = this.moduleRef.get(
+      HotelBookingsService,
+      { strict: false },
     );
-    return false;
+
+    return hotels.hasUpcomingConfirmedBookings(userId);
   }
 
-  // TODO(Member 6): CountriesService.getSupportedCurrencies()
   async getSupportedCurrencies(): Promise<string[]> {
-    this.logger.warn(
-      'TODO(Member 6): getSupportedCurrencies — using sample fallback list',
+    const currencies = this.moduleRef.get(
+      CurrencyService,
+      { strict: false },
     );
-    return ['EGP', 'AED', 'GBP', 'USD', 'EUR', 'JPY', 'SAR'];
+
+    return currencies.supportedCurrencies();
   }
 }

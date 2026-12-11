@@ -28,7 +28,7 @@ export class Review {
   @Prop({ type: Number, required: true, min: 1, max: 5 })
   rating: number;
 
-  @Prop({ type: String, required: true, trim: true })
+  @Prop({ type: String, default: '', trim: true, maxlength: 1000 })
   comment: string;
 
   /** "YYYY-MM" of the booking's checkout date, shown publicly instead of exact dates. */
@@ -41,6 +41,14 @@ export class Review {
 
   @Prop({ type: Date, default: null })
   editedAt: Date | null;
+
+  /** HTL-26: the hotel moderator's public reply. */
+  @Prop({
+    type: { text: String, repliedAt: Date, repliedBy: MongooseSchema.Types.ObjectId },
+    default: null,
+    _id: false,
+  })
+  reply: { text: string; repliedAt: Date; repliedBy: Types.ObjectId } | null;
 
   createdAt: Date;
   updatedAt: Date;

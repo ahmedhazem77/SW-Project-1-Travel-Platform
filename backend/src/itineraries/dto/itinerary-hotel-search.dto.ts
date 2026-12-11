@@ -17,12 +17,12 @@ import { HotelSearchDto } from '../../hotels/dto/hotel-search.dto';
 export class ItineraryHotelSearchDto extends PartialType(
   HotelSearchDto,
 ) {
-  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 10 })
   @Type(() => Number)
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(10)
   override limit = 10;
 
   @IsOptional()

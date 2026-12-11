@@ -1,7 +1,10 @@
+import * as dns from 'node:dns';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../../app.module';
 import { UsersService } from '../../users/users.service';
 import { Role } from '../../enums/role.enum';
+
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 async function bootstrap() {
   const app = await NestFactory.createApplicationContext(AppModule, {

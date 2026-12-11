@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsEnum, IsMongoId, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsInt, Min, IsEnum, IsMongoId, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { TAG_MAX, TAG_MIN, TAG_PATTERN } from '../blog.constants';
 import { PostStatus } from '../schemas/post.schema';
@@ -26,10 +26,19 @@ export class SortedPostsQueryDto extends PaginationQueryDto {
   sort?: PostSort;
 }
 
+/** Independent pagination for the author's public itineraries. */
+export class AuthorProfileQueryDto extends SortedPostsQueryDto {
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  itineraryPage: number = 1;
+}
+
 /** Query for GET /posts (BLG-02, BLG-09). */
 export class ListPostsQueryDto extends SortedPostsQueryDto {
   @ApiPropertyOptional({
-    description: 'Full-text search in title, tags and content (whole words)',
+    description: 'Keyword search in title, tags, author name and post content',
     example: 'pyramids',
     maxLength: 100,
   })
@@ -54,7 +63,7 @@ export class ListPostsQueryDto extends SortedPostsQueryDto {
 
   @ApiPropertyOptional({
     enum: PostSort,
-    description: 'Default: "relevance" when q is given, otherwise "newest". "relevance" requires q.',
+    description: 'Keyword search always ranks by likes + comments, then newest. Without q, default newest; relevance requires q.',
   })
   @IsOptional()
   @IsEnum(PostSort)

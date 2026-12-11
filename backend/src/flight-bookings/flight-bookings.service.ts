@@ -40,7 +40,9 @@ import {
   ModeratorBookingsResponseDto,
   PassengerInputDto,
 } from './dto/flight-booking.dto';
+import { allocateRefund, ledgerOf } from './flight-payments-ledger';
 import { FlightHoldsService } from './flight-holds.service';
+import { FlightSeatsService } from './flight-seats.service';
 import {
   BookingAction,
   BookingLeg,
@@ -50,7 +52,9 @@ import {
   FlightBookingDocument,
   FlightBookingStatus,
 } from './schemas/flight-booking.schema';
+import { FlightChange, FlightChangeStatus } from './schemas/flight-change.schema';
 import { FlightHoldStatus } from './schemas/flight-hold.schema';
+import type { AdminBookingFilter, AdminBookingSummary } from '../common/admin-booking-read';
 
 function isDuplicateKey(err: unknown): boolean {
   return (err as { code?: number } | null)?.code === 11000;
@@ -78,6 +82,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
 
   constructor(
     @InjectModel(FlightBooking.name) private readonly bookingModel: Model<FlightBooking>,
+    @InjectModel(FlightChange.name) private readonly changeModel: Model<FlightChange>,
     @InjectConnection() private readonly connection: Connection,
     private readonly holds: FlightHoldsService,
     private readonly flights: FlightsService,
@@ -85,11 +90,13 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     private readonly airports: AirportsService,
     private readonly inventory: FlightInventoryService,
     private readonly dependencies: FlightDependencies,
+    private readonly seatLocks: FlightSeatsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
     // build the unique indexes before serving, so a clash stops startup
     await this.bookingModel.init();
+    await this.changeModel.init();
     this.flights.registerListener(this);
   }
 
@@ -107,48 +114,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     }
 
     const legs: BookingLeg[] = [];
-    for (const hl of hold.legs) {
-      const flight = await this.flights.findById(hl.flightId);
-      if (flight.status !== FlightStatus.SCHEDULED) {
-        throw new ConflictException(`Flight ${flight.flightNumber} is not open for booking`);
-      }
-      const airline = await this.airlines.findActiveById(flight.airlineId);
-      const cabin = flight.cabins.find((c) => c.cabinClass === hl.cabinClass);
-      const airports = await this.airports.findByIds([
-        String(flight.originAirportId),
-        String(flight.destinationAirportId),
-      ]);
-      const o = airports.get(String(flight.originAirportId));
-      const d = airports.get(String(flight.destinationAirportId));
-      if (!cabin || !o || !d) throw new NotFoundException('Flight data is incomplete');
-      legs.push({
-        flightId: flight._id,
-        airlineId: airline._id,
-        airlineName: airline.name,
-        airlineCode: airline.code,
-        flightNumber: flight.flightNumber,
-        cabinClass: hl.cabinClass,
-        seats: hl.seats,
-        origin: { airportId: o._id, iataCode: o.iataCode, name: o.name, city: o.city, timezone: o.timezone },
-        destination: { airportId: d._id, iataCode: d.iataCode, name: d.name, city: d.city, timezone: d.timezone },
-        departureUtc: flight.departureUtc,
-        arrivalUtc: flight.arrivalUtc,
-        fareMinor: hl.fareMinor,
-        baggageMinor: 0,
-        policy: {
-          baggageVersion: airline.baggagePolicy.version,
-          cancellationVersion: airline.cancellationPolicy.version,
-          cancellationTiers: airline.cancellationPolicy.tiers.map((t) => ({
-            daysBeforeDeparture: t.daysBeforeDeparture,
-            refundPercent: t.refundPercent,
-          })),
-          freeBags: cabin.freeBags,
-          maxBagKg: cabin.maxBagKg,
-          extraBagPriceMinor: airline.baggagePolicy.extraBagPriceMinor,
-          maxExtraBags: airline.baggagePolicy.maxExtraBags,
-        },
-      });
-    }
+    for (const hl of hold.legs) legs.push(await this.buildLeg(hl.flightId, hl.cabinClass, hl.seats, hl.fareMinor));
 
     const passengers = this.checkPassengers(dto.passengers, hold.passengers, legs[0].departureUtc);
     const baggage = this.priceBaggage(dto.baggage ?? [], passengers, legs);
@@ -186,7 +152,9 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
             ],
             { session },
           );
-          return created;
+          if (!dto.seats?.length) return created;
+          await this.seatLocks.assignAll(created, dto.seats, session);
+          return (await this.bookingModel.findById(bookingId).session(session))!;
         });
       } catch (err) {
         const keys = (err as { keyPattern?: Record<string, unknown> }).keyPattern ?? {};
@@ -201,6 +169,53 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       }
     }
     throw new ConflictException('Could not create a booking reference, please try again');
+  }
+
+  // The snapshot a booking keeps of one flight: airline, airports, schedule,
+  // price and the policy versions in force when it was bought.
+  async buildLeg(
+    flightId: Types.ObjectId | string,
+    cabinClass: BookingLeg['cabinClass'],
+    seats: number,
+    fareMinor: number,
+  ): Promise<BookingLeg> {
+    const flight = await this.flights.findById(flightId);
+    if (flight.status !== FlightStatus.SCHEDULED) {
+      throw new ConflictException(`Flight ${flight.flightNumber} is not open for booking`);
+    }
+    const airline = await this.airlines.findActiveById(flight.airlineId);
+    const cabin = flight.cabins.find((c) => c.cabinClass === cabinClass);
+    const airports = await this.airports.findByIds([String(flight.originAirportId), String(flight.destinationAirportId)]);
+    const o = airports.get(String(flight.originAirportId));
+    const d = airports.get(String(flight.destinationAirportId));
+    if (!cabin || !o || !d) throw new NotFoundException('Flight data is incomplete');
+    return {
+      flightId: flight._id,
+      airlineId: airline._id,
+      airlineName: airline.name,
+      airlineCode: airline.code,
+      flightNumber: flight.flightNumber,
+      cabinClass,
+      seats,
+      origin: { airportId: o._id, iataCode: o.iataCode, name: o.name, city: o.city, timezone: o.timezone },
+      destination: { airportId: d._id, iataCode: d.iataCode, name: d.name, city: d.city, timezone: d.timezone },
+      departureUtc: flight.departureUtc,
+      arrivalUtc: flight.arrivalUtc,
+      fareMinor,
+      baggageMinor: 0,
+      policy: {
+        baggageVersion: airline.baggagePolicy.version,
+        cancellationVersion: airline.cancellationPolicy.version,
+        cancellationTiers: airline.cancellationPolicy.tiers.map((t) => ({
+          daysBeforeDeparture: t.daysBeforeDeparture,
+          refundPercent: t.refundPercent,
+        })),
+        freeBags: cabin.freeBags,
+        maxBagKg: cabin.maxBagKg,
+        extraBagPriceMinor: airline.baggagePolicy.extraBagPriceMinor,
+        maxExtraBags: airline.baggagePolicy.maxExtraBags,
+      },
+    };
   }
 
   // ------------------------------------------------------------ reads
@@ -218,6 +233,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     } else if (q.group === BookingGroup.PAST) {
       filter.$or = [
         { status: FlightBookingStatus.EXPIRED },
+        { status: FlightBookingStatus.COMPLETED },
         { status: FlightBookingStatus.CONFIRMED, legs: { $not: upcomingLeg.legs } },
       ];
     }
@@ -252,6 +268,32 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return this.page(filter, opts.page ?? 1, opts.limit ?? 10);
   }
 
+  // Administrative summary reads deliberately exclude passenger documents and internal actions.
+  async countAdminBookings(filter: AdminBookingFilter): Promise<number> {
+    return this.bookingModel.countDocuments(this.adminBookingQuery(filter)).exec();
+  }
+
+  private adminBookingQuery(filter: AdminBookingFilter): QueryFilter<FlightBooking> {
+    const { travelStart, ...rest } = filter;
+    return { ...rest, ...(travelStart ? { 'legs.0.departureUtc': travelStart } : {}) } as QueryFilter<FlightBooking>;
+  }
+
+  async readAdminBookings(filter: AdminBookingFilter, offset: number, limit: number): Promise<AdminBookingSummary[]> {
+    const rows = await this.bookingModel.find(this.adminBookingQuery(filter))
+      .select('_id userId bookingReference status totalPriceMinor currency createdAt legs.airlineId legs.airlineName legs.departureUtc legs.arrivalUtc')
+      .sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec();
+    return rows.map((row) => ({
+      id: String(row._id), type: 'flight', userId: String(row.userId),
+      bookingReference: row.bookingReference, status: row.status,
+      amountMinor: row.totalPriceMinor, currency: row.currency, createdAt: row.createdAt!,
+      providers: [...new Map((row.legs ?? []).filter((leg) => leg.airlineId).map((leg) => [
+        String(leg.airlineId), { id: String(leg.airlineId), name: leg.airlineName ?? null },
+      ])).values()],
+      travelStart: row.legs?.[0]?.departureUtc?.toISOString() ?? null,
+      travelEnd: row.legs?.[row.legs.length - 1]?.arrivalUtc?.toISOString() ?? null,
+    }));
+  }
+
   // ACC-12: Member 1 blocks deleting an account that still has a confirmed
   // flight to take. "Upcoming" means at least one leg has not departed yet.
   async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
@@ -273,8 +315,8 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
   // FLT-23: only the data. Member 6 builds the PDF from it.
   async getETicket(id: string, actor: FlightActor): Promise<ETicketResponseDto> {
     const b = await this.findOwned(id, actor.userId);
-    if (b.status !== FlightBookingStatus.CONFIRMED) {
-      throw new ConflictException('An e-ticket is only available for confirmed bookings');
+    if (b.status !== FlightBookingStatus.CONFIRMED && b.status !== FlightBookingStatus.COMPLETED) {
+      throw new ConflictException('An e-ticket is only available for confirmed or completed bookings');
     }
     const view = FlightBookingsService.toResponse(b);
     return {
@@ -293,9 +335,6 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
   // FLT-26: what the user would get back if they cancel now.
   async quoteCancellation(id: string, actor: FlightActor): Promise<CancellationQuoteDto> {
     const b = await this.findOwned(id, actor.userId);
-    if (b.status === FlightBookingStatus.PENDING_PAYMENT) {
-      return { bookingId: String(b._id), refundPercent: 0, refundAmountMinor: 0, currency: b.currency };
-    }
     if (b.status !== FlightBookingStatus.CONFIRMED) {
       throw new ConflictException(`A ${b.status} booking has nothing to cancel`);
     }
@@ -318,25 +357,9 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     if (booking.status === FlightBookingStatus.EXPIRED) {
       throw new ConflictException('This booking has expired');
     }
-    if (booking.status === FlightBookingStatus.PENDING_PAYMENT) {
-      const cancelled = await this.connection.transaction(async (session) => {
-        const updated = await this.bookingModel.findOneAndUpdate(
-          { _id: booking._id, status: FlightBookingStatus.PENDING_PAYMENT },
-          {
-            $set: {
-              status: FlightBookingStatus.CANCELLED,
-              cancellation: { cancelledAt: now, cancelledBy: CancelledBy.USER, refundPercent: 0, refundAmountMinor: 0 },
-            },
-            $push: { actions: this.action(booking._id, 'expiry-intent-cancellation') },
-          },
-          { returnDocument: 'after', session },
-        );
-        if (updated) await this.releaseSeats(updated.legs, 'held', session);
-        return updated;
-      });
-      return cancelled ?? this.findOwned(id, actor.userId);
+    if (booking.status !== FlightBookingStatus.CONFIRMED) {
+      throw new ConflictException(`A ${booking.status} booking has nothing to cancel`);
     }
-
     this.assertNotDeparted(booking);
     const result = await this.cancelConfirmed(booking, CancelledBy.USER, this.refundPercentOf(booking, now), now);
     return result.booking;
@@ -412,7 +435,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
   }): Promise<{ booking: FlightBookingDocument; disposition: ConfirmDisposition }> {
     const booking = await this.findOwned(input.bookingId, input.ownerId);
 
-    if (booking.status === FlightBookingStatus.CONFIRMED) {
+    if (booking.status === FlightBookingStatus.CONFIRMED || booking.status === FlightBookingStatus.COMPLETED) {
       if (booking.paymentId !== input.paymentId) {
         throw new ConflictException('This booking is already paid with a different payment');
       }
@@ -437,7 +460,12 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
           paymentDeadline: { $gt: new Date() },
         },
         {
-          $set: { status: FlightBookingStatus.CONFIRMED, confirmedAt: new Date(), paymentId: input.paymentId },
+          $set: {
+            status: FlightBookingStatus.CONFIRMED,
+            confirmedAt: new Date(),
+            paymentId: input.paymentId,
+            payments: [{ paymentId: input.paymentId, refId: booking._id, amountMinor: booking.totalPriceMinor, refundedMinor: 0 }],
+          },
           $push: { actions: this.action(booking._id, 'confirmation-notification') },
         },
         { returnDocument: 'after', session },
@@ -449,7 +477,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
 
     // lost a race with expiry or another confirmation
     const current = await this.findOwned(input.bookingId, input.ownerId);
-    return current.status === FlightBookingStatus.CONFIRMED && current.paymentId === input.paymentId
+    return (current.status === FlightBookingStatus.CONFIRMED || current.status === FlightBookingStatus.COMPLETED) && current.paymentId === input.paymentId
       ? { booking: current, disposition: 'already-confirmed' }
       : { booking: current, disposition: 'late-payment-requires-compensation' };
   }
@@ -475,6 +503,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       );
       if (!updated) return false;
       await this.releaseSeats(updated.legs, 'held', session);
+      await this.seatLocks.releaseFor(updated._id, session);
       return true;
     });
   }
@@ -495,6 +524,20 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return count;
   }
 
+  // GEN-11: a booking is completed only after every booked leg has arrived.
+  // This status-only transition must never release seats or create refunds.
+  async completeDueBookings(now = new Date()): Promise<number> {
+    const result = await this.bookingModel.updateMany(
+      {
+        status: FlightBookingStatus.CONFIRMED,
+        'legs.0': { $exists: true },
+        legs: { $not: { $elemMatch: { arrivalUtc: { $gt: now } } } },
+      } as QueryFilter<FlightBooking>,
+      { $set: { status: FlightBookingStatus.COMPLETED } },
+    );
+    return result.modifiedCount;
+  }
+
   // ------------------------------------- moderator views (FLT-29)
 
   async listForFlight(flightId: string, actor: FlightActor, q: ModeratorBookingListQueryDto): Promise<ModeratorBookingsResponseDto> {
@@ -502,7 +545,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     await this.dependencies.assertAirlineModerator(actor, flight.airlineId);
     const filter = {
       'legs.flightId': flight._id,
-      status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.CANCELLED] },
+      status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.CANCELLED, FlightBookingStatus.COMPLETED] },
     } as QueryFilter<FlightBooking>;
     const [docs, total] = await Promise.all([
       this.bookingModel.find(filter).sort({ createdAt: -1 }).skip((q.page - 1) * q.limit).limit(q.limit),
@@ -523,19 +566,19 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
           passengerNames: b.passengers.map((p) => p.fullName),
           cabinClass: leg.cabinClass,
           seats: leg.seats,
-          status: b.status as FlightBookingStatus.CONFIRMED | FlightBookingStatus.CANCELLED,
+          status: b.status,
         };
       }),
       meta: pageMeta(q.page, q.limit, total),
     };
   }
 
-  // FLT-29: CSV passenger list of the confirmed bookings on a flight.
+  // FLT-29: include paid historical bookings in the passenger list.
   async passengerCsv(flightId: string, actor: FlightActor): Promise<{ filename: string; csv: string }> {
     const flight = await this.flights.findById(flightId);
     await this.dependencies.assertAirlineModerator(actor, flight.airlineId);
     const bookings = await this.bookingModel
-      .find({ 'legs.flightId': flight._id, status: FlightBookingStatus.CONFIRMED } as QueryFilter<FlightBooking>)
+      .find({ 'legs.flightId': flight._id, status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.COMPLETED] } } as QueryFilter<FlightBooking>)
       .sort({ bookingReference: 1 });
 
     const rows: string[][] = [['bookingReference', 'fullName', 'passengerType', 'documentNumber', 'cabin', 'extraBags']];
@@ -579,7 +622,8 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     return { holdsReleased, pendingBookingsExpired, confirmedBookingsCancelled };
   }
 
-  // FLT-05: keep the booking copies in step and tell confirmed passengers.
+  // FLT-05: keep the booking copies in step and tell confirmed passengers. The id names the
+  // flight and its revision, so each leg of a round trip and each change is its own notification.
   async onScheduleChanged(flight: FlightDocument, _previous: PreviousSchedule): Promise<void> {
     await this.bookingModel.updateMany(
       {
@@ -593,7 +637,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       .find({ 'legs.flightId': flight._id, status: FlightBookingStatus.CONFIRMED } as QueryFilter<FlightBooking>, { _id: 1 })
       .lean();
     for (const { _id } of confirmed) {
-      const action = this.action(_id, 'schedule-change-notification', `:${flight.scheduleRevision}`);
+      const action = this.action(_id, 'schedule-change-notification', `:${flight._id}:${flight.scheduleRevision}`);
       await this.bookingModel.updateOne(
         { _id, 'actions.id': { $ne: action.id } },
         { $push: { actions: action } },
@@ -626,7 +670,7 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       city: a.city,
       timezone: a.timezone,
     });
-    const refundAction = b.actions.find((a) => a.kind === 'refund-request');
+    const refundAction = b.actions.find((a) => a.kind === 'refund-request' && !a.id.includes(':change-'));
     return {
       id: String(b._id),
       bookingReference: b.bookingReference,
@@ -667,6 +711,15 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
       totalPriceMinor: b.totalPriceMinor,
       currency: b.currency,
       paymentDeadline: b.paymentDeadline,
+      seats: (b.seats ?? []).map((x) => ({ passengerIndex: x.passengerIndex, legIndex: x.legIndex, seat: x.seat })),
+      changes: (b.changes ?? []).map((c) => ({
+        changeId: String(c.changeId),
+        changedAt: c.changedAt,
+        legIndex: c.legIndex,
+        fromFlightNumber: c.fromLeg.flightNumber,
+        fromDepartureUtc: c.fromLeg.departureUtc,
+        differenceMinor: c.differenceMinor,
+      })),
       acceptedPolicy: {
         acceptedAt: b.acceptedPolicy.acceptedAt,
         baggageVersions: b.acceptedPolicy.baggageVersions,
@@ -707,37 +760,52 @@ export class FlightBookingsService implements OnModuleInit, FlightEventsListener
     percent: number,
     now: Date,
   ): Promise<{ booking: FlightBookingDocument; changed: boolean }> {
-    const refundAmountMinor = refundAmountFor(booking.totalPriceMinor, percent);
-    const actions: BookingAction[] = [this.action(booking._id, 'cancellation-notification')];
-    if (refundAmountMinor > 0 && booking.paymentId) {
-      actions.push(
-        this.action(booking._id, 'refund-request', '', {
-          paymentId: booking.paymentId,
-          amountMinor: refundAmountMinor,
-          currency: booking.currency,
-        }),
-      );
-    }
     const updated = await this.connection.transaction(async (session) => {
+      const fresh = await this.bookingModel.findOne({ _id: booking._id, status: FlightBookingStatus.CONFIRMED }).session(session);
+      if (!fresh) return null;
+      // the price may have moved with a flight change, and the refund can span several payments
+      const refundAmountMinor = refundAmountFor(fresh.totalPriceMinor, percent);
+      const { parts, shares } = allocateRefund(ledgerOf(fresh), refundAmountMinor);
+      const actions: BookingAction[] = [
+        this.action(fresh._id, 'cancellation-notification'),
+        ...shares.map((sh, i) =>
+          this.action(fresh._id, 'refund-request', i === 0 ? '' : `:${sh.paymentId}`, {
+            paymentId: sh.paymentId,
+            amountMinor: sh.amountMinor,
+            currency: fresh.currency,
+            refId: sh.refId,
+          }),
+        ),
+      ];
       const doc = await this.bookingModel.findOneAndUpdate(
-        { _id: booking._id, status: FlightBookingStatus.CONFIRMED },
+        { _id: fresh._id, status: FlightBookingStatus.CONFIRMED, totalPriceMinor: fresh.totalPriceMinor },
         {
           $set: {
             status: FlightBookingStatus.CANCELLED,
             cancellation: { cancelledAt: now, cancelledBy: by, refundPercent: percent, refundAmountMinor },
+            payments: parts,
+            seats: [],
           },
           $push: { actions: { $each: actions } },
         },
         { returnDocument: 'after', session },
       );
-      if (doc) await this.releaseSeats(doc.legs, 'booked', session);
+      if (!doc) return null;
+      await this.releaseSeats(doc.legs, 'booked', session);
+      await this.seatLocks.releaseFor(doc._id, session);
+      const pending = await this.changeModel.findOneAndUpdate(
+        { bookingId: doc._id, status: FlightChangeStatus.PENDING_PAYMENT },
+        { $set: { status: FlightChangeStatus.EXPIRED, expiryReason: 'booking_cancelled' } },
+        { session },
+      );
+      if (pending) await this.inventory.releaseHeld(pending.newLeg.flightId, pending.newLeg.cabinClass, pending.newLeg.seats, session);
       return doc;
     });
     if (updated) return { booking: updated, changed: true };
     return { booking: (await this.bookingModel.findById(booking._id))!, changed: false };
   }
 
-  private action(
+  action(
     bookingId: Types.ObjectId | string,
     kind: FlightActionKind,
     idSuffix = '',

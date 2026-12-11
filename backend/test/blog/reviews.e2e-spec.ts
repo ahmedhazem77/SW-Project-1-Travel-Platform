@@ -1,7 +1,8 @@
 /**
  * Phase 5: hotel reviews (HTL-23, HTL-24), hotel rating totals, Member 3's read
  * port, and reporting/moderating reviews (GEN-09, GEN-10).
- * Member 3's hotels/bookings are seeded as raw documents (not merged yet).
+ * Eligibility comes from Member 3's real BookingLifecycleService.reviewEligibility;
+ * hotels, rooms and bookings are seeded as complete documents through their models.
  */
 import { Types } from 'mongoose';
 import request from 'supertest';
@@ -71,6 +72,19 @@ describe('Hotel reviews (e2e)', () => {
       },
     );
 
+    it("V5b a confirmed stay whose checkout has passed is completed by Member 3's reviewEligibility -> eligible, 201", async () => {
+      const h = await seedHotel(ctx.db, 'Checked-out Hotel');
+      const b = await seedBooking(ctx.db, A, h, 'confirmed', '2026-10-12');
+      const before = await ctx.db.collection('hotelBookings').findOne({ _id: new Types.ObjectId(b) });
+      expect(before!.status).toBe('confirmed');
+
+      const res = await post(b, A, { rating: 4, comment: GOOD }).expect(201);
+      expect(res.body).toMatchObject({ hotelId: h, rating: 4, stayMonth: '2026-10' });
+      const after = await ctx.db.collection('hotelBookings').findOne({ _id: new Types.ObjectId(b) });
+      expect(after!.status).toBe('completed');
+      expect(await rating(h)).toEqual({ average: 4, count: 1 });
+    });
+
     it('V6a non-existent booking -> 404; invalid id -> 400', async () => {
       await post('6738b1c2d3e4f5a6b7c8d9e0', A, { rating: 4, comment: GOOD }).expect(404);
       await post('abc', A, { rating: 4, comment: GOOD }).expect(400);
@@ -81,9 +95,7 @@ describe('Hotel reviews (e2e)', () => {
       ['rating 6', { rating: 6, comment: GOOD }],
       ['rating 4.5 (not a whole number)', { rating: 4.5, comment: GOOD }],
       ['rating as a string', { rating: '5', comment: GOOD }],
-      ['comment of 9 characters', { rating: 4, comment: '123456789' }],
       ['comment of 1001 characters', { rating: 4, comment: 'x'.repeat(1001) }],
-      ['missing comment', { rating: 4 }],
       ['unknown field', { rating: 4, comment: GOOD, hotel: '6738a1b2c3d4e5f6a7b8c9d0' }],
     ])('V7 %s -> 400', async (_n, body) => {
       const b = await seedBooking(ctx.db, B, hotel);
@@ -256,6 +268,11 @@ describe('Hotel reviews (e2e)', () => {
       expect((await mod.hideContent('review', r1.id, ADMIN)).changed).toBe(false); // no double count
       expect(await rating(hotel)).toEqual({ average: 5, count: 1 });
 
+      await request(ctx.http).get(`/api/reviews/${r1.id}`).expect(404);
+      await as(request(ctx.http).get(`/api/reviews/${r1.id}`), B).expect(404);
+      await as(request(ctx.http).get(`/api/reviews/${r1.id}`), A).expect(200);
+      await as(request(ctx.http).get(`/api/reviews/${r1.id}`), ADMIN, 'admin').expect(200);
+
       await as(request(ctx.http).patch(`/api/reviews/${r1.id}`), A).send({ rating: 5 }).expect(403);
       await reportReview(C, r1.id).expect(404);
 
@@ -279,8 +296,8 @@ describe('Hotel reviews (e2e)', () => {
       expect(res).toEqual({ targetType: 'review', targetId: r.id, action: 'delete', changed: true, reportsClosed: 1 });
       expect(await rating(hotel)).toEqual({ average: null, count: 0 });
       expect(await getReport(rep)).toMatchObject({ status: 'action_taken', action: 'delete' });
-      const audit = await ctx.db.collection('moderation_audit_logs').findOne({ targetId: new Types.ObjectId(r.id) });
-      expect(audit).toMatchObject({ action: 'content.delete', targetType: 'review' });
+      const audit = await ctx.db.collection('auditlogs').findOne({ targetId: r.id });
+      expect(audit).toMatchObject({ action: 'content_deleted', targetType: 'review' });
     });
 
     it('X5 author deleting a reported review closes the report (content_deleted_by_author)', async () => {

@@ -13,6 +13,7 @@ const KIND_TO_TYPE: Record<string, NotificationType> = {
   'cancellation-notification': NotificationType.BOOKING_CANCELLED,
   'expiry-notification': NotificationType.BOOKING_EXPIRED,
   'schedule-change-notification': NotificationType.FLIGHT_SCHEDULE_CHANGED,
+  'change-notification': NotificationType.FLIGHT_CHANGED,
 };
 
 /**
@@ -57,6 +58,10 @@ export class BookingNotificationsReceiver {
       [NotificationType.FLIGHT_SCHEDULE_CHANGED]: [
         'Flight schedule changed',
         `The schedule of your flight booking${ref} has changed. Please check the new times.`,
+      ],
+      [NotificationType.FLIGHT_CHANGED]: [
+        'Flight changed',
+        `Your flight booking${ref} has been moved to another flight. Check the new details.`,
       ],
     } as Record<NotificationType, [string, string]>;
     const [title, message] = text[type];

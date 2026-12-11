@@ -4,6 +4,7 @@ export enum ReportTargetType {
   COMMENT = 'comment',
   /** Hotel reviews (HTL-23). */
   REVIEW = 'review',
+  ITINERARY = 'itinerary',
 }
 
 export enum ReportReason {

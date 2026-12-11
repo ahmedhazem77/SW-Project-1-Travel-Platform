@@ -12,6 +12,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AuthModule } from '../../src/auth/auth.module';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
+import { BookingReconcilerService } from '../../src/hotel-bookings/booking-reconciler.service';
 import { BlogModule } from '../../src/blog/blog.module';
 import { CommentsModule } from '../../src/comments/comments.module';
 import { MediaModule } from '../../src/media/media.module';
@@ -92,6 +93,10 @@ export async function createTestApp(
       ...(options.imports ?? []),
     ],
   })
+    // Member 3's 30 s reconciler timer is off in tests, as in their own fixture
+    // (test/member3/member3-fixture.ts). Reviews call reviewEligibility directly.
+    .overrideProvider(BookingReconcilerService)
+    .useValue({})
     .overrideProvider(NotificationSender)
     .useValue({
       notify: async (userId: { toString(): string }, type: string, data: Record<string, unknown>) => {
@@ -160,36 +165,84 @@ export const PNG = Buffer.concat([
   Buffer.alloc(60, 2),
 ]);
 
-/**
- * Inserts a hotel into Member 3's `hotels` collection (only the fields reviews
- * read). Member 3's models aren't merged yet, so tests seed raw documents with
- * the field names from their branch.
- */
-export async function seedHotel(db: Connection, name = 'Nile View Hotel'): Promise<string> {
-  const _id = new Types.ObjectId();
-  await db.collection('hotels').insertOne({ _id, name, timeZone: 'Africa/Cairo', active: true });
-  return _id.toString();
+/** "YYYY-MM-DD", `days` from today (UTC). */
+function dayFromToday(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** Inserts a booking into Member 3's `hotelBookings` collection. */
+/**
+ * Creates a complete hotel through Member 3's own Hotel model (registered by
+ * HotelBookingsModule), so their schema validation runs.
+ */
+export async function seedHotel(db: Connection, name = 'Nile View Hotel'): Promise<string> {
+  const hotel = await db.model('Hotel').create({
+    name,
+    address: '1 Corniche St',
+    cityId: new Types.ObjectId(),
+    countryId: new Types.ObjectId(),
+    timeZone: 'Africa/Cairo',
+    currency: 'USD',
+    tiers: [{ daysBefore: 7, refundPercent: 100 }],
+  });
+  return hotel._id.toString();
+}
+
+type SeedStatus = 'pending' | 'confirmed' | 'expired' | 'cancelled' | 'completed';
+
+/**
+ * Creates a complete booking (and its room) through Member 3's own models.
+ * Default dates match the status, so Member 3's reviewEligibility leaves it as is:
+ * pending/confirmed stays are upcoming (checkout in 30 days, hold not expired),
+ * the others ended on 2026-10-12. Pass `checkOut` to choose the date (e.g. a
+ * confirmed stay in the past, which their service completes).
+ */
 export async function seedBooking(
   db: Connection,
   ownerId: string,
   hotelId: string,
-  status: 'pending' | 'confirmed' | 'expired' | 'cancelled' | 'completed' = 'completed',
-  checkOut = '2026-10-12',
+  status: SeedStatus = 'completed',
+  checkOut = status === 'pending' || status === 'confirmed' ? dayFromToday(30) : '2026-10-12',
 ): Promise<string> {
-  const _id = new Types.ObjectId();
-  await db.collection('hotelBookings').insertOne({
-    _id,
-    ownerId: new Types.ObjectId(ownerId),
-    hotelId: new Types.ObjectId(hotelId),
-    status,
-    checkIn: '2026-10-09',
-    checkOut,
-    terms: { timeZone: 'Africa/Cairo' },
+  const hotel = new Types.ObjectId(hotelId);
+  const roomNumber = new Types.ObjectId().toString().slice(-6);
+  const room = await db.model('Room').create({
+    hotelId: hotel,
+    roomNumber,
+    type: 'double',
+    beds: 1,
+    occupancy: 2,
+    nightlyPrice: 10000,
   });
-  return _id.toString();
+  const checkIn = new Date(Date.parse(checkOut) - 3 * 86_400_000).toISOString().slice(0, 10);
+  const booking = await db.model('HotelBooking').create({
+    ownerId: new Types.ObjectId(ownerId),
+    hotelId: hotel,
+    roomIds: [room._id],
+    checkIn,
+    checkOut,
+    guestCount: 2,
+    total: 30000,
+    currency: 'USD',
+    terms: {
+      hotelName: 'Seeded hotel',
+      address: '1 Corniche St',
+      timeZone: 'Africa/Cairo',
+      checkInTime: '14:00',
+      checkOutTime: '12:00',
+      tiers: [{ daysBefore: 7, refundPercent: 100 }],
+      policyVersion: 1,
+      rooms: [
+        { roomId: room._id.toString(), roomNumber, type: 'double', beds: 1, occupancy: 2, nightlyPrice: 10000, adults: 2, childrenAges: [] },
+      ],
+    },
+    status,
+    holdExpiresAt: status === 'pending' ? new Date(Date.now() + 15 * 60_000) : new Date(Date.parse(checkIn) - 86_400_000),
+    idempotencyKey: new Types.ObjectId().toString(),
+    requestHash: 'seed',
+    // Paid statuses carry Member 3's payment id and reference.
+    ...(status === 'pending' || status === 'expired' ? {} : { paymentId: 'pay_seed', reference: `HTL-${new Types.ObjectId().toString().toUpperCase()}` }),
+  });
+  return booking._id.toString();
 }
 
 /** Creates a post as `userId` and returns its body. */

@@ -3,6 +3,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ApiProperty } from '@nestjs/swagger';
 import type { Connection } from 'mongoose';
 import { Types } from 'mongoose';
+import { UserStatus } from '../enums/user-status.enum';
 
 /**
  * The ONLY place Member 6's code reads Member 1's users.
@@ -77,6 +78,13 @@ export function toPublicAuthor({ status: _status, ...author }: UserSummary): Pub
   return author;
 }
 
+/** ACC-12: retain the contribution, but not the deactivated account's public name. */
+export function toContributionAuthor(user: UserSummary): PublicAuthorDto {
+  return user.status === UserStatus.DEACTIVATED
+    ? { ...unknownAuthor(user.id), displayName: 'Deleted user' }
+    : toPublicAuthor(user);
+}
+
 @Injectable()
 export class UserDirectoryService {
   constructor(@InjectConnection() private readonly connection: Connection) {}
@@ -86,6 +94,24 @@ export class UserDirectoryService {
       .collection<RawUser>(USER_COLLECTION)
       .findOne({ _id: id }, { projection: PROJECTION });
     return raw ? toSummary(raw) : null;
+  }
+
+  async deactivatedIds(): Promise<Types.ObjectId[]> {
+    const rows = await this.connection.collection<RawUser>(USER_COLLECTION)
+      .find({ [USER_FIELDS.status]: UserStatus.DEACTIVATED }, { projection: { _id: 1 } })
+      .toArray();
+    return rows.map((row) => row._id);
+  }
+
+  async matchingAuthorIds(name: RegExp): Promise<Types.ObjectId[]> {
+    const rows = await this.connection.collection<RawUser>(USER_COLLECTION)
+      .find({ [USER_FIELDS.displayName]: name, [USER_FIELDS.status]: { $ne: UserStatus.DEACTIVATED } },
+        { projection: { _id: 1 } }).toArray();
+    return rows.map((row) => row._id);
+  }
+
+  async isDeactivated(id: Types.ObjectId): Promise<boolean> {
+    return (await this.findOne(id))?.status === UserStatus.DEACTIVATED;
   }
 
   /** One query for many users (avoids one lookup per post). Keyed by id string. */

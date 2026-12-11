@@ -7,12 +7,14 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
+import { MailModule } from './mail/mail.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './admin/audit.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 import { HotelsModule } from './hotels/hotels.module';
+import { hotelRuntimeBindingsProvider } from './hotels/hotel-runtime-bindings';
 import { RoomsModule } from './rooms/rooms.module';
 import { HotelBookingsModule } from './hotel-bookings/hotel-bookings.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -28,6 +30,7 @@ import { MediaModule } from './media/media.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { ReferenceModule } from './reference/reference.module';
+import { FavouritesModule } from './favourites/favourites.module';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
@@ -38,7 +41,14 @@ import { ModeratorAssignmentsService } from './admin/moderator-assignments.servi
 import { ProviderType } from './enums/provider-type.enum';
 import { Role } from './enums/role.enum';
 
-import { FLIGHT_IDENTITY } from './flights/flight-dependencies';
+import {
+  FLIGHT_IDENTITY,
+  FLIGHT_NOTIFICATIONS,
+  FLIGHT_PAYMENTS,
+} from './flights/flight-dependencies';
+import { PaymentReceiversModule } from './payments/receivers/payment-receivers.module';
+import { BookingPaymentsReceiver } from './payments/receivers/booking-payments.receiver';
+import { BookingNotificationsReceiver } from './notifications/receivers/booking-notifications.receiver';
 import type {
   FlightActor,
   FlightIdentityPort,
@@ -60,6 +70,7 @@ import type {
       }),
     }),
 
+    MailModule,
     AuthModule,
     UsersModule,
     AuditModule,
@@ -78,6 +89,9 @@ import type {
     HotelBookingsModule,
 
     PaymentsModule,
+
+    // Member 4's receivers for the flight ports below. It imports no booking module.
+    PaymentReceiversModule,
 
     RefundsModule,
 
@@ -102,11 +116,20 @@ import type {
     TicketsModule,
 
     ReferenceModule,
+
+    FavouritesModule,
   ],
   controllers: [AppController],
   
 providers: [
   AppService,
+  hotelRuntimeBindingsProvider,
+  // Flight ports for payments and notifications (integ/flights-payments). FlightDependencies
+  // looks them up lazily, so they are bound here, next to FLIGHT_IDENTITY, and not in
+  // FlightDependenciesModule: that module is loaded by every host that includes flights
+  // (tickets, itineraries, test apps) and would drag Stripe's key requirement into all of them.
+  { provide: FLIGHT_PAYMENTS, useExisting: BookingPaymentsReceiver },
+  { provide: FLIGHT_NOTIFICATIONS, useExisting: BookingNotificationsReceiver },
   {
     provide: FLIGHT_IDENTITY,
     inject: [JwtAuthGuard, ModeratorAssignmentsService],

@@ -52,7 +52,7 @@ describe('Blog search, tags and authors (e2e)', () => {
   it('P2-11a sort=relevance without q -> 400', () =>
     request(ctx.http).get('/api/posts?sort=relevance').expect(400));
 
-  it('P2-11b limit=51 -> 400', () => request(ctx.http).get('/api/posts?limit=51').expect(400));
+  it('P2-11b limit=11 -> 400', () => request(ctx.http).get('/api/posts?limit=11').expect(400));
 
   it('P2-11c author=abc -> 400', () => request(ctx.http).get('/api/posts?author=abc').expect(400));
 

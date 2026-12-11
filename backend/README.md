@@ -124,3 +124,38 @@ Normal development uses the team's shared Atlas database through local `MONGODB_
 Run `npm test -- --runInBand`, `npm run test:member3:integration`, `npm run build` and `npm run lint` from `backend/`. Verified environment: Node 26.13.0/npm 12.2.1; installed dependencies require Node 20.19+. Jest uses ESM mode. Integration tests download/start MongoDB 8.0.17 on loopback with a generated database and ignore `.env`/`MONGODB_URI`; local-port permission is required. The fixture bounds its cache and waits for a replica-set primary/indexes. Real app startup also awaits safety indexes and refuses conflicting data instead of deleting it.
 
 Do not run the older root `npm run test:e2e` smoke suite against shared Atlas: it imports `AppModule`. The dedicated Member 3 suite provides isolated database, HTTP and concurrency coverage. Real peer acceptance remains pending as listed in the checklist.
+
+## Local Email Testing with Mailpit (Windows)
+
+Mailpit provides local SMTP delivery for email verification,
+password recovery, and supported email notifications.
+
+1. Download mailpit-windows-amd64.zip from:
+   https://github.com/axllent/mailpit/releases/latest
+2. Extract the archive outside the repository.
+3. Start Mailpit:
+
+```powershell
+.\mailpit.exe --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025
+```
+
+4. Configure backend/.env:
+
+```dotenv
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM="Travel Platform <no-reply@example.com>"
+APP_URL=http://localhost:3000
+```
+
+5. Restart the backend.
+6. Open http://localhost:8025.
+7. Register using an unused email address and follow
+   the verification link received in Mailpit.
+
+Keep Mailpit running during email testing.
+Emails are captured locally, not delivered to external inboxes.
+Docker and personal email credentials are not required.
+Never commit environment files containing credentials.

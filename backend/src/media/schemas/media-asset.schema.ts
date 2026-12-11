@@ -24,7 +24,7 @@ export class MediaAsset {
   @Prop({ type: String, required: true })
   url: string;
 
-  /** Detected from the file's bytes: image/jpeg, image/png or image/webp. */
+  /** Detected from the file's bytes: image/jpeg or image/png (image/webp only on older records). */
   @Prop({ type: String, required: true })
   mimeType: string;
 

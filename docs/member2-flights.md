@@ -30,12 +30,30 @@ login adapter needs Member 1's guard, which would otherwise be a loop.
 | `FLIGHT_NOTIFICATIONS` | Member 4's `BookingNotificationsReceiver` | confirmation, cancellation, expiry, schedule change |
 
 The worker hands the saved actions to both receivers. Action ids are stable
-(`flight:<bookingId>:<kind>`), so a repeated delivery is ignored by the receiver.
+(`flight:<bookingId>:<kind>`; schedule changes add `:<flightId>:<revision>`), so a repeated delivery is ignored by
+the receiver. The id is saved as the notification `sourceKey`, so its format is visible to Member 4.
 
 Per `docs/MERGING.md` this is done in `integ/flights-*` PRs after all six branches are on `develop`.
 
+**Status of `integ/flights-payments`.** `AppModule` imports `PaymentReceiversModule` and binds both tokens with
+`useExisting` (next to `FLIGHT_IDENTITY`), instead of the `flight-dependencies.module.ts` form suggested below: that module is
+loaded by every host that includes flights (tickets, itineraries, the blog test apps), and importing the receivers there
+makes all of them need `STRIPE_SECRET_KEY` (7 blog e2e suites failed to start). The lookup is lazy, so the binding
+works from `AppModule`. Notifications reach
+`BookingNotificationsReceiver`; `expiry-intent-cancellation` reaches `BookingPaymentsReceiver`.
+`refund-request` is **enabled** (`REFUND_PAYMENT_CHECKED_BY_PROVIDER = true` in
+`flight-dependencies.ts`) following the refund integrity safeguards merged in PR #23.
+The payment receiver requires booking ID, owner, currency and payment details.
+`RefundsService.requestRefund` validates booking type, booking ID, user and currency
+against the stored payment before reserving money or calling Stripe.
+Repeated requests with matching details are idempotent; mismatched requests are rejected.
+Integration tests verify successful refund delivery, duplicate prevention and rejection
+of incorrect booking, user and currency details. A delivery failure never fails the original request: the status change and the
+action are saved in one transaction and the worker delivers later.
+
 **`integ/flights-payments` (reviewer: Member 4).** Member 4 suggested binding these two directly
-in `src/flights/flight-dependencies.module.ts`:
+in `src/flights/flight-dependencies.module.ts`. **Not used** (see the status paragraph below: it makes every host
+that includes flights need `STRIPE_SECRET_KEY`); the bindings are in `AppModule` instead:
 
 ```ts
 @Module({

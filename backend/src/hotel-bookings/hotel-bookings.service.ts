@@ -6,6 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
+import type { QueryFilter } from 'mongoose';
+import type { BookingRecord } from './schemas/hotel-booking.schema';
+import type { AdminBookingFilter, AdminBookingSummary } from '../common/admin-booking-read';
 import { InventoryTransactionService } from './inventory-transaction.service';
 import { HotelDependencies } from '../hotels/hotel-dependencies';
 import type { Actor } from '../hotels/hotel-dependencies';
@@ -48,6 +51,23 @@ export class HotelBookingsService {
     b = await this.tx.bookings.findById(id).lean().orFail();
     return bookingView(b);
   }
+  async hasUpcomingConfirmedBookings(userId: string): Promise<boolean> {
+    const bookings = await this.tx.bookings
+      .find({
+        ownerId: new Types.ObjectId(userId),
+        status: 'confirmed',
+      })
+      .select('checkOut terms.timeZone')
+      .lean();
+
+    const now = this.tx.clock.now();
+
+    return bookings.some(
+      (booking) =>
+        booking.checkOut >= localDateAt(now, booking.terms.timeZone),
+    );
+  }
+
   async listOwner(
     actor: Actor,
     input: {
@@ -124,6 +144,34 @@ export class HotelBookingsService {
       limit: q.limit,
     };
   }
+  // Administrative summary reads use stored booking state; no inventory mutations.
+  async countAdminBookings(filter: AdminBookingFilter): Promise<number> {
+    return this.tx.bookings.countDocuments(this.adminBookingQuery(filter)).exec();
+  }
+
+  private adminBookingQuery(filter: AdminBookingFilter): QueryFilter<BookingRecord> {
+    const { travelStart, ...rest } = filter;
+    const checkIn = travelStart ? {
+      ...(travelStart.$gte ? { $gte: travelStart.$gte.toISOString().slice(0, 10) } : {}),
+      ...(travelStart.$lte ? { $lte: travelStart.$lte.toISOString().slice(0, 10) } : {}),
+    } : undefined;
+    return { ...rest, ...(checkIn ? { checkIn } : {}) } as QueryFilter<BookingRecord>;
+  }
+
+  async readAdminBookings(filter: AdminBookingFilter, offset: number, limit: number): Promise<AdminBookingSummary[]> {
+    const rows = await this.tx.bookings.find(this.adminBookingQuery(filter))
+      .select('_id ownerId reference status total currency createdAt hotelId terms.hotelName checkIn checkOut')
+      .sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean().exec();
+    return rows.map((row) => ({
+      id: String(row._id), type: 'hotel', userId: String(row.ownerId),
+      bookingReference: row.reference ?? null, status: row.status,
+      amountMinor: row.total, currency: row.currency, createdAt: row.createdAt,
+      providers: row.hotelId ? [{ id: String(row.hotelId), name: row.terms?.hotelName ?? null }] : [],
+      travelStart: row.checkIn ?? null,
+      travelEnd: row.checkOut ?? null,
+    }));
+  }
+
   async create(
     actor: Actor,
     value: CreateBookingDto,

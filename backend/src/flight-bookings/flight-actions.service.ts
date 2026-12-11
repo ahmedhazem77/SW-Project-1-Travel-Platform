@@ -6,7 +6,8 @@ import { FlightBooking } from './schemas/flight-booking.schema';
 
 // Hands the saved actions (refund requests, notifications, Stripe intent
 // cancellations) to Member 4. If their adapter is not there yet, or a call
-// fails, the action simply stays pending and is tried again next time.
+// fails, the action simply stays pending and is tried again next time. Held kinds
+// (see FlightDependencies.heldKinds) are left alone until their provider is ready.
 // A call can succeed and still look like it failed, so the receiver has to
 // ignore an action id it has already seen.
 @Injectable()
@@ -19,14 +20,17 @@ export class FlightActionsService {
   ) {}
 
   async deliverPending(limit = 50): Promise<number> {
-    const bookings = await this.bookingModel.find({ 'actions.status': 'pending' }).limit(limit);
+    const held = this.dependencies.heldKinds();
+    const bookings = await this.bookingModel
+      .find({ actions: { $elemMatch: { status: 'pending', kind: { $nin: held } } } })
+      .limit(limit);
     let delivered = 0;
     for (const b of bookings) {
-      for (const a of b.actions.filter((x) => x.status === 'pending')) {
+      for (const a of b.actions.filter((x) => x.status === 'pending' && !held.includes(x.kind))) {
         try {
           await this.dependencies.deliver({
             id: a.id,
-            bookingId: String(b._id),
+            bookingId: String(a.refId ?? b._id),
             userId: String(b.userId),
             kind: a.kind,
             reference: b.bookingReference,

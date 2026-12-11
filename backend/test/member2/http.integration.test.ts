@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { Types } from 'mongoose';
 import request from 'supertest';
+import { Refund, RefundReason, RefundStatus } from '../../src/refunds/schemas/refund.schema';
 import { Airport } from '../../src/flights/schemas/airport.schema';
 import { formatLocalIso } from '../../src/flights/time';
 import { createFlightModule, startMongo, TestIdentity } from './member2-fixture';
@@ -141,6 +142,8 @@ describe('Flight HTTP API', () => {
       .send({ holdId: hold.body.id, passengers: [{ fullName: 'Sara Hassan', dateOfBirth: '1995-04-12', documentNumber: 'A12345678' }] })
       .expect(201);
     expect(booking.body).toMatchObject({ status: 'pending_payment', totalPriceMinor: 25000 });
+    const detail = await request(server).get(`/flight-bookings/${booking.body.id}`).set(user).expect(200);
+    expect(detail.body.refunds).toEqual([]);
     await request(server).get(`/flight-bookings/${booking.body.id}/e-ticket`).set(user).expect(409);
     await request(server).get(`/flight-bookings/${booking.body.id}`).set(as('traveler')).expect(404); // someone else
 
@@ -157,5 +160,23 @@ describe('Flight HTTP API', () => {
 
     const cancelled = await request(server).post(`/flights/${flightId}/cancel`).set(mod).send({ reason: 'test' }).expect(200);
     expect(cancelled.body.flight.status).toBe('cancelled');
+
+    // Simulate the stored result of compensation for a late payment.
+    const refundModel = app.get<Model<Refund>>(getModelToken(Refund.name));
+    const refund = await refundModel.create({
+      bookingType: 'flight', bookingId: booking.body.id, userId: user['x-test-user'],
+      paymentId: new Types.ObjectId(), amountMinor: 25000, currency: 'USD',
+      reason: RefundReason.LATE_PAYMENT, status: RefundStatus.PENDING,
+      stripeRefundId: 're_fixture',
+    });
+    for (const status of [RefundStatus.PENDING, RefundStatus.FAILED, RefundStatus.REFUNDED]) {
+      await refundModel.updateOne({ _id: refund._id }, { $set: { status } });
+      const result = await request(server).get(`/flight-bookings/${booking.body.id}`).set(user).expect(200);
+      expect(result.body.refunds).toEqual([{
+        id: String(refund._id), status, reason: RefundReason.LATE_PAYMENT,
+        amountMinor: 25000, currency: 'USD',
+      }]);
+    }
+    await request(server).get(`/flight-bookings/${booking.body.id}`).set(as('traveler')).expect(404);
   });
 });

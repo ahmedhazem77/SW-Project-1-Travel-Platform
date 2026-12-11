@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -87,7 +87,10 @@ export class BookingPaymentsReceiver {
     const open = await this.paymentModel.find({
       bookingType: bookingTypeOf(action),
       bookingId: new Types.ObjectId(action.bookingId),
-      status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+      $or: [
+        { status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] } },
+        { status: PaymentStatus.SUCCEEDED, bookingSettled: false },
+      ],
     });
 
     for (const payment of open) {
@@ -108,9 +111,11 @@ export class BookingPaymentsReceiver {
           continue;
         }
         if (intent.status !== 'canceled') {
-          // e.g. "processing": Stripe will send a webhook later; the
-          // booking module then answers "late" and we refund there
-          continue;
+          // Keep the durable booking action pending until Stripe reaches
+          // a terminal state. A processing intent is not a cancellation.
+          throw new ServiceUnavailableException(
+            'Payment intent cancellation is still pending; retry the expiry action',
+          );
         }
       }
       // Atomic: only if nobody changed it meanwhile
@@ -129,15 +134,15 @@ export class BookingPaymentsReceiver {
     }
   }
 
-  // Paid too late -> record it as paid (booking already expired, so it is
-  // "settled"), then refund it all. Deduplicated by sourceActionId.
+  // Paid too late -> record success, then persist the compensating refund
+  // before marking the payment settled. If refund creation fails, both
+  // the durable expiry action and payment reconciliation can retry.
   private async refundLatePayment(payment: PaymentDocument) {
     await this.paymentModel.updateOne(
       { _id: payment._id, status: { $ne: PaymentStatus.SUCCEEDED } },
       {
         $set: {
           status: PaymentStatus.SUCCEEDED,
-          bookingSettled: true,
           failureMessage:
             'Paid after the hold expired. The full amount is being refunded.',
         },
@@ -149,6 +154,10 @@ export class BookingPaymentsReceiver {
       reason: RefundReason.LATE_PAYMENT,
       sourceActionId: `late:${String(payment._id)}`,
     });
-    this.logger.warn(`Late payment ${String(payment._id)} refunded`);
+    await this.paymentModel.updateOne(
+      { _id: payment._id, status: PaymentStatus.SUCCEEDED },
+      { $set: { bookingSettled: true } },
+    );
+    this.logger.warn(`Late payment ${String(payment._id)} refund recorded`);
   }
 }

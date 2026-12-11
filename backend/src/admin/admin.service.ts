@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import { MailService } from '../mail/mail.service';
 import { UsersService } from '../users/users.service';
 import { Role } from '../enums/role.enum';
 import { QueryUsersDto } from '../users/dto/query-users.dto';
@@ -23,6 +24,7 @@ export class AdminService {
     private readonly assignmentsService: ModeratorAssignmentsService,
     private readonly auditService: AuditService,
     private readonly integrations: AdminIntegrationsService,
+    private readonly mail: MailService,
   ) {}
 
   async createModerator(dto: CreateModeratorDto, adminId: string) {
@@ -42,16 +44,32 @@ export class AdminService {
       role: dto.role,
       mustChangePassword: true,
     });
-    await this.assignmentsService.create(user.id, providerType, dto.providerId);
-
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.MODERATOR_CREATED,
-      targetType: 'user',
-      targetId: user.id,
-      details: { role: dto.role, providerType, providerId: dto.providerId },
-    });
+    try {
+      await this.assignmentsService.create(user.id, providerType, dto.providerId);
+      await this.auditService.log({
+        actorId: adminId,
+        action: AuditAction.MODERATOR_CREATED,
+        targetType: 'user',
+        targetId: user.id,
+        details: { role: dto.role, providerType, providerId: dto.providerId },
+      });
+    } catch (err) {
+      // No half-created moderator: drop the account and any assignment.
+      await this.assignmentsService.removeForUser(user.id);
+      await this.usersService.remove(user.id);
+      throw err;
+    }
+    // GEN-01-B moderator invitation; the temporary password is shared by the admin
+    void this.mail.send(
+      user.email,
+      'You have been invited as a moderator',
+      `Hi ${user.name},\n\nAn administrator created a ${dto.role === Role.HOTEL_MODERATOR ? 'hotel' : 'airline'} moderator account for you.\nSign in at ${this.mail.appUrl}/login with this email and the temporary password the administrator gave you. You will be asked to choose a new password.`,
+    );
     return user;
+  }
+
+  listProviders(type: ProviderType, q?: string) {
+    return this.integrations.listProviders(type, q);
   }
 
   listAccounts(query: QueryUsersDto) {
@@ -124,6 +142,7 @@ export class AdminService {
       type,
       providerId,
       active ? 'active' : 'inactive',
+      adminId,
     );
     await this.auditService.log({
       actorId: adminId,
@@ -160,41 +179,19 @@ export class AdminService {
     return this.integrations.listReports(query);
   }
 
+  /** Moderation audits itself in the same transaction (see AdminAuditLogger). */
   async resolveReport(reportId: string, dto: ResolveReportDto, adminId: string) {
-    const { targetType, targetId } = await this.integrations.resolveReport(
-      reportId,
-      dto.action,
-      adminId,
-    );
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.REPORT_RESOLVED,
-      targetType,
-      targetId,
-      details: { reportId, action: dto.action },
-    });
+    await this.integrations.resolveReport(reportId, dto.action, adminId);
     return { message: `Report ${dto.action} applied` };
   }
 
   async hideContent(type: ContentType, id: string, adminId: string) {
-    await this.integrations.hideContent(type, id);
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.CONTENT_HIDDEN,
-      targetType: type,
-      targetId: id,
-    });
+    await this.integrations.hideContent(type, id, adminId);
     return { message: 'Content hidden' };
   }
 
   async deleteContent(type: ContentType, id: string, adminId: string) {
-    await this.integrations.deleteContent(type, id);
-    await this.auditService.log({
-      actorId: adminId,
-      action: AuditAction.CONTENT_DELETED,
-      targetType: type,
-      targetId: id,
-    });
+    await this.integrations.deleteContent(type, id, adminId);
     return { message: 'Content deleted' };
   }
 

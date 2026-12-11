@@ -207,6 +207,12 @@ export class RoomsService {
       };
     });
   }
+  async listRooms(actor: Actor, hotelId: Types.ObjectId) {
+    await this.deps.assertModerator(actor, hotelId);
+    return (
+      await this.tx.rooms.find({ hotelId }).sort({ roomNumber: 1 }).lean()
+    ).map(roomView);
+  }
   async listRanges(
     actor: Actor,
     hotelId: Types.ObjectId,

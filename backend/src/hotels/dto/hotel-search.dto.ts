@@ -15,13 +15,14 @@ import {
   MAX_PAGE_LIMIT,
 } from '../../common/dto/pagination-query.dto';
 export class PageDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({ type: 'integer', default: 1, minimum: 1 })
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(Number.MAX_SAFE_INTEGER)
   page = 1;
   @ApiPropertyOptional({
+    type: 'integer',
     default: DEFAULT_PAGE_LIMIT,
     minimum: 1,
     maximum: MAX_PAGE_LIMIT,
@@ -68,7 +69,7 @@ export class HotelSearchDto extends PageDto {
   @Min(1)
   @Max(Number.MAX_SAFE_INTEGER)
   guests: number;
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @ApiPropertyOptional({ type: 'integer', default: 1, minimum: 1 })
   @Type(() => Number)
   @IsInt()
   @Min(1)

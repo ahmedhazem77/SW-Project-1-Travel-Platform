@@ -8,6 +8,9 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
+import { ModeratorAssignmentsService } from '../admin/moderator-assignments.service';
+import { ProviderType } from '../enums/provider-type.enum';
+import { Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, toPaginated } from '../common/pagination';
 import { isDuplicateKeyError, runInTransaction } from '../common/transaction';
@@ -31,6 +34,7 @@ export class ReviewsService {
     private readonly eligibility: HotelReviewEligibility,
     private readonly hotels: HotelDirectory,
     private readonly read: ReviewReadService,
+    private readonly assignments: ModeratorAssignmentsService,
   ) {}
 
   /**
@@ -53,7 +57,7 @@ export class ReviewsService {
               booking: bookingId,
               author: user.id,
               rating: dto.rating,
-              comment: dto.comment,
+              comment: dto.comment ?? '',
               stayMonth: e.checkOut.slice(0, 7),
             },
           ],
@@ -69,6 +73,13 @@ export class ReviewsService {
     }
   }
 
+  /** HTL-23: the caller's own review of a booking (404 if none; other users' reviews never match). */
+  async findMine(bookingId: Types.ObjectId, user: AuthUser): Promise<ReviewDto> {
+    const review = await this.reviews.findOne({ booking: bookingId, author: user.id }).lean<Review>();
+    if (!review) throw new NotFoundException('Review not found');
+    return (await this.read.toDtos([review]))[0];
+  }
+
   /** HTL-24: public list. 404 if the hotel doesn't exist; hidden reviews never listed. */
   async listForHotel(hotelId: Types.ObjectId, query: ListReviewsQueryDto): Promise<Paginated<ReviewDto>> {
     if (!(await this.hotels.exists(hotelId))) throw new NotFoundException('Hotel not found');
@@ -79,6 +90,15 @@ export class ReviewsService {
       query.sort ?? ReviewSort.NEWEST,
     );
     return toPaginated(items, total, query);
+  }
+
+  /** GEN-10: hidden reviews are readable only by their author and admins. */
+  async findOne(reviewId: Types.ObjectId, user?: AuthUser): Promise<ReviewDto> {
+    const review = await this.reviews.findById(reviewId).lean<Review>();
+    if (!review || (review.isHidden && user?.role !== Role.ADMIN && !(user && review.author.equals(user.id)))) {
+      throw new NotFoundException('Review not found');
+    }
+    return (await this.read.toDtos([review]))[0];
   }
 
   /** HTL-23: the author edits rating and/or comment (only while the review is visible). */
@@ -94,7 +114,7 @@ export class ReviewsService {
     const updated = await runInTransaction(this.connection, async (session) => {
       const set: Partial<Review> = { editedAt: new Date() };
       if (dto.rating !== undefined) set.rating = dto.rating;
-      if (dto.comment !== undefined) set.comment = dto.comment;
+      if (dto.comment !== undefined) set.comment = dto.comment ?? '';
       // 'before' gives the old rating, so the stats change by exactly (new - old).
       const before = await this.reviews
         .findOneAndUpdate(
@@ -129,6 +149,20 @@ export class ReviewsService {
         session,
       );
     });
+  }
+
+  /** HTL-26: the moderator assigned to the review's hotel sets or replaces the public reply. */
+  async setReply(reviewId: Types.ObjectId, user: AuthUser, text: string | null): Promise<ReviewDto> {
+    const review = await this.reviews.findById(reviewId).lean<Review>();
+    if (!review || review.isHidden) throw new NotFoundException('Review not found');
+    if (!(await this.assignments.isAssigned(user.id.toString(), ProviderType.HOTEL, review.hotel.toString()))) {
+      throw new ForbiddenException('You can only reply for your assigned hotel');
+    }
+    const reply = text === null ? null : { text, repliedAt: new Date(), repliedBy: user.id };
+    const updated = await this.reviews
+      .findByIdAndUpdate(reviewId, { $set: { reply } }, { returnDocument: 'after' })
+      .lean<Review>();
+    return (await this.read.toDtos([updated!]))[0];
   }
 
   // ---------------------------------------------------------------- used by ModerationService
