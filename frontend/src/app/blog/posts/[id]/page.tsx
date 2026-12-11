@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Heart, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { getPublishedPost } from "@/lib/blog/api.server";
 import { authorName, formatDate } from "@/lib/blog/format";
 import { blogRoutes } from "@/lib/blog/routes";
 import { AuthorAvatar } from "@/components/blog/author-avatar";
 import { CommentsList } from "@/components/blog/comments-list";
+import { LikeButton } from "@/components/blog/like-button";
+import { ReportButton } from "@/components/reports/report-button";
 import { TagList } from "@/components/blog/tag-list";
 import { ImageGallery } from "@/components/media/image-gallery";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -106,16 +108,20 @@ async function PostArticle({ params }: Pick<PageProps<"/blog/posts/[id]">, "para
         {/* Plain text (Markdown is not rendered); React escapes it, so no HTML injection. */}
         <div className="text-base leading-7 break-words whitespace-pre-wrap">{post.content}</div>
 
-        <p className="flex items-center gap-4 border-y border-border py-3 text-sm text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <Heart className="size-4" aria-hidden="true" />
-            {post.likeCount} {post.likeCount === 1 ? "like" : "likes"}
-          </span>
-          <span className="flex items-center gap-1.5">
+        {/* Likes and the report button are client components, so the cached page stays shared. */}
+        <div className="flex flex-wrap items-center gap-4 border-y border-border py-3 text-sm text-muted-foreground">
+          <LikeButton postId={post.id} initialCount={post.likeCount} />
+          <a href="#comments-heading" className="flex items-center gap-1.5 hover:underline">
             <MessageCircle className="size-4" aria-hidden="true" />
             {post.commentCount} {post.commentCount === 1 ? "comment" : "comments"}
-          </span>
-        </p>
+          </a>
+          <ReportButton
+            targetType="post"
+            targetId={post.id}
+            authorId={post.author.id}
+            className="ml-auto"
+          />
+        </div>
       </article>
 
       <CommentsList postId={post.id} />

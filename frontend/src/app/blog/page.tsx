@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { getPopularTags, listPosts } from "@/lib/blog/api.server";
 import { blogRoutes } from "@/lib/blog/routes";
@@ -30,9 +31,19 @@ export default function BlogPage(props: PageProps<"/blog">) {
   return (
     <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-8 lg:grid-cols-[1fr_16rem]">
       <div className="grid min-w-0 content-start gap-6">
-        <header className="grid gap-1">
-          <h1 className="text-3xl font-bold tracking-tight">Travel blog</h1>
-          <p className="text-muted-foreground">Stories and tips from travellers on the platform.</p>
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid gap-1">
+            <h1 className="text-3xl font-bold tracking-tight">Travel blog</h1>
+            <p className="text-muted-foreground">Stories and tips from travellers on the platform.</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href={blogRoutes.mine} className={buttonVariants({ variant: "outline" })}>
+              My posts
+            </Link>
+            <Link href={blogRoutes.newPost} className={buttonVariants()}>
+              Write a post
+            </Link>
+          </div>
         </header>
         <Suspense fallback={<PostListSkeleton />}>
           <BlogResults searchParams={props.searchParams} />
