@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -39,6 +40,7 @@ export default function HotelBookingDetailPage(props: PageProps<"/hotels/booking
 }
 
 async function BookingDetail({ params }: Pick<PageProps<"/hotels/bookings/[id]">, "params">) {
+  await connection();
   const { id } = await params;
   const result = await getMyHotelBooking(id);
   redirectIfLoggedOut(result, hotelRoutes.booking(id));
