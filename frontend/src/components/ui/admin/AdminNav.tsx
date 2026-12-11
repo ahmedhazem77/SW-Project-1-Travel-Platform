@@ -8,6 +8,7 @@ const ITEMS = [
   { href: "/admin/moderators/new", label: "Create moderator" },
   { href: "/admin/bookings", label: "Bookings" },
   { href: "/admin/providers", label: "Providers" },
+  { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/audit-logs", label: "Audit logs" },
 ];
