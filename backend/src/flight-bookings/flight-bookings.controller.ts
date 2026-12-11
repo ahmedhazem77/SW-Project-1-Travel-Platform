@@ -34,6 +34,7 @@ import {
   ChangeFlightDto,
   ChangeOptionsQueryDto,
   ChangeOptionsResponseDto,
+  FlightChangeResponseDto,
 } from './dto/flight-change.dto';
 import { ChangeResultDto } from './dto/flight-change-result.dto';
 import { FlightChangesService } from './flight-changes.service';
@@ -88,6 +89,15 @@ export class FlightBookingsController {
   @ApiErrors(400)
   list(@Query() query: FlightBookingListQueryDto, @CurrentFlightActor() actor: FlightActor) {
     return this.bookings.listOwn(actor, query);
+  }
+
+  @Get('changes/:changeId')
+  @Protected('traveler')
+  @ApiOperation({ summary: 'FLT-27: One of my flight changes, e.g. to open its payment page' })
+  @ApiOkResponse({ type: FlightChangeResponseDto })
+  @ApiErrors(400, 404)
+  async findChange(@Param('changeId', ParseObjectIdPipe) changeId: string, @CurrentFlightActor() actor: FlightActor) {
+    return FlightChangesService.toResponse(await this.changes.findOne(changeId, actor.userId));
   }
 
   @Get(':id')

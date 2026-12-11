@@ -59,6 +59,7 @@ export class FlightChangeResponseDto {
   @ApiProperty() legIndex: number;
   @ApiProperty({ type: ChangeQuoteDto }) quote: ChangeQuoteDto;
   @ApiProperty({ description: 'A difference to pay must be paid before this time or the change lapses' }) paymentDeadline: Date;
+  @ApiProperty({ description: 'The baggage and cancellation policies of the new flight were accepted' }) policiesAccepted: boolean;
   @ApiPropertyOptional({ type: PaymentRequiredDto, description: 'Present while the change waits for payment. Accept the policies and pay with the Payments API.' })
   paymentRequired?: PaymentRequiredDto;
 }

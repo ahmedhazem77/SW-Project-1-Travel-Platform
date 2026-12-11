@@ -85,6 +85,7 @@ export class FlightChangesService {
         currency: c.currency,
       },
       paymentDeadline: c.paymentDeadline,
+      policiesAccepted: Boolean(c.acceptedPolicy?.acceptedAt),
       paymentRequired: pending
         ? { bookingType: 'flight', bookingId: String(c._id), amountMinor: c.differenceMinor, currency: c.currency }
         : undefined,
@@ -343,6 +344,10 @@ export class FlightChangesService {
     if (!pending) throw new NotFoundException('No change is waiting for payment');
     await this.expire(pending._id, 'abandoned');
     return booking;
+  }
+
+  async findOne(changeId: string, userId: Types.ObjectId): Promise<FlightChangeDocument> {
+    return this.findOwnedChange(changeId, userId);
   }
 
   async pendingFor(bookingId: string, actor: FlightActor): Promise<FlightChangeDocument | null> {
