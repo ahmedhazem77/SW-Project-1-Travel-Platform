@@ -13,6 +13,11 @@ import {
   TransportCostSchema,
 } from './transport-cost.schema';
 
+import {
+  LinkedBooking,
+  LinkedBookingSchema,
+} from './linked-booking.schema';
+
 export type ItineraryDocument = HydratedDocument<Itinerary>;
 
 export enum ItineraryVisibility {
@@ -98,6 +103,12 @@ export class Itinerary {
     default: [],
   })
   transportCosts!: TransportCost[];
+
+  @Prop({
+    type: [LinkedBookingSchema],
+    default: [],
+  })
+  linkedBookings!: LinkedBooking[];
 
   createdAt!: Date;
   updatedAt!: Date;

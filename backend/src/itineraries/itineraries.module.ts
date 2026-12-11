@@ -24,6 +24,13 @@ import { ItineraryFlightsController } from './itinerary-flights.controller';
 import { HotelsModule } from '../hotels/hotels.module';
 import { ItineraryHotelsController } from './itinerary-hotels.controller';
 
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
+import { ItineraryBookingsController } from './itinerary-bookings.controller';
+import { ItineraryBookingsService } from './itinerary-bookings.service';
+import { ItineraryPdfController } from './itinerary-pdf.controller';
+import { ItineraryPdfService } from './itinerary-pdf.service';
+
 import { MediaModule } from '../media/media.module';
 import { UsersModule } from '../users/users.module';
 import { ReferenceModule } from '../reference/reference.module';
@@ -40,6 +47,8 @@ import {
     ]),
     FlightsModule,
     HotelsModule,
+    FlightBookingsModule,
+    HotelBookingsModule,
     MediaModule,
     UsersModule,
     ReferenceModule,
@@ -54,10 +63,14 @@ import {
     PublicItineraryBudgetSummaryController,
     ItineraryFlightsController,
     ItineraryHotelsController,
+    ItineraryBookingsController,
+    ItineraryPdfController,
   ],
   providers: [
     ItinerariesService,
     ExchangeRatesService,
+    ItineraryBookingsService,
+    ItineraryPdfService,
   ],
   exports: [ItinerariesService],
 })

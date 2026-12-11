@@ -496,6 +496,9 @@ if (dto.notes !== undefined) {
     const filenames = removedDay.activities.flatMap((activity) =>
       activity.images.map((image) => image.filename),
     );
+    itinerary.linkedBookings = (itinerary.linkedBookings ?? []).filter(
+      (booking) => booking.dayId.toString() !== dayId,
+    );
     itinerary.days.splice(dayIndex, 1);
     itinerary.days.forEach((day, index) => {
       day.order = index + 1;
@@ -1319,6 +1322,28 @@ if (dto.notes !== undefined) {
       }
     }
 
+    // ITN-27: linked bookings feed the budget. Hotels count as
+    // accommodation, flights as intercity transport. Booking prices are
+    // charged in their own currency and enter conversion like any other amount.
+    for (const booking of itinerary.linkedBookings ?? []) {
+      const dayId = booking.dayId.toString();
+      const dayTotals =
+        daySummaries.get(dayId) ??
+        new Map<string, CurrencyBudgetSummary>();
+      daySummaries.set(dayId, dayTotals);
+      for (const summary of [
+        getSummary(totals, booking.currency),
+        getSummary(dayTotals, booking.currency),
+      ]) {
+        if (booking.kind === 'hotel') {
+          summary.accommodationMinor += booking.amountMinor;
+        } else {
+          summary.intercityTransportationMinor += booking.amountMinor;
+        }
+        summary.totalMinor += booking.amountMinor;
+      }
+    }
+
     return {
       itineraryId,
       currencies: Array.from(totals.values()),
@@ -1820,6 +1845,8 @@ const filter: Record<string, unknown> & {
       typeof itinerary.toObject === 'function'
         ? itinerary.toObject()
         : itinerary;
+    // Booking references and prices stay private to the owner.
+    delete (plain as { linkedBookings?: unknown }).linkedBookings;
     const startDate = new Date(plain.startDate);
     const days = plain.days.map((day) => ({
       ...day,
