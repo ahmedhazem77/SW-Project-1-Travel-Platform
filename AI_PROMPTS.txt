@@ -641,3 +641,322 @@ Complete Milestone 2: integrate the open frontend branches, then build the missi
 How the output was used:
 Used generated pages after reviewing them against the backend DTOs and the requirements workbook; checked with tsc, eslint and next build.
 ================================================
+
+MEMBER 5: Ahmed Alshafei (itineraries, budgets, backend integration, frontend and flight search)
+
+
+MILESTONE 1 (BACKEND)
+
+------------------------------------------------
+Date: November 2026
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-05, ITN-16, ITN-20, ITN-21
+
+Prompt:
+Review the itinerary data model, Mongoose schemas and DTOs with me. How
+should days, activities and transport costs be stored, and how should
+ownership and public/private access be handled?
+
+How the output was used:
+I worked through the structure of my itinerary module with ChatGPT,
+reviewing the proposed changes in the context of my existing NestJS and
+Mongoose code. I used made corrections to resolve schema and
+TypeScript issues and reviewed how the ownership checks separated private
+operations from public access. I ran the backend build locally to check
+the changes.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-10
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07 to ITN-10, GEN-05
+
+Prompt:
+Audit my itinerary module against the Milestone 1 requirements. Identify
+missing functionality and validation issues, particularly for day
+ordering, dates and city references.
+
+How the output was used:
+I used the requirements workbook as the basis for the review and worked
+through the findings by requirement area instead of treating the audit as
+a single implementation task. I compared the proposed changes with the
+expected behaviour for day numbering, the 60-day limit, derived dates,
+city references and pagination. The AI assisted with the corrections; I
+also compared the API contracts and Swagger documentation with the project
+requirements.
+------------------------------------------------
+
+------------------------------------------------
+Date: November 2026
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-10, ITN-12, GEN-08
+
+Prompt:
+Review the activity endpoints and
+compare the upload restrictions with the requirements.
+
+How the output was used:
+I raised the question of where activity image handling belonged in the
+existing module and used the AI review to compare the controller and
+validation logic with the required restrictions. I worked through the
+suggested corrections for the five-image limit, JPG/PNG formats and
+optional activity fields. The discussion helped me identify what needed to
+change in the existing endpoints rather than introduce a separate upload
+flow.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-12
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-14, ITN-16, ITN-18
+
+Prompt:
+Review how itinerary budgets and transport costs are calculated. Check
+the budget breakdown and currency conversion against the requirements,
+including what happens if exchange rates are unavailable.
+
+How the output was used:
+I worked through how the itinerary budget should be broken down by day and
+category and how transport costs fit into that calculation. I used the AI
+review to identify gaps in aggregation, exchange-rate caching and fallback
+behaviour, then used its implementation suggestions to address those
+areas. I checked the resulting behaviour using the backend tests.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-20, ITN-21, GEN-05
+
+Prompt:
+Review public itinerary search and cloning. Check visibility, search
+filters and what happens to the original when a copy is made.
+
+How the output was used:
+I reviewed the expected behaviour of public itineraries and cloning with
+ChatGPT, focusing on access restrictions, independent copies and original-
+author attribution. I used the audit findings to identify where the
+existing search needed country, city and duration filters and pagination
+corrections.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-25, ITN-26
+
+Prompt:
+Check whether my itinerary module reuses the other members' hotel and
+flight search services correctly. How should search dates and locations
+be derived from the itinerary?
+
+How the output was used:
+I worked through the integration boundaries between my itinerary module
+and the hotel and flight modules owned by other members. I reviewed the
+search contracts and discussed how dates, cities and city groups should
+come from the itinerary. I used the suggested implementation changes to
+connect those inputs to the existing search services, keeping provider
+booking logic outside my module.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Backend authentication, module integration and verification
+
+Prompt:
+Help me investigate the authentication, TypeScript and Jest failures
+that appeared while integrating the members' backend modules. Check
+whether the itinerary integrations and the real authentication are
+working together.
+
+How the output was used:
+I ran the integrated backend tests locally and shared the authentication,
+TypeScript and Jest failures for investigation. I worked through the
+proposed fixes for authentication helpers, role guard tests, itinerary
+persistence and integration tests in a separate local copy. I reran the
+relevant suites and used their actual results to assess the integrated
+backend before proceeding with the release.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-23
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: API documentation and backend verification
+
+Prompt:
+Help me review the Swagger validation errors and determine whether any API endpoints require corrections.
+
+How the output was used:
+I shared the Swagger audit results with ChatGPT and discussed the possible causes of the reported errors. Following the diagnostic suggestions, I checked that the latest backend version was running and repeated the audit. The new results showed no remaining path parameter issues. I also verified that the backend build and lint checks passed.
+
+MILESTONE 2 (FRONTEND)
+
+================================================
+Date: 2026-11-30
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: GEN-14 to GEN-17, ITN frontend, flight search
+
+Prompt:
+Help me plan Milestone 2 based on the existing task distribution. How
+should we set up a common Next.js frontend so that each member can work
+on their own pages without conflicting with the others?
+
+How the output was used:
+I decided to align frontend responsibilities with the existing backend
+assignments and took on flight search in addition to my itinerary pages. I
+directed the discussion toward a simpler shared design and worked through
+the Next.js, TypeScript, Tailwind and UI setup. I used AI assistance for
+the foundation, layout and API utilities, and kept the shared setup
+changes separate from my feature work so the other members could build on
+the same foundation.
+================================================
+
+================================================
+Date: 2026-12-05 to 2026-12-01
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08
+
+Prompt:
+Work with me on the itinerary creation and editing pages, using the
+existing backend endpoints. How should the day editor be organized, and
+how can we verify that the main operations work correctly?
+
+How the output was used:
+I worked through the user flow from the personal itinerary list to
+creation and editing, using the existing backend endpoints as the basis
+for the frontend. AI assistance provided components and API integration
+suggestions. I ran the frontend locally and exercised the day editor
+against the real backend, using the results to check the implementation.
+Nine day-editor checks passed.
+================================================
+
+================================================
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-10, ITN-12, GEN-08
+
+Prompt:
+How should the activity editor connect to the existing endpoints,
+including optional fields and image uploads?
+
+How the output was used:
+I reviewed how the activity editor should use the existing activity and
+image-upload endpoints, including which fields were optional. I used
+generated components and API integration assistance to add the editor,
+then ran lint and TypeScript checks. I also used the browser checklist to
+guide functional verification of adding, editing, deleting, uploading and
+persistence. Not all browser checks were confirmed.
+================================================
+
+================================================
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT, Cursor
+Related Requirement: Frontend UI and usability
+
+Prompt:
+The current day and activity editor design is not satisfactory. Help me
+with suggestions for improving the layout while keeping the existing
+functionality.
+
+How the output was used:
+I reviewed the initial editor in the browser and decided that the layout
+needed improvement. I gave feedback on the design and asked that the
+existing functionality be preserved during the redesign. I used ChatGPT to
+feedback to make UI modifications.
+================================================
+
+================================================
+Date: 2026-12-05 to 2026-12-08
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-14, ITN-16, ITN-18, ITN-25, ITN-26
+
+Prompt:
+Review the itinerary editor's budget, transport and provider search
+sections. How can we connect them to the existing backend services and
+keep the interface simple?
+
+How the output was used:
+I worked through how the budget, transport and provider-search sections
+should fit into the itinerary editor without making the interface
+unnecessarily complex. I reviewed the API contracts and used AI-assisted
+implementation suggestions to connect the sections to the backend. I
+exercised the functionality locally as part of the editor and kept the
+provider searches tied to the existing services rather than duplicating
+backend logic.
+================================================
+
+================================================
+Date: 2026-12-06 to 2026-12-08
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-20, ITN-21, GEN-05, GEN-15
+
+Prompt:
+Review the public itinerary discovery page. How should we present search
+filters, itinerary details and the option to clone a public itinerary
+while keeping the UI consistent with the rest of the project?
+
+How the output was used:
+I reviewed the discovery flow and worked through how travelers should
+filter public itineraries, open their details and clone them. I used the
+design suggestions to develop those pages and ran the
+updates locally. I checked the search and details flow against the actual
+backend and reviewed how the interface behaved at different screen widths.
+================================================
+
+================================================
+Date: 2026-12-08 to 2026-12-09
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Flight search, flight booking integration, GEN-01
+
+Prompt:
+Should flight search exist as a standalone page as well as inside
+itineraries? Review the search results and how they connect to the
+flight booking page being developed by another member.
+
+How the output was used:
+I took responsibility for flight search and raised the question of whether
+it should be available both as a standalone page and within an itinerary.
+I worked through the difference between the two flows, used AI assistance
+for the search interface and checked search behaviour with the real
+backend. I also reviewed the booking-route contract supplied by my
+teammate, including flightId and the query parameters, to coordinate the
+handoff without taking over the booking implementation.
+================================================
+
+
+================================================
+Date: 2026-12-10 to 2026-12-11
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Milestone 2 integration and final verification
+
+Prompt:
+Review the integrated frontend and backend before the final release.
+Help me interpret the build and test results, identify any remaining
+integration issues and confirm whether my frontend is ready to merge.
+
+How the output was used:
+I ran the production frontend build locally and provided its output for
+review, including TypeScript and route generation. I used AI assistance to
+interpret the results and investigate compatibility with the other
+members' changes on develop. I also reviewed the backend build and
+regression test results. My release assessment was based on the observed
+checks, with runtime verification treated separately rather than assumed
+from a successful build.
+================================================
