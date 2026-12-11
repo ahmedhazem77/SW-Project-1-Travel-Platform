@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { CardsSkeleton, EmptyState, Notice } from "@/components/flight-bookings/states";
 import { Pagination } from "@/components/flight-bookings/pagination";
@@ -70,6 +71,7 @@ function criteriaFrom(q: Query): SearchCriteria {
 const minor = (major: string) => (major === "" || !Number.isFinite(Number(major)) ? undefined : Math.round(Number(major) * 100));
 
 async function SearchContent({ searchParams }: Pick<PageProps<"/hotels">, "searchParams">) {
+  await connection();
   const q = await searchParams;
   const criteria = criteriaFrom(q);
   const searched = Boolean(criteria.checkIn || criteria.checkOut || criteria.place);

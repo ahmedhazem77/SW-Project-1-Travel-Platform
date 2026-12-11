@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -64,6 +65,7 @@ export default function HotelPage(props: PageProps<"/hotels/[id]">) {
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 async function HotelContent({ params, searchParams }: Pick<PageProps<"/hotels/[id]">, "params" | "searchParams">) {
+  await connection();
   const { id } = await params;
   const q = await searchParams;
   const checkIn = first(q.checkIn) ?? "";
