@@ -135,7 +135,7 @@ export function BookingForm({
         router.replace(checkoutRoute(result.bookingId));
         return;
       }
-      const current = Date.now();
+      const current = new Date().getTime();
       setNow(current);
       if (result.status !== "active" || Date.parse(result.expiresAt) <= current) {
         setHold(null);
