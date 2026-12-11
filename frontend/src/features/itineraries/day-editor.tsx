@@ -9,6 +9,7 @@ import { addDay, updateDay, deleteDay, reorderDays } from "./day-api";
 import { ActivityEditor } from "./activity-editor";
 import { BudgetEditor } from "./budget-editor";
 import { TransportEditor } from "./transport-editor";
+import { BookingLinker, DayBookings } from "./booking-linker";
 import { ProviderSearch } from "./provider-search";
 import { formatSubtotal, groupSubtotal, money, type BudgetSummary, type ConvertedBudget } from "./budget-model";
 import { getReferenceList, type Country, type City } from "./reference";
@@ -145,6 +146,7 @@ export function DayEditor({ itinerary, budgetSummary, converted }: { itinerary: 
     </form>}
     {days.length === 0 && !draft && <div className="rounded-2xl border border-dashed px-6 py-12 text-center"><PlannerIcon name="calendar" className="mx-auto mb-3 size-8 text-muted-foreground"/><h3 className="font-semibold">Your adventure starts here</h3><p className="mt-1 text-sm text-muted-foreground">Add your first destination to start planning.</p></div>}
     <TransportEditor itinerary={itinerary} disabled={busy || !!draft} mutate={mutate} />
+    <BookingLinker itinerary={itinerary} disabled={busy || !!draft} mutate={mutate} />
     <ProviderSearch itinerary={itinerary} cities={cities} />
     {groups.map(group => <div key={group.days[0]._id} className="relative space-y-4">
       <div className="flex items-center gap-3">
@@ -167,6 +169,7 @@ export function DayEditor({ itinerary, budgetSummary, converted }: { itinerary: 
             {day.notes && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{day.notes}</p>}
             <p className="text-xs text-muted-foreground">{day.activities.length} {day.activities.length === 1 ? "activity" : "activities"} <span aria-hidden="true">/</span> {day.budgets.length} {day.budgets.length === 1 ? "budget entry" : "budget entries"}</p>
             <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm font-medium">Day total: {converted?.days.find(row => row.dayId === day._id) ? money(converted.days.find(row => row.dayId === day._id)!.totalMinor, converted.targetCurrency) : budgetSummary ? formatSubtotal(budgetSummary.days.find(row => row.dayId === day._id)?.currencies ?? []) : "Unavailable"}</p>
+            <DayBookings itinerary={itinerary} dayId={day._id} disabled={busy || !!draft} mutate={mutate} />
             <ActivityEditor itineraryId={itinerary._id} day={day} disabled={busy || !!draft} mutate={mutate} />
             <BudgetEditor itineraryId={itinerary._id} day={day} disabled={busy || !!draft} mutate={mutate} />
           </div>

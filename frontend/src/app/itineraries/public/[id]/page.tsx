@@ -12,6 +12,7 @@ import { budgetCategories, categoryRows, currencies, money, formatSubtotal, type
 import { formatTripDate } from "@/features/itineraries/planner-ui";
 import { BudgetCurrencySelector } from "@/features/itineraries/budget-currency-selector";
 import { PublicActions } from "@/features/itineraries/public-actions";
+import { ExportActions } from "@/features/itineraries/export-actions";
 import { getOriginalAuthorName } from "@/features/itineraries/original-author";
 import { getReferenceList, type Country, type City } from "@/features/itineraries/reference";
 
@@ -103,6 +104,7 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
         <p className="flex items-center gap-2"><CalendarDays className="size-4" aria-hidden="true"/>{formatTripDate(itinerary.startDate)} · {days.length} {days.length === 1 ? "day" : "days"}</p>
       </div>
       <PublicActions key={itinerary._id} itineraryId={itinerary._id} ownerId={itinerary.ownerId}/>
+      <ExportActions itineraryId={itinerary._id} />
     </header>
     {referenceError && <p role="status" className="text-sm text-muted-foreground">Some location names could not be loaded.</p>}
     <section className="space-y-5" aria-label="Day-by-day itinerary">
