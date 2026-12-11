@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { CalendarDays, Map as MapIcon, MapPin, Search, User } from "lucide-react";
 
+import { FavouriteButton } from "@/components/favourites/favourite-button";
 import { serverApiFetch } from "@/lib/api.server";
 import { formatTripDate } from "@/features/itineraries/planner-ui";
 import { getReferenceList, type City, type Country } from "@/features/itineraries/reference";
@@ -225,9 +226,12 @@ async function ItineraryResults({
                   key={itinerary._id}
                   className="space-y-4 rounded-xl border bg-card p-5 shadow-sm"
                 >
-                  <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    Public itinerary
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                      Public itinerary
+                    </span>
+                    <FavouriteButton type="itinerary" id={itinerary._id} label={itinerary.title} />
+                  </div>
 
                   <h2 className="text-xl font-semibold">
                     <Link

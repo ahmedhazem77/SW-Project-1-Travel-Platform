@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatMoney, plural } from "@/lib/hotels/format";
 import { hotelRoutes } from "@/lib/hotels/routes";
 import type { SearchItem } from "@/lib/hotels/types";
+import { FavouriteButton } from "@/components/favourites/favourite-button";
 import { RatingSummary } from "./rating";
 
 export function HotelCard({ item, stayQuery, nights }: { item: SearchItem; stayQuery: string; nights: number }) {
@@ -31,7 +32,10 @@ export function HotelCard({ item, stayQuery, nights }: { item: SearchItem; stayQ
               {"★".repeat(hotel.starClass)} {hotel.starClass}-star · {hotel.address}
             </p>
           </div>
-          <RatingSummary rating={item.rating} />
+          <div className="flex items-center gap-3">
+            <RatingSummary rating={item.rating} />
+            <FavouriteButton type="hotel" id={hotel.id} label={hotel.name} />
+          </div>
         </div>
         {hotel.amenities.length > 0 && (
           <p className="text-xs text-muted-foreground">{hotel.amenities.slice(0, 5).join(" · ")}</p>

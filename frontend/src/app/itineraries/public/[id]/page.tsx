@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, Clock, MapPin, Wallet } from "lucide-react";
+import { FavouriteButton } from "@/components/favourites/favourite-button";
 import { ApiError } from "@/lib/api";
 import { serverApiFetch } from "@/lib/api.server";
 import type { Itinerary } from "@/features/itineraries/types";
@@ -91,7 +92,10 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
   return <div className="space-y-8">
     <header className="space-y-5 rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
       <span className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">Public itinerary · Read-only</span>
-      <h1 className="break-words text-3xl font-bold tracking-tight sm:text-4xl">{itinerary.title}</h1>
+      <div className="flex items-start gap-3">
+        <h1 className="break-words text-3xl font-bold tracking-tight sm:text-4xl">{itinerary.title}</h1>
+        <FavouriteButton type="itinerary" id={itinerary._id} label={itinerary.title} />
+      </div>
       {itinerary.author && <p className="text-muted-foreground">By {itinerary.author.name}</p>}
       {itinerary.clonedFromId && <p className="text-sm text-muted-foreground">{originalAuthor ? `Original author: ${originalAuthor}` : "Adapted from another itinerary; original author name unavailable."}</p>}
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">

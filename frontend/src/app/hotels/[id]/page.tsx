@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Pagination } from "@/components/flight-bookings/pagination";
 import { CardsSkeleton, EmptyState, Notice } from "@/components/flight-bookings/states";
 import { ImageGallery } from "@/components/media/image-gallery";
+import { FavouriteButton } from "@/components/favourites/favourite-button";
 import { ReportButton } from "@/components/reports/report-button";
 import { RatingSummary, Stars } from "@/features/hotels/rating";
 import { RoomPicker } from "@/features/hotels/room-picker";
@@ -93,7 +94,10 @@ async function HotelContent({ params, searchParams }: Pick<PageProps<"/hotels/[i
   return (
     <>
       <header className="grid gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">{hotel.name}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-3xl font-bold tracking-tight">{hotel.name}</h1>
+          <FavouriteButton type="hotel" id={hotel.id} label={hotel.name} />
+        </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span aria-label={`${hotel.starClass}-star hotel`}>{"★".repeat(hotel.starClass)} {hotel.starClass}-star</span>
           <span className="inline-flex items-center gap-1"><MapPin className="size-4" aria-hidden="true" />{hotel.address}</span>
