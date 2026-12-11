@@ -6,7 +6,7 @@ const R = ROOT + '/dist/';
 const { NestFactory } = require(ROOT + '/node_modules/@nestjs/core');
 const { Types } = require(ROOT + '/node_modules/mongoose');
 const { AppModule } = require(R + 'app.module');
-const { FlightBookingsService } = require(R + 'flight-bookings/flight-bookings.service');
+const { FlightBookingGateway } = require(R + 'payments/gateways/flight-booking.gateway');
 const { BookingLifecycleService } = require(R + 'hotel-bookings/booking-lifecycle.service');
 (async () => {
   const [type, id, owner, amount, cur] = process.argv.slice(2);
@@ -19,7 +19,7 @@ const { BookingLifecycleService } = require(R + 'hotel-bookings/booking-lifecycl
   await conn.collection('payments').updateOne(filter, { $set: { userId: new Types.ObjectId(owner), amountMinor: +amount, currency: cur, status: 'SUCCEEDED', stripePaymentIntentId: 'pi_e2e_' + pid, failureMessage: null, bookingSettled: true, updatedAt: new Date() }, $setOnInsert: { _id: pid, attempts: 1, refundedMinor: 0, settleAttempts: 0, createdAt: new Date() } }, { upsert: true });
   const stored = await conn.collection('payments').findOne(filter); pid.constructor; const payId = String(stored._id);
   const out = type === 'flight'
-    ? await app.get(FlightBookingsService).confirmPayment({ bookingId: id, ownerId: new Types.ObjectId(owner), paymentId: payId, amountMinor: +amount, currency: cur })
+    ? { disposition: await app.get(FlightBookingGateway).confirmPayment({ bookingId: id, userId: owner, paymentId: payId, amountMinor: +amount, currency: cur }) }
     : await app.get(BookingLifecycleService).confirmPayment({ bookingId: new Types.ObjectId(id), ownerId: new Types.ObjectId(owner), paymentId: payId, amount: +amount, currency: cur });
   console.log(out.disposition);
   await app.close(); process.exit(0);
