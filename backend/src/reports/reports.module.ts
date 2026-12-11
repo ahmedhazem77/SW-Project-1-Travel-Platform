@@ -7,6 +7,7 @@ import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminModerationAdapter } from './admin-moderation.adapter';
 import { AdminAuditLogger } from '../admin/moderation-audit.logger';
+import { AuditModule } from '../admin/audit.module';
 import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema } from './audit/audit-logger';
 import { ModerationService } from './moderation.service';
 import { NotificationSenderModule } from './notifications/notification-sender.module';
@@ -20,6 +21,7 @@ import { ReportsService } from './reports.service';
  */
 @Module({
   imports: [
+    AuditModule,
     BlogModule,
     CommentsModule,
     ReviewsModule,

@@ -114,7 +114,7 @@ r = await up(t, 1, Buffer.from('<?php echo 1;'), 'image/png');
 check('GEN-08', 'non-image bytes rejected', r.status === 400 || r.status === 415, j(r));
 r = await g.get(`/posts/${P}`);
 const pim = r.data.images ?? [];
-check('BLG-10', 'image URL served', pim.length >= 1 && (await fetch((pim[0].url ?? pim[0]).startsWith('http') ? (pim[0].url ?? pim[0]) : 'http://localhost:3000' + (pim[0].url ?? pim[0]))).status === 200, j(pim));
+check('BLG-10', 'image URL served', pim.length >= 1 && (await fetch((pim[0].url ?? pim[0]).startsWith('http') ? (pim[0].url ?? pim[0]) : new URL(process.env.API_URL ?? 'http://localhost:4000/api').origin + (pim[0].url ?? pim[0]))).status === 200, j(pim));
 r = await t.del(`/posts/${P}/images/${id(pim[0])}`);
 check('BLG-10', 'remove image', r.status === 200 || r.status === 204, j(r));
 

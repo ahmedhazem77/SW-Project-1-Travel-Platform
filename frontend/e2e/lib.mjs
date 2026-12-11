@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-export const BASE = process.env.API_URL ?? 'http://localhost:3000/api';
+export const BASE = process.env.API_URL ?? 'http://localhost:4000/api';
 export const WEB = process.env.WEB_URL ?? 'http://localhost:3100';
 const here = path.dirname(fileURLToPath(import.meta.url));
 

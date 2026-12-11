@@ -22,7 +22,7 @@ Software Project I — Winter 2026
 Next.js app in `frontend/`. It forwards `/api/*` to the NestJS backend and keeps the session in httpOnly cookies.
 
 ```shell
-cd backend && npm install && npm run start:dev     # http://localhost:3000
+cd backend && npm install && npm run start:dev     # http://localhost:4000
 cd frontend && npm install
 cp .env.example .env.local                          # set BACKEND_URL and the Stripe test publishable key
 npm run dev -- -p 3001                              # http://localhost:3001

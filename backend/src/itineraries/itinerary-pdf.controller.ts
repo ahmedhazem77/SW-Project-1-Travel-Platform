@@ -5,7 +5,7 @@ import {
   Res,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiProduces, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiProduces, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import {
@@ -22,6 +22,7 @@ export class ItineraryPdfController {
 
   @Get()
   @OptionalAuth()
+  @ApiOperation({ security: [{}, { cookie: [] }] })
   @ApiProduces('application/pdf')
   @ApiResponse({
     status: 200,

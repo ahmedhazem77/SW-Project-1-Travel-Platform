@@ -12,7 +12,7 @@ import {
 } from "@/components/flight-bookings/change-flight-dialog";
 import { CancelBookingDialog } from "@/components/flight-bookings/cancel-booking-dialog";
 import { FlightLeg, legLabel } from "@/components/flight-bookings/flight-leg";
-import { RefundStatusList } from "@/components/flight-bookings/refund-status-placeholder";
+import { RefundStatusList } from "@/components/payments/refund-status-badge";
 import { CardsSkeleton, Notice } from "@/components/flight-bookings/states";
 import { BookingStatusBadge } from "@/components/flight-bookings/status-badge";
 import { getMyBooking, redirectIfLoggedOut } from "@/lib/flight-bookings/api.server";

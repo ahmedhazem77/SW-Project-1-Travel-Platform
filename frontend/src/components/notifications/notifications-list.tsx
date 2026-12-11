@@ -13,26 +13,46 @@ export function NotificationsList() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async (pageNumber: number) => {
-    setLoading(true);
-    setError(null);
-    try {
-      setData(await apiFetch<NotificationPage>(`/notifications?page=${pageNumber}`));
-      setPage(pageNumber);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        window.location.assign("/login?next=/notifications");
-        return;
-      }
-      setError(err instanceof ApiError ? err.message : "Could not load notifications.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    (pageNumber: number, isCurrent: () => boolean = () => true) => {
+      return apiFetch<NotificationPage>(`/notifications?page=${pageNumber}`)
+        .then((result) => {
+          if (!isCurrent()) return;
+          setData(result);
+          setPage(pageNumber);
+        })
+        .catch((err) => {
+          if (!isCurrent()) return;
+          if (err instanceof ApiError && err.status === 401) {
+            window.location.assign("/login?next=/notifications");
+            return;
+          }
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : "Could not load notifications."
+          );
+        })
+        .finally(() => {
+          if (isCurrent()) setLoading(false);
+        });
+    },
+    []
+  );
 
   useEffect(() => {
-    void load(1);
+    let active = true;
+    void load(1, () => active);
+    return () => {
+      active = false;
+    };
   }, [load]);
+
+  function changePage(pageNumber: number) {
+    setLoading(true);
+    setError(null);
+    void load(pageNumber);
+  }
 
   async function markRead(item: Notification) {
     if (item.isRead) return;
@@ -103,13 +123,13 @@ export function NotificationsList() {
           </ul>
           {data.totalPages > 1 && (
             <div className="flex items-center justify-between">
-              <Button variant="outline" size="sm" onClick={() => void load(page - 1)} disabled={page <= 1 || loading}>
+              <Button variant="outline" size="sm" onClick={() => changePage(page - 1)} disabled={page <= 1 || loading}>
                 Previous
               </Button>
               <span className="text-sm text-muted-foreground">
                 Page {page} of {data.totalPages}
               </span>
-              <Button variant="outline" size="sm" onClick={() => void load(page + 1)} disabled={page >= data.totalPages || loading}>
+              <Button variant="outline" size="sm" onClick={() => changePage(page + 1)} disabled={page >= data.totalPages || loading}>
                 Next
               </Button>
             </div>

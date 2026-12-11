@@ -146,7 +146,7 @@ npm install
 npm run build && npm run lint
 npm run test:blog          # 281 tests, in-memory MongoDB, no Atlas needed
 npm run seed:reference     # needs MONGODB_URI; second run inserts 0 and updates 0
-npm run start:dev          # Swagger at http://localhost:3000/api/docs
+npm run start:dev          # Swagger at http://localhost:4000/api/docs
 ```
 
 In Swagger, until Member 1's login is merged, protected routes take the headers `x-user-id` (any 24-hex id) and `x-user-role` (`user` by default, or `admin`, `airline_moderator`, `hotel_moderator`).

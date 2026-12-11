@@ -83,7 +83,7 @@ r = await t.get(`/itineraries/${I}`);
 const imgs = r.data.days.find((d) => id(d) === D[0]).activities[0].images ?? [];
 check('ITN-12', 'image listed with URL', imgs.length >= 1 && (imgs[0].url ?? imgs[0]).toString().length > 3, j(imgs));
 const imgUrl = imgs[0]?.url ?? imgs[0];
-if (imgUrl) { const res = await fetch(imgUrl.startsWith('http') ? imgUrl : 'http://localhost:3000' + imgUrl); check('GEN-08', 'image served by URL', res.status === 200, String(res.status) + ' ' + imgUrl); }
+if (imgUrl) { const res = await fetch(imgUrl.startsWith('http') ? imgUrl : new URL(process.env.API_URL ?? 'http://localhost:4000/api').origin + imgUrl); check('GEN-08', 'image served by URL', res.status === 200, String(res.status) + ' ' + imgUrl); }
 r = await t.del(`/itineraries/${I}/days/${D[0]}/activities/${id(A1)}/images/${id(imgs[0])}`);
 check('ITN-12', 'remove image', r.status === 200 || r.status === 204, j(r));
 
