@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UsePipes,
 } from '@nestjs/common';
@@ -29,7 +30,7 @@ import { Auth, CurrentUser, OptionalAuth, Role } from '../common/auth-placeholde
 import type { AuthUser } from '../common/auth-placeholders';
 import { ApiPaginatedResponse, Paginated } from '../common/pagination';
 import { AppValidationPipe } from '../common/validation.pipe';
-import { CreateReviewDto, ListReviewsQueryDto, ReviewDto, UpdateReviewDto } from './dto/review.dto';
+import { CreateReviewDto, ReplyReviewDto, ListReviewsQueryDto, ReviewDto, UpdateReviewDto } from './dto/review.dto';
 import { ReviewsService } from './reviews.service';
 
 const INVALID = { description: 'Invalid ObjectId or invalid input' };
@@ -120,6 +121,33 @@ export class ReviewsController {
     @Body() dto: UpdateReviewDto,
   ): Promise<ReviewDto> {
     return this.reviews.update(id, user, dto);
+  }
+
+  @Put('reviews/:id/reply')
+  @Auth(Role.HOTEL_MODERATOR)
+  @ApiOperation({ summary: 'HTL-26: Assigned hotel moderator replies to a review (replaces any earlier reply)' })
+  @ApiParam({ name: 'id', type: String, description: 'Review id' })
+  @ApiOkResponse({ type: ReviewDto })
+  @ApiBadRequestResponse(INVALID)
+  @ApiForbiddenResponse({ description: 'Not assigned to the review\'s hotel' })
+  @ApiNotFoundResponse({ description: 'Review not found or hidden' })
+  reply(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ReplyReviewDto,
+  ): Promise<ReviewDto> {
+    return this.reviews.setReply(id, user, dto.text);
+  }
+
+  @Delete('reviews/:id/reply')
+  @Auth(Role.HOTEL_MODERATOR)
+  @ApiOperation({ summary: 'HTL-26: Assigned hotel moderator removes their reply' })
+  @ApiParam({ name: 'id', type: String, description: 'Review id' })
+  @ApiOkResponse({ type: ReviewDto })
+  @ApiForbiddenResponse({ description: 'Not assigned to the review\'s hotel' })
+  @ApiNotFoundResponse({ description: 'Review not found or hidden' })
+  removeReply(@Param('id', ParseObjectIdPipe) id: Types.ObjectId, @CurrentUser() user: AuthUser): Promise<ReviewDto> {
+    return this.reviews.setReply(id, user, null);
   }
 
   @Delete('reviews/:id')

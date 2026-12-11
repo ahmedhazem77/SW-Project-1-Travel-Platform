@@ -73,6 +73,7 @@ export type Review = {
   stayMonth: string;
   createdAt: string;
   editedAt: string | null;
+  reply?: { text: string; repliedAt: string } | null;
 };
 
 export type Paginated<T> = { data: T[]; page: number; limit: number; total: number; totalPages: number };

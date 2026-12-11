@@ -8,6 +8,8 @@ import {
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 import { Types } from 'mongoose';
+import { ModeratorAssignmentsService } from '../admin/moderator-assignments.service';
+import { ProviderType } from '../enums/provider-type.enum';
 import { Role } from '../common/auth-placeholders';
 import type { AuthUser } from '../common/auth-placeholders';
 import { Paginated, toPaginated } from '../common/pagination';
@@ -32,6 +34,7 @@ export class ReviewsService {
     private readonly eligibility: HotelReviewEligibility,
     private readonly hotels: HotelDirectory,
     private readonly read: ReviewReadService,
+    private readonly assignments: ModeratorAssignmentsService,
   ) {}
 
   /**
@@ -146,6 +149,20 @@ export class ReviewsService {
         session,
       );
     });
+  }
+
+  /** HTL-26: the moderator assigned to the review's hotel sets or replaces the public reply. */
+  async setReply(reviewId: Types.ObjectId, user: AuthUser, text: string | null): Promise<ReviewDto> {
+    const review = await this.reviews.findById(reviewId).lean<Review>();
+    if (!review || review.isHidden) throw new NotFoundException('Review not found');
+    if (!(await this.assignments.isAssigned(user.id.toString(), ProviderType.HOTEL, review.hotel.toString()))) {
+      throw new ForbiddenException('You can only reply for your assigned hotel');
+    }
+    const reply = text === null ? null : { text, repliedAt: new Date(), repliedBy: user.id };
+    const updated = await this.reviews
+      .findByIdAndUpdate(reviewId, { $set: { reply } }, { returnDocument: 'after' })
+      .lean<Review>();
+    return (await this.read.toDtos([updated!]))[0];
   }
 
   // ---------------------------------------------------------------- used by ModerationService

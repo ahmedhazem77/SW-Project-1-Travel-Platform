@@ -297,6 +297,19 @@ await step('HTL-23', 'review after backdated stay: submit, edit, delete via UI',
   await t.fill('#review-comment', 'Great UI stay'); await t.click('button:has-text("Submit review")'); await t.waitForTimeout(2000);
   if (!/Great UI stay/.test(await t.locator('body').innerText())) throw new Error('review not shown');
   await shot(t, 'hotel-review-1280');
+  const hmr = await session([ctx.hotelMod.email, ctx.modPw]);
+  await step('HTL-26', 'hotel moderator replies to review in UI; guest sees reply', async () => {
+    await visit(hmr, '/hotel/reviews', 'Great UI stay');
+    await hmr.fill('textarea[aria-label^="Reply to"]', 'Thanks for staying, UI guest');
+    await hmr.click('button:has-text("Post reply")'); await hmr.waitForTimeout(1800);
+    if (!/Your reply/.test(await hmr.locator('body').innerText())) throw new Error('reply not shown to moderator');
+    await shot(hmr, 'hotel-reviews-reply-1280');
+    await visit(t, `/hotels/${ctx.hotelId}`, 'Reply from the hotel');
+    if (!/Thanks for staying, UI guest/.test(await t.locator('body').innerText())) throw new Error('reply not public');
+    await visit(hmr, '/hotel/reviews'); await hmr.click('button:has-text("Delete reply")'); await hmr.waitForTimeout(1500);
+    if (/Your reply/.test(await hmr.locator('body').innerText())) throw new Error('reply not deleted');
+  });
+  await visit(t, `/hotels/bookings/${id}`);
   await t.click('button:has-text("Edit review")'); await t.fill('#review-comment', 'Edited UI stay'); await t.click('button:has-text("Save changes")'); await t.waitForTimeout(1800);
   if (!/Edited UI stay/.test(await t.locator('body').innerText())) throw new Error('edit not shown');
   await t.click('button:has-text("Delete review")'); await t.click('button:has-text("Yes, delete")'); await t.waitForTimeout(1800);

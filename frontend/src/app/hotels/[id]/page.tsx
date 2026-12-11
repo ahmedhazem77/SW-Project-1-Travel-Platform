@@ -237,6 +237,12 @@ async function Reviews({ hotel, page, hrefFor }: { hotel: Hotel; page: number; h
                     <Stars value={review.rating} />
                   </div>
                   {review.comment && <p className="whitespace-pre-line break-words text-sm">{review.comment}</p>}
+                  {review.reply && (
+                    <div className="rounded-lg border-l-2 border-primary bg-muted/50 px-3 py-2 text-sm">
+                      <p className="text-xs font-medium text-muted-foreground">Reply from the hotel</p>
+                      <p className="whitespace-pre-line break-words">{review.reply.text}</p>
+                    </div>
+                  )}
                   <div className="-ml-2">
                     <ReportButton targetType="review" targetId={review.id} authorId={review.reviewer.id} />
                   </div>

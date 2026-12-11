@@ -12,6 +12,7 @@ const ITEMS = [
   { href: "/hotel/rooms", label: "Rooms" },
   { href: "/hotel/calendar", label: "Calendar" },
   { href: "/hotel/reservations", label: "Reservations" },
+  { href: "/hotel/reviews", label: "Reviews" },
 ];
 
 export default function HotelLayout({ children }: { children: ReactNode }) {

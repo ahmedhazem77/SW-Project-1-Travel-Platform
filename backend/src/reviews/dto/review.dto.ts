@@ -49,6 +49,23 @@ export class ListReviewsQueryDto extends PaginationQueryDto {
   sort?: ReviewSort;
 }
 
+/** PUT /reviews/:id/reply */
+export class ReplyReviewDto {
+  @ApiProperty({ minLength: 1, maxLength: 1000, example: 'Thank you for staying with us!' })
+  @Transform(trim)
+  @IsString()
+  @Length(1, 1000)
+  text: string;
+}
+
+export class ReviewReplyDto {
+  @ApiProperty({ example: 'Thank you for staying with us!' })
+  text: string;
+
+  @ApiProperty({ example: '2026-11-15T10:30:00.000Z' })
+  repliedAt: Date;
+}
+
 /** Public review. Never contains the booking id, rooms or price. */
 export class ReviewDto {
   @ApiProperty({ example: '6738c1d2e3f4a5b6c7d8e9f0' })
@@ -74,6 +91,9 @@ export class ReviewDto {
 
   @ApiProperty({ nullable: true, type: Date, description: 'Set if the reviewer edited the review', example: null })
   editedAt: Date | null;
+
+  @ApiProperty({ type: ReviewReplyDto, nullable: true, description: 'HTL-26: hotel moderator reply' })
+  reply: ReviewReplyDto | null;
 }
 
 /** Rating of one hotel: average of visible reviews (1 decimal), null when there are none. */
