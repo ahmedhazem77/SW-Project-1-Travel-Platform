@@ -30,6 +30,7 @@ import { MediaModule } from './media/media.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { ReferenceModule } from './reference/reference.module';
+import { FavouritesModule } from './favourites/favourites.module';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
@@ -115,6 +116,8 @@ import type {
     TicketsModule,
 
     ReferenceModule,
+
+    FavouritesModule,
   ],
   controllers: [AppController],
   
