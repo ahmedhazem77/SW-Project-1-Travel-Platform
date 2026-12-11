@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiFetch } from "@/lib/api";
 
@@ -8,9 +8,22 @@ export function VerifyEmailStatus({ token }: { token: string }) {
   const [state, setState] = useState<"working" | "ok" | "error">("working");
   const [message, setMessage] = useState("");
 
+  const verification = useRef<{
+    token: string;
+    request: Promise<unknown>;
+  } | null>(null);
+
   useEffect(() => {
     let cancelled = false;
-    apiFetch(`/auth/verify-email?token=${encodeURIComponent(token)}`)
+
+    if (verification.current?.token !== token) {
+      verification.current = {
+        token,
+        request: apiFetch(`/auth/verify-email?token=${encodeURIComponent(token)}`),
+      };
+    }
+
+    verification.current.request
       .then(() => !cancelled && setState("ok"))
       .catch((err) => {
         if (cancelled) return;
