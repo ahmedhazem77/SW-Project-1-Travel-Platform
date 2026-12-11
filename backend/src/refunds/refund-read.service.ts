@@ -10,10 +10,10 @@ export class RefundReadService {
   constructor(@InjectModel(Refund.name) private readonly refunds: Model<RefundDocument>) {}
 
   /** Call only after booking authorization; also scope to the booking owner. */
-  async listForBooking(type: BookingType, bookingId: string, ownerId: string): Promise<BookingRefundDto[]> {
+  async listForBooking(type: BookingType, bookingId: string | string[], ownerId: string): Promise<BookingRefundDto[]> {
     const rows = await this.refunds.find({
       bookingType: type,
-      bookingId: new Types.ObjectId(bookingId),
+      bookingId: { $in: [bookingId].flat().map((id) => new Types.ObjectId(id)) },
       userId: new Types.ObjectId(ownerId),
     }).sort({ createdAt: -1, _id: -1 }).lean();
     return rows.map((row) => ({

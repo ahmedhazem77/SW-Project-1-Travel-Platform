@@ -30,6 +30,7 @@ export type FlightActionKind =
   | 'cancellation-notification'
   | 'expiry-notification'
   | 'schedule-change-notification'
+  | 'change-notification'
   | 'refund-request'
   | 'expiry-intent-cancellation';
 

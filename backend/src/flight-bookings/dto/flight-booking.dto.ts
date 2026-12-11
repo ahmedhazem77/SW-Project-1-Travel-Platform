@@ -19,6 +19,8 @@ import {
 } from 'class-validator';
 import { PageMetaDto, PaginationQueryDto } from '../../flights/dto/pagination.dto';
 import { CabinClass } from '../../flights/schemas/flight.schema';
+import { FlightChangeResponseDto } from './flight-change.dto';
+import { SeatRequestDto } from './flight-seat.dto';
 import { CancelledBy, FlightBookingStatus } from '../schemas/flight-booking.schema';
 
 export class PassengerInputDto {
@@ -78,6 +80,14 @@ export class CreateFlightBookingDto {
   @ValidateNested({ each: true })
   @Type(() => ExtraBaggageInputDto)
   baggage?: ExtraBaggageInputDto[];
+
+  @ApiPropertyOptional({ type: [SeatRequestDto], description: 'FLT-28: seats to take with the booking. Can also be chosen later.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(400)
+  @ValidateNested({ each: true })
+  @Type(() => SeatRequestDto)
+  seats?: SeatRequestDto[];
 }
 
 export enum BookingGroup {
@@ -165,6 +175,21 @@ export class RefundActionDto {
   deliveryStatus: 'pending' | 'delivered';
 }
 
+export class SeatAssignmentDto {
+  @ApiProperty() passengerIndex: number;
+  @ApiProperty() legIndex: number;
+  @ApiProperty({ example: '12A' }) seat: string;
+}
+
+export class BookingChangeDto {
+  @ApiProperty() changeId: string;
+  @ApiProperty() changedAt: Date;
+  @ApiProperty() legIndex: number;
+  @ApiProperty({ description: 'Flight number the leg had before' }) fromFlightNumber: string;
+  @ApiProperty() fromDepartureUtc: Date;
+  @ApiProperty({ description: 'Positive: the user paid more. Negative: the user was refunded.' }) differenceMinor: number;
+}
+
 export class FlightBookingResponseDto {
   @ApiProperty() id: string;
   @ApiProperty() bookingReference: string;
@@ -178,6 +203,8 @@ export class FlightBookingResponseDto {
   @ApiProperty() totalPriceMinor: number;
   @ApiProperty() currency: string;
   @ApiProperty({ description: 'Pay before this time or the booking expires' }) paymentDeadline: Date;
+  @ApiProperty({ type: [SeatAssignmentDto], description: 'FLT-28' }) seats: SeatAssignmentDto[];
+  @ApiProperty({ type: [BookingChangeDto], description: 'FLT-27: flight changes already made' }) changes: BookingChangeDto[];
   @ApiProperty({ type: AcceptedPolicyDto }) acceptedPolicy: AcceptedPolicyDto;
   @ApiPropertyOptional() confirmedAt?: Date;
   @ApiPropertyOptional({ type: CancellationDto }) cancellation?: CancellationDto;
@@ -186,6 +213,9 @@ export class FlightBookingResponseDto {
 }
 
 export class FlightBookingDetailDto extends FlightBookingResponseDto {
+  @ApiPropertyOptional({ type: () => FlightChangeResponseDto, description: 'FLT-27: a flight change waiting for payment' })
+  pendingChange?: FlightChangeResponseDto;
+
   @ApiProperty({ type: [BookingRefundDto], description: 'Recorded Stripe refund statuses (PAY-03); empty until a refund record exists' })
   refunds: BookingRefundDto[];
 }
