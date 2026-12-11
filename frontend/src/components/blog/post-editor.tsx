@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ImageUploader, uploadErrorMessage } from "@/components/media/image-uploader";
 import { ApiError, apiFetch } from "@/lib/api";
+import { PostItineraryPicker } from "./post-itinerary-picker";
 import { refreshPostCaches } from "@/lib/blog/actions";
 import { blogRoutes } from "@/lib/blog/routes";
 import {
@@ -421,6 +422,8 @@ function EditorForm({
           <p className="text-xs text-muted-foreground">Images are uploaded when you create the post.</p>
         </section>
       )}
+
+      {post && !hidden && <PostItineraryPicker postId={post.id} current={post.itinerary ?? null} />}
 
       {post && !hidden && (
         <section aria-labelledby="images-heading" className="grid gap-3">
