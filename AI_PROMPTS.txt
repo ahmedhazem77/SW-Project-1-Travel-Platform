@@ -373,7 +373,8 @@ and media work.
 ------------------------------------------------
 
 MEMBER 4: Yassin Fady Mahmoud (payments, refunds, notifications)
- 
+
+Nilestone 1:
 ----------------------------------------------
 Date: 2026-11-15
 Student: Yassin (Member 4)
@@ -504,6 +505,96 @@ Approved both PRs after reading the changed files myself. Told Member 2
 that the refund blocker in #25 was already fixed by PR #23. Found that
 main.ts is missing rawBody: true (needed for the Stripe webhook signature)
 and reported it to the file's owner.
+----------------------------------------------
+
+Milestone 2:
+
+----------------------------------------------
+Date: 2026-12-08
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+
+Prompt:
+Read the Milestone 2 assignments and the reviewed requirements and
+explain what Member 4 has to build for the frontend. Then check that my
+local repo matches develop and that my backend still works after all the
+merges, before I start.
+
+How the output was used:
+Used it to make my Milestone 2 checklist: shared checkout (policies,
+acceptance, Stripe payment, retry, expiry, confirmation), refund status
+badge, notification bell. Fixed my local .env (new keys from
+.env.example) and the Atlas IP access list, then ran the backend tests
+and lint myself (170 tests passed) before writing any frontend code.
+----------------------------------------------
+
+----------------------------------------------
+Date: 2026-12-08
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, GEN-01
+
+Prompt:
+Test my payment, refund and notification endpoints end to end with my
+own test user only, without changing anyone else's code or data: a hotel
+and a flight booking, paying before accepting the policies, a declined
+card with retry, the 10-minute hold expiry, and cancellation refunds.
+Write down the exact response shapes the frontend will need.
+
+How the output was used:
+All cases passed (declined -> retry -> confirmed, expiry cancels the
+PaymentIntent, refunds REFUNDED). Used the recorded response shapes
+(money in cents, pending vs pending_payment, paymentId in 402/409
+answers) to design the frontend. Cancelled every test booking afterwards
+and told Members 3 and 6 about them.
+----------------------------------------------
+
+----------------------------------------------
+Date: 2026-12-08
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-03, GEN-01, GEN-05
+
+Prompt:
+Using Member 5's shared frontend setup (apiFetch, shadcn components),
+build a reusable refund status badge for the booking details pages and
+a notification bell for the navbar: unread count that refreshes, a
+paginated list (10 per page), mark one / mark all as read, and loading,
+error and empty states.
+
+How the output was used:
+Reviewed both components and kept them in my own folders
+(components/payments, components/notifications). ESLint flagged setState
+inside useEffect, so we changed the bell to update state only when the
+backend answers or on clicks. Tested both in the browser on a temporary
+page that was deleted before committing. Sent Members 3 and 6 the badge
+props and asked Member 1 to place the bell in the navbar.
+----------------------------------------------
+
+----------------------------------------------
+Date: 2026-12-09
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-04
+
+Prompt:
+Build the shared checkout page /checkout/[type]/[bookingId] for hotels
+and flights and a confirmation page. Show the booking summary in the
+platform currency, the provider policies with an acceptance checkbox
+that blocks payment, a 10-minute countdown, and a Stripe Elements card
+form so card details never reach our backend. Handle declined cards with
+retry, expiry, already-paid bookings and page reloads.
+
+How the output was used:
+Checked the Next.js 16 docs in node_modules first (params is a Promise
+and must be read inside Suspense with Cache Components). Reviewed every
+file, ran tsc and eslint (no errors) and replaced the deprecated
+FormEvent type. Tested in the browser with Stripe test cards: payment
+blocked before acceptance, incomplete card, declined card -> retry ->
+confirmation, and a flight payment. Cancelled all test bookings and
+checked the refunds, the room and the seats afterwards. Only added the
+two Stripe packages to the shared frontend package.json.
 ----------------------------------------------
  
 Date: 2026-12-03
