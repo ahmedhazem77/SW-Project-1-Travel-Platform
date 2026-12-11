@@ -2,6 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 import { ApiError } from "@/lib/api";
+import { getCurrentUser } from "@/lib/auth";
 import { serverApiFetch } from "@/lib/api.server";
 import { loginHref } from "./routes";
 import { isObjectId } from "./rules";
@@ -17,10 +18,9 @@ import type {
  * Server-side reads for the flight booking pages. All of them run per request
  * (booking data is private and changes with payments), so nothing is cached.
  *
- * Login: until Member 1's auth helpers exist, a missing or expired session
- * (401) sends the user to the login page with a link back here. A session
- * whose access token expired but whose refresh token is still valid is not
- * refreshed yet: Member 1's helper will do that.
+ * Login: a missing or ended session (401) sends the user to the login page
+ * with a link back here. An expired access token is refreshed by Member 1's
+ * proxy before the page renders.
  */
 
 /** `at` is when the response arrived, used as "now" for deadline checks while rendering. */
@@ -42,16 +42,21 @@ export function redirectIfLoggedOut(result: Settled<unknown>, returnTo: string):
   if (!result.ok && result.status === 401) redirect(loginHref(returnTo));
 }
 
-export type Viewer = { id: string; name: string; role: string };
+export type Viewer = { id: string; name: string; role: string; mustChangePassword: boolean };
 
-/** The logged-in user from Member 1's GET /auth/me, or a failed result. */
+/**
+ * The logged-in user from Member 1's getCurrentUser(). No user (logged out,
+ * or refused with 401/403) is reported as 401 so the page sends them to login.
+ */
 export async function getViewer(): Promise<Settled<Viewer>> {
-  const result = await settle(
-    serverApiFetch<{ _id: string; name: string; role: string }>("/auth/me", true),
-  );
-  return result.ok
-    ? { ...result, data: { id: result.data._id, name: result.data.name, role: result.data.role } }
-    : result;
+  const result = await settle(getCurrentUser());
+  if (!result.ok) return result;
+  const user = result.data;
+  if (!user) return { ok: false, status: 401 };
+  return {
+    ...result,
+    data: { id: user.id, name: user.name, role: user.role, mustChangePassword: user.mustChangePassword },
+  };
 }
 
 /** Public flight details (FLT-17). Null when the id is invalid or unknown. */

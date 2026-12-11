@@ -65,9 +65,14 @@ async function BookContent({ searchParams }: Pick<PageProps<"/flights/book">, "s
   if (!viewer.ok) {
     return (
       <Notice kind="error" title="We could not check your account">
-        {viewer.status === 403
-          ? "You need to change your password before you can book."
-          : "The service is not responding. Please try again in a moment."}
+        The service is not responding. Please try again in a moment.
+      </Notice>
+    );
+  }
+  if (viewer.data.mustChangePassword) {
+    return (
+      <Notice kind="error" title="We could not check your account">
+        You need to change your password before you can book.
       </Notice>
     );
   }
