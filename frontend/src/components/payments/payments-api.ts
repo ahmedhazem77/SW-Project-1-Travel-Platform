@@ -24,6 +24,7 @@ export type CheckoutBooking = {
   expiresAt: string | null; // end of the 10-minute hold
   reference: string | null;
   policiesAccepted: boolean;
+  detailsId?: string; // booking to open afterwards, when id is a flight change
 };
 
 type HotelBookingResponse = {
@@ -67,9 +68,46 @@ type FlightBookingResponse = {
   acceptedPolicy?: unknown;
 };
 
+type FlightChangeResponse = {
+  id: string;
+  status: string;
+  bookingId: string;
+  quote: {
+    flightNumber: string;
+    airlineName: string;
+    departureUtc: string;
+    cabinClass: string;
+    differenceMinor: number;
+    currency: string;
+  };
+  paymentDeadline: string;
+  policiesAccepted: boolean;
+};
+
+// A flight change that costs more is paid like a booking (FLT-27).
+function flightChangeToCheckout(c: FlightChangeResponse): CheckoutBooking {
+  return {
+    id: c.id,
+    type: "flight",
+    title: `Change to ${c.quote.airlineName} ${c.quote.flightNumber}`,
+    details: [
+      `Departs ${c.quote.departureUtc.slice(0, 16).replace("T", " ")} UTC (${c.quote.cabinClass.replace("_", " ")})`,
+      "Fare difference for changing your flight",
+    ],
+    amountMinor: c.quote.differenceMinor,
+    currency: c.quote.currency,
+    status: normaliseStatus(c.status),
+    expiresAt: c.paymentDeadline,
+    reference: null,
+    policiesAccepted: c.policiesAccepted,
+    detailsId: c.bookingId,
+  };
+}
+
 // "pending_payment" (flight) and "pending" (hotel) mean the same thing.
 function normaliseStatus(status: string): CheckoutBooking["status"] {
   if (status === "pending_payment") return "pending";
+  if (status === "applied") return "confirmed";
   if (
     status === "pending" ||
     status === "confirmed" ||
@@ -152,9 +190,16 @@ export async function getCheckoutBooking(
       await apiFetch<HotelBookingResponse>(`/hotel-bookings/${id}`),
     );
   }
-  return flightToCheckout(
-    await apiFetch<FlightBookingResponse>(`/flight-bookings/${id}`),
-  );
+  try {
+    return flightToCheckout(
+      await apiFetch<FlightBookingResponse>(`/flight-bookings/${id}`),
+    );
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 404) throw e;
+    return flightChangeToCheckout(
+      await apiFetch<FlightChangeResponse>(`/flight-bookings/changes/${id}`),
+    );
+  }
 }
 
 // --------------------------------------------------------------- policies

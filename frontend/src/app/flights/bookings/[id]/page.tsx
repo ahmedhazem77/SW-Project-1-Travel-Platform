@@ -5,6 +5,11 @@ import { Suspense } from "react";
 import { Download, Ticket } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { BookingSeats } from "@/components/flight-bookings/booking-seats";
+import {
+  AbandonChangeButton,
+  ChangeFlightDialog,
+} from "@/components/flight-bookings/change-flight-dialog";
 import { CancelBookingDialog } from "@/components/flight-bookings/cancel-booking-dialog";
 import { FlightLeg, legLabel } from "@/components/flight-bookings/flight-leg";
 import { RefundStatusList } from "@/components/flight-bookings/refund-status-placeholder";
@@ -66,6 +71,14 @@ function BookingView({ booking, now }: { booking: FlightBookingDetail; now: numb
   const departed = Date.parse(booking.legs[0].departureUtc) <= now;
   const hasTicket = booking.status === "confirmed" || booking.status === "completed";
   const canCancel = booking.status === "confirmed" && !departed;
+  const canChange = canCancel && !booking.pendingChange;
+  const seatsEditable =
+    !departed &&
+    (booking.status === "confirmed" || (booking.status === "pending_payment" && !deadlinePassed));
+  const changePending =
+    booking.pendingChange && Date.parse(booking.pendingChange.paymentDeadline) > now
+      ? booking.pendingChange
+      : null;
 
   return (
     <>
@@ -123,6 +136,36 @@ function BookingView({ booking, now }: { booking: FlightBookingDetail; now: numb
         </Notice>
       )}
 
+      {changePending && (
+        <Notice kind="info" title="Flight change waiting for payment">
+          Pay {formatMoney(changePending.quote.differenceMinor, changePending.quote.currency)} before{" "}
+          {formatMoment(changePending.paymentDeadline)} to move to flight{" "}
+          {changePending.quote.flightNumber}. Until then your current flight stays valid.
+          <div className="mt-3 flex gap-2">
+            <Link href={checkoutRoute(changePending.id)} className={buttonVariants({ size: "sm" })}>
+              Pay the difference
+            </Link>
+            <AbandonChangeButton bookingId={booking.id} />
+          </div>
+        </Notice>
+      )}
+
+      {booking.changes.length > 0 && (
+        <Notice kind="success" title="Flight changed">
+          {booking.changes.map((c) => (
+            <p key={c.changeId}>
+              {formatMoment(c.changedAt)}: moved from {c.fromFlightNumber} (
+              {formatMoment(c.fromDepartureUtc)}).{" "}
+              {c.differenceMinor > 0
+                ? `Paid ${formatMoney(c.differenceMinor, booking.currency)} more.`
+                : c.differenceMinor < 0
+                  ? `Refunded ${formatMoney(-c.differenceMinor, booking.currency)}.`
+                  : "No price difference."}
+            </p>
+          ))}
+        </Notice>
+      )}
+
       <RefundStatusList refunds={booking.refunds} />
 
       {(hasTicket || canCancel) && (
@@ -165,6 +208,16 @@ function BookingView({ booking, now }: { booking: FlightBookingDetail; now: numb
                 arrivalUtc: leg.arrivalUtc,
               }}
             />
+            {canChange && (
+              <div>
+                <ChangeFlightDialog
+                  bookingId={booking.id}
+                  legIndex={index}
+                  flightNumber={leg.flightNumber}
+                  departureLocalDate={leg.departureLocal.slice(0, 10)}
+                />
+              </div>
+            )}
             <p className="text-xs text-muted-foreground">
               Included baggage: {plural(leg.policy.freeBags, "bag")} up to {leg.policy.maxBagKg} kg
               each per passenger (not for infants).
@@ -196,6 +249,10 @@ function BookingView({ booking, now }: { booking: FlightBookingDetail; now: numb
           })}
         </ul>
       </Card>
+
+      {(booking.status === "confirmed" || booking.status === "pending_payment") && (
+        <BookingSeats booking={booking} editable={seatsEditable} />
+      )}
 
       <Card className="gap-3 p-5">
         <h2 className="text-lg font-semibold">Price</h2>

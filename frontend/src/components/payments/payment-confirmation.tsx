@@ -124,14 +124,14 @@ export function PaymentConfirmation({ type, bookingId }: PaymentConfirmationProp
 
         <div className="flex flex-wrap gap-2">
           <Link
-            href={BOOKING_DETAILS_PATH[type](booking.id)}
+            href={BOOKING_DETAILS_PATH[type](booking.detailsId ?? booking.id)}
             className={buttonVariants()}
           >
             View booking
           </Link>
           {type === "flight" && (
             <Link
-              href={`/flights/bookings/${booking.id}/ticket`}
+              href={`/flights/bookings/${booking.detailsId ?? booking.id}/ticket`}
               className={buttonVariants({ variant: "outline" })}
             >
               View e-ticket

@@ -29,6 +29,7 @@ import type {
   PassengerInput,
 } from "@/lib/flight-bookings/types";
 import { Notice } from "./states";
+import { SeatSelector } from "./seat-selector";
 
 /** What the form needs to know about each flight of the trip. */
 export type BookingLegInfo = {
@@ -89,6 +90,10 @@ export function BookingForm({
   const [people, setPeople] = useState<PassengerInput[]>(() => slots.map(emptyPassenger));
   // bags[passengerIndex][legIndex] = extra bags
   const [bags, setBags] = useState<number[][]>(() => slots.map(() => legs.map(() => 0)));
+
+  // seats[legIndex][passengerIndex] = seat label
+  const [seats, setSeats] = useState<Record<number, string | null>[]>(() => legs.map(() => ({})));
+  const [seatReload, setSeatReload] = useState(0);
 
   const expiresAt = hold ? Date.parse(hold.expiresAt) : 0;
   const secondsLeft = hold ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : 0;
@@ -174,6 +179,14 @@ export function BookingForm({
       }),
     );
 
+    const chosenSeats = seats.flatMap((row, legIndex) =>
+      Object.entries(row).flatMap(([passengerIndex, seat]) =>
+        seat && slots[Number(passengerIndex)] !== "infant"
+          ? [{ passengerIndex: Number(passengerIndex), legIndex, seat }]
+          : [],
+      ),
+    );
+
     try {
       const booking = await apiFetch<FlightBooking>("/flight-bookings", {
         method: "POST",
@@ -185,6 +198,7 @@ export function BookingForm({
             documentNumber: p.documentNumber.trim(),
           })),
           baggage,
+          ...(chosenSeats.length > 0 && { seats: chosenSeats }),
         }),
       });
       router.replace(checkoutRoute(booking.id));
@@ -196,6 +210,7 @@ export function BookingForm({
         return;
       }
       setPhase("held");
+      setSeatReload((n) => n + 1);
       fail(err);
     }
   }
@@ -369,6 +384,43 @@ export function BookingForm({
             </Card>
           );
         })}
+      </fieldset>
+
+      <fieldset className="grid gap-4" disabled={busy}>
+        <legend className="mb-2 text-lg font-semibold">Seats (optional)</legend>
+        <p className="-mt-2 text-sm text-muted-foreground">
+          Pick seats now, or leave them and choose later from the booking page.
+        </p>
+        {legs.map((leg, legIndex) => (
+          <Card key={leg.flightId} className="gap-3 p-4">
+            <p className="font-medium">
+              {leg.label} · {leg.flightNumber}
+            </p>
+            <SeatSelector
+              flightId={leg.flightId}
+              cabinClass={leg.cabinClass}
+              passengers={slots.flatMap((type, index) =>
+                type === "infant" ? [] : [{ index, name: people[index].fullName.trim() }],
+              )}
+              value={seats[legIndex]}
+              reloadKey={seatReload}
+              onChange={(passengerIndex, seat) =>
+                setSeats((rows) =>
+                  rows.map((row, i) =>
+                    i === legIndex
+                      ? {
+                          ...Object.fromEntries(
+                            Object.entries(row).map(([k, v]) => [k, seat && v === seat ? null : v]),
+                          ),
+                          [passengerIndex]: seat,
+                        }
+                      : row,
+                  ),
+                )
+              }
+            />
+          </Card>
+        ))}
       </fieldset>
 
       <Card className="gap-3 p-4">
