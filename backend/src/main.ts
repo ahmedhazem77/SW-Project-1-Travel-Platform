@@ -1,33 +1,42 @@
-
 import * as dns from 'node:dns';
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { ACCESS_COOKIE } from './auth/cookie.util';
 
-// Temporary local DNS workaround for MongoDB Atlas
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    rawBody: true,
+  });
 
-  // Prefix all application endpoints with /api
   app.setGlobalPrefix('api');
+  app.use(cookieParser());
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
 
-  // Swagger documentation
   const config = new DocumentBuilder()
     .setTitle('SW Project 1 - Travel Planning Platform')
     .setDescription(
       'REST API for the Travel Planning and Booking Platform',
     )
     .setVersion('1.0')
+    .addCookieAuth(ACCESS_COOKIE)
     .addBearerAuth()
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-
   SwaggerModule.setup('api/docs', app, document);
 
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 4000);
 }
 
 void bootstrap();

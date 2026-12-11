@@ -1,0 +1,1442 @@
+MEMBER 2: Mohannd (airlines, flights, flight bookings)
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Opus 5.5 (first read-through of the repo), Claude Sonnet 5.5 (requirements workbook)
+Related Requirement: FLT-01 to FLT-30, PAY-02, PAY-04
+
+Prompt:
+Read the project description, the task distribution, the DB design and the
+requirements workbook, and the Member 3 notes on the hotels branch. Tell me
+what Member 2 has to build for Milestone 1 and what depends on the other
+members.
+
+How the output was used:
+Used it to get a list of the FLT requirements and the numbers the workbook
+fixes (10 minute hold, refund tiers in days, infants pay 10% and take no
+seat, one round trip booking, one platform currency). I checked these
+against the workbook myself. It also pointed out that Member 3 wants missing
+adapters to answer 503 instead of faking login, so I did the same.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-23, FLT-26, PAY-01, PAY-03
+
+Prompt:
+How do I hold seats so two people can never get the last seat, make a round
+trip hold both flights or none, and give seats back exactly once when a hold
+expires or a booking is cancelled? Payments (Member 4) will call my code
+more than once because of repeated webhooks.
+
+How the output was used:
+Used the idea of one conditional update per flight, run inside a MongoDB
+transaction, and of changing the status first so only one caller releases
+the seats. Wrote the hold, booking and cancel code from that and read
+through it. The confirm, expire and cancel methods that Member 4 calls are
+safe to repeat. Refund requests and notifications are saved on the booking
+and handed over later, so a failed call does not lose them.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-02, FLT-03, FLT-05, FLT-11, FLT-12, FLT-15, FLT-17
+
+Prompt:
+Write the flight search (one way and round trip, passengers, cabin, price
+filter, sorting, pagination) and the flight and cabin management with local
+airport times stored as UTC.
+
+How the output was used:
+Used the generated search query and the time zone helpers, then checked the
+results by hand for a few dates and zones (Cairo, London, Dubai, New York).
+The search service is exported so Member 5 can reuse it for itineraries.
+The airport schema is only a read-only copy of what Member 6 seeds, so the
+field names have to be agreed with them.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-26, FLT-29
+
+Prompt:
+Write the tests for the risky parts using an in-memory MongoDB, not Atlas:
+parallel holds, expiry, repeated confirm and cancel, refunds, ownership, and
+the HTTP routes.
+
+How the output was used:
+Used the tests as written and ran them several times to see that they are
+stable. They use a replica set because transactions need one. Identity and
+payment stand-ins exist only inside the test folder. Lint was blocked on my
+machine at first (Windows blocked the oxlint binary), so I ran the
+TypeScript compiler on the code and the tests; lint runs now and passes.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-17
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-03, FLT-05, FLT-11, FLT-22, FLT-26
+
+Prompt:
+The team leader's review asked me to check the build and start:prod after the
+tsconfig change, make a failed seat counter update fail the whole booking
+transaction, stop excluding Member 3's tests in the shared jest config, and
+check invalid or ambiguous flight times around daylight saving changes.
+
+How the output was used:
+Ran build and start:prod myself. Made the seat moves throw so the transaction
+rolls back, and wrote tests that break the counters on purpose (they fail
+without the fix). Removed the member3 ignore from the jest config. Changed the
+local time reading so a time the clock skips or repeats is refused, with an
+optional UTC offset for the repeated hour, and checked the London and New York
+change dates and a zone that changes its clock at midnight by hand.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-19
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-22, FLT-23, FLT-26, PAY-01, PAY-03, ACC-12, ACC-15, ACC-17
+
+Prompt:
+The team leader asked for the final integration: connect my login port to
+Member 1's real authentication, connect flights to Member 4's payments,
+refunds and notifications, check the airport data from Member 6, check that
+concurrent holds cannot oversell, and make sure my module works with the
+shared TypeScript and Jest config without me changing it. Run the build,
+production start and my tests against the other members' code.
+
+How the output was used:
+Read the other members' branches and merged them all locally in a throwaway
+copy, outside the repo, to try the real thing. That showed three things I had
+not seen alone: Member 1's code does not build or start as it is (missing
+import type, IdentityService not exported), my login adapter would have made a
+start-up loop with Member 1's users code, and Member 1 and Member 6 had left
+stubs waiting for my services. I changed my port to look adapters up on first
+use, added the gateway for payments and the two methods Member 1 asked for, put
+my tests on their own jest config and stopped touching the shared one. An
+end-to-end test with real cookie logins, the real seed, the real receivers and
+a Stripe stub passed. I checked the wiring steps by hand before writing them
+in docs/member2-flights.md.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-01, FLT-03, FLT-23, FLT-26, GEN-13, ACC-12, ACC-15
+
+Prompt:
+Prove through real HTTP requests that the flight login binding in AppModule and
+the airline moderator assignments work (integ/flights-auth), and check what
+Member 1 can bind today for the upcoming-flight check and airline existence.
+
+How the output was used:
+Wrote tests that use the real AppModule, real cookies, sessions, users and
+assignment records in a local MongoDB. They check travelers and their own
+bookings, airline moderators and their own airline, hotel moderators, and
+missing, expired, suspended, deactivated and must-change-password accounts. I
+broke the binding on purpose twice and the tests failed both times. No
+production code was changed. Admin provisioning still answers 501 (Member 1's
+stub), so users were seeded as records; the PR says so. The handoff tests show
+that hasUpcomingConfirmedBookings is ready and that AirlinesService.findById is
+the existence check that also accepts inactive airlines.
+Related Requirement: GEN-05
+
+Prompt:
+The audit of my module found that my flight lists used a default page size of
+20, but the requirement is 10. Fix it on its own branch.
+
+How the output was used:
+Changed the default to 10 in the shared pagination DTO and in the admin booking
+list, and added a small test for the default. Checked the change by running the
+flight tests.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-19
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: PAY-01, PAY-02, ITN-26
+
+Prompt:
+Check the new merging guide against my branch, and look at what the other
+members have pushed that now uses my module.
+
+How the output was used:
+Member 5 now calls my flight search and Member 4 now has their own flight
+gateway that calls my booking service. I ran Member 4's real gateway file
+against my current service in a throwaway copy and it worked, so I removed the
+gateway class I had added (it was a duplicate with the same name) and fixed my
+notes. I kept a test for the policies method that their gateway calls. Merged
+develop again, ran the checks the guide lists and wrote down the real results.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Mohannd (Member 2)
+Tool: Claude Sonnet 5.5
+Related Requirement: FLT-05, FLT-26, PAY-01, PAY-03, GEN-01
+
+Prompt:
+Connect flight booking payment and notification actions to Member 4's real
+receivers on current develop (integ/flights-payments), and test it against a
+local MongoDB without touching Stripe.
+
+How the output was used:
+Bound FLIGHT_PAYMENTS and FLIGHT_NOTIFICATIONS to Member 4's existing receivers
+with useExisting in AppModule (a first try in the flight module made every test
+app that includes flights need the Stripe key, which a review caught). Traced an action from the booking change, through the saved
+action and the worker, to the receiver. Found that Member 4's refund code does
+not check that the payment belongs to the booking, user and currency of the
+action, so refund requests stay held (pending, retried) until Member 4 adds
+that check; reported it on the PR instead of changing their code. Found and
+fixed my own bug: the two legs of a round trip got the same schedule-change
+action id, so the second notification was dropped. Added an integration test
+with the real receivers and a fake Stripe only. Checked the results myself.
+------------------------------------------------
+
+MEMBER 3: Yassin Diab (hotels, rooms, hotel bookings)
+
+------------------------------------------------
+Date: 2026-11-13
+Student: Yassin Diab (Member 3)
+Tool: OpenAI Codex
+Related Requirements: HTL-01 through HTL-24 (mandatory hotel requirements), PAY-01, PAY-02, PAY-03, GEN-08, GEN-11
+
+Significant prompts and decisions:
+- Read DB design.pdf and the university project-description PDF thoroughly;
+  brainstorm Member 3's Hotels and Hotel Bookings work for Milestone 1.
+- Limit responsibility to Member 3 only; no shared interfaces are agreed yet.
+- Select transactional room-night records for concurrency-safe reservations.
+- Write coordination proposals for Members 2 + 4, Members 2 + 5, and Member 6
+  only after the Superpowers specification and implementation plan are written.
+- Approve the specification and use Astra to write the implementation plan,
+  then the coordination proposals.
+
+How the output was used:
+Read the two supplied PDFs, the linked official requirements workbook, and
+the existing backend setup. Produced a draft design covering Member 3's
+scope, requirement mapping, data ownership, transactional inventory,
+booking lifecycle, cancellation, dependencies, and verification strategy.
+A separate AI reviewer checked the draft for important unanswered planning
+questions and reported none. Assistant-proposed choices and unagreed
+integration boundaries are labeled in the design for user/team review.
+
+Artifacts:
+docs/superpowers/specs/2026-11-13-member3-hotels-milestone1-design.md
+docs/superpowers/plans/2026-11-13-member3-hotels-milestone1.md
+docs/superpowers/proposals/2026-11-13-members-2-4-booking-payments.md
+docs/superpowers/proposals/2026-11-13-members-2-5-search-reuse.md
+docs/superpowers/proposals/2026-11-13-member-6-reviews-reference-media.md
+
+Additional assistance after specification approval:
+Astra (gpt-6-astra) read the approved design and actual backend files,
+then wrote a ten-task implementation plan before writing the three
+coordination proposals. The root Codex agent reviewed requirement coverage
+and interfaces; Astra corrected booking display grouping, protected
+whole-range removal, payment identifier terminology and action-ID
+namespacing. Proposals distinguish workbook requirements from choices
+needing team agreement. Documentation links and whitespace were checked.
+
+Status:
+Specification approved by the user. Implementation plan and three
+proposals written in the requested order. Proposals are not agreed or
+sent. No product code implemented, backend dependencies installed or
+runtime tests executed in this documentation session. Implementation
+and real peer integration remain future work.
+------------------------------------------------
+
+------------------------------------------------
+Implementation follow-up - Date: 2026-11-14
+Student: Yassin Diab (Member 3)
+Tool: OpenAI Codex
+Prompt: begin implementation
+
+How the output was used:
+Executed the approved Member 3 design/plan on a feature branch. Assistance
+covered hotel/room DTOs, schemas and services; transactional room-night
+allocation; immutable booking terms; expiry/completion reconciliation;
+cancellation quotes; durable handoffs; reusable search; controllers;
+Swagger schemas; isolated database/HTTP/concurrency tests and documentation.
+Scope remained Member 3. Authentication, Stripe/refund execution,
+notifications, review CRUD, reference seeding and shared uploads were not
+replaced with fake production implementations.
+
+Significant assistance included TypeScript 6/Nest 12 Jest ESM compatibility,
+isolated MongoDB fixture debugging, bounded transaction retries, canonical
+IDs, awaited safety indexes, independent expiry scheduling, durable action
+leases and editable HTTP availability-range identifiers. Final verification
+and review evidence is recorded in docs/member3-implementation-report.md.
+Real peer integration remains pending; test doubles do not verify it.
+Final local verification: 12 unit tests and 42 isolated replica-set integration
+tests passed; build, lint and source/test typecheck passed. A fresh-context
+Astra (gpt-6-astra, high) reviewed the whole implementation branch read-only
+and found no Critical/Important issues. Two Minor findings were retained:
+explicit Swagger schemas for booking terms and a direct confirmation-versus-
+expiry race regression. The implementation report records the review scope,
+all rulings and the pending real peer gates. User approved a 366-night
+request limit while retaining longer stored availability ranges.
+No credentials or card information were included in prompts.
+------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: OpenCode (Claude)
+Related Requirements: PAY-04, GEN-05, GEN-08, HTL-01, HTL-11, HTL-12
+
+Prompt:
+Read the official requirements workbook and project description, and ensure
+my PR covers all required implementation details.
+
+How the output was used:
+The audit found three mismatches in the hotel module. Hotels now use the
+single platform currency (PLATFORM_CURRENCY, shared with flights) instead of a
+per-hotel currency, so hotel search no longer needs a currency parameter for
+price filters and sorting. Hotel lists default to 10 per page with the shared
+pagination limits, and hotel photos accept only JPG and PNG. Tests were
+updated and the Member 3 suite was rerun. Adapter wiring stays for the
+separate integ/ PRs described in docs/MERGING.md.
+------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: OpenCode (Claude)
+Related Requirements: HTL-22, GEN-05, HTL-15
+
+Prompt:
+Audit only my own work against the requirements, then fix the guest name on
+moderator reservations and the unpaginated available-rooms list.
+
+How the output was used:
+The identity port gained guestNames(userIds), so the moderator reservation
+list returns each guest's name and fails closed (503) if a name is missing.
+GET /api/hotels/:id/rooms/available now pages its results (default 10, max
+50). Swagger schemas and the Member 3 tests were updated and rerun.
+------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: OpenCode (Claude)
+Related Requirements: all Milestone 1 rows (audit tooling)
+
+Prompt:
+Using the superpowers writing-skills skill, create a skill called audit-M1
+that any member can use to audit their own or others' work against the
+requirements and project description. Interview me first.
+
+How the output was used:
+After an interview on scope and behaviour, the skill was written to
+.agents/skills/audit-M1/ with the workbook and project description extracted
+into its references folder, each row tagged with its owner. It was tested
+with subagents before and after writing it, and the gaps those runs showed
+(posting without approval, skipped bonus rows, unclear verdicts for unwired
+or fail-open stand-ins) were fixed in the skill.
+------------------------------------------------
+Date: 2026-11-20
+Student: Yassin Diab (Member 3)
+Tool: Claude Code
+Related Requirements: HTL-01, GEN-08
+
+Prompt:
+Own integ/hotels-media. Create the worktree from develop at 3fe9917, reuse the
+trial media slice (57f23e0), keep the current JPG/PNG-only, size, count and
+ownership rules, inspect the real media lookup, test it against local MongoDB,
+audit it with audit-M1, and open a PR against develop. No peer changes.
+
+How the output was used:
+HOTEL_MEDIA is bound to a MediaAdapter over Member 6's MediaLookupService. The
+trial's WebP acceptance was dropped to match develop. A new integration spec
+exercises the real lookup and the Member 3 fixture gained a realMedia option.
+Two notes for Member 6 (owner-id regex, lowercased ids) are recorded in the
+implementation report.
+Tool: Claude Code (Claude)
+Related Requirements: HTL-24
+Prompt:
+Connect the hotels module to Member 6's review read service on a new
+integ/hotels-reviews branch from develop. Reuse the earlier trial review
+binding and its tests, keep the change to that one connection, and check it
+against in-memory MongoDB.
+
+How the output was used:
+HOTEL_REVIEWS now resolves to ReviewReadService through ReviewsReadModule. A
+new integration spec covers the readiness flag, unrated and rated summaries,
+and newest-first lists without hidden reviews. The hotel detail test was
+updated: identity stays fail-closed, and the detail page now returns an
+unrated rating instead of 503. Member 6 still owns the review, eligibility
+and media work.
+------------------------------------------------
+
+MEMBER 4: Yassin Fady Mahmoud (payments, refunds, notifications)
+
+Nilestone 1:
+----------------------------------------------
+Date: 2026-11-15
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+ 
+Prompt:
+Study the project description and the reviewed requirements, and explain
+what Member 4 has to build: the payment flow with Stripe, policy
+acceptance, refunds, single platform currency and in-app notifications,
+including the endpoints from section 8.7.
+ 
+How the output was used:
+Used it to plan my module: the endpoint list, the payment flow
+(hold -> policies -> accept -> pay -> verify with Stripe -> confirm),
+and the status names (Payment: PENDING/SUCCEEDED/FAILED/CANCELLED,
+Refund: PENDING/REFUNDED/FAILED). Checked it against Description.pdf myself.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-15
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+ 
+Prompt:
+Build the payments, refunds and notifications modules in NestJS with
+MongoDB: create a Stripe PaymentIntent for a pending booking, confirm the
+booking only after the backend verifies the payment with Stripe (webhook
+with signature check), allow retry until the hold expires, block payment
+until policies are accepted, refund cancellations through the Stripe
+Refunds API, and add notification endpoints (list, unread count, mark as
+read). Card details must never reach our backend.
+ 
+How the output was used:
+Reviewed each file and kept the code inside backend/src/payments,
+backend/src/refunds and backend/src/notifications only. Tested the full
+flow myself in Swagger with Stripe test cards (pay, verify, confirm,
+cancel with 50% refund, notifications).
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-16
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: GEN-01
+ 
+Prompt:
+Member 6 needs to send community notifications (comments, likes,
+moderation). Add a sender they can call without importing my whole module.
+ 
+How the output was used:
+Added CommunityNotificationsSender in my notifications module and sent
+Member 6 a short message explaining how to use it.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-19
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03, GEN-01
+ 
+Prompt:
+Connect my module to the other members' real code: use Member 1's
+JwtAuthGuard and cookie login instead of my temporary user header, call
+Member 2's flight bookings and Member 3's hotel bookings to read and
+confirm bookings, and give them receivers (BookingPaymentsReceiver,
+BookingNotificationsReceiver) they can bind to with useExisting. Remove
+my temporary test endpoints. Do not change any other member's files.
+ 
+How the output was used:
+Wrote the flight and hotel gateways and the two receivers, switched to
+Member 1's guard and deleted the test bookings endpoints. Bugs found in
+other modules were reported to their owners instead of fixed by me.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-19
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03
+ 
+Prompt:
+Fix the team leader's review points on my PR: no double charge if retry
+is clicked twice, the webhook must re-check the payment with Stripe,
+payments stuck in PENDING must be checked again in the background, and a
+refund must not refund more than was paid. Also fix the reviewer's test
+typing errors.
+ 
+How the output was used:
+Added an atomic retry claim, re-fetching the PaymentIntent in the webhook,
+a background reconciler (every 60 seconds) and an atomic refund amount
+reservation. Ran build, lint and tests myself before pushing.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-20
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-03
+ 
+Prompt:
+A refund request must only refund the payment of the same booking, the
+same user and the same currency. Add that check before any money is
+reserved or Stripe is called, add tests for it, and move the fix to a
+new branch from develop because my first PR was based on the wrong branch.
+ 
+How the output was used:
+Added RefundExpectation and the check in RefundsService.requestRefund,
+the receiver now always sends the booking details, and added rejection
+tests. Cherry-picked the commit onto a branch from develop and ran the
+verification gate. Merged as PR #23 after review.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-12-01
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03, GEN-01
+ 
+Prompt:
+Help me review the integration PRs that connect to my module (#25
+flights-payments and #28 .env.example) and check my payments code on the
+latest develop.
+ 
+How the output was used:
+Approved both PRs after reading the changed files myself. Told Member 2
+that the refund blocker in #25 was already fixed by PR #23. Found that
+main.ts is missing rawBody: true (needed for the Stripe webhook signature)
+and reported it to the file's owner.
+----------------------------------------------
+
+Milestone 2:
+
+----------------------------------------------
+Date: 2026-12-08
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+
+Prompt:
+Read the Milestone 2 assignments and the reviewed requirements and
+explain what Member 4 has to build for the frontend. Then check that my
+local repo matches develop and that my backend still works after all the
+merges, before I start.
+
+How the output was used:
+Used it to make my Milestone 2 checklist: shared checkout (policies,
+acceptance, Stripe payment, retry, expiry, confirmation), refund status
+badge, notification bell. Fixed my local .env (new keys from
+.env.example) and the Atlas IP access list, then ran the backend tests
+and lint myself (170 tests passed) before writing any frontend code.
+----------------------------------------------
+
+----------------------------------------------
+Date: 2026-12-08
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, GEN-01
+
+Prompt:
+Test my payment, refund and notification endpoints end to end with my
+own test user only, without changing anyone else's code or data: a hotel
+and a flight booking, paying before accepting the policies, a declined
+card with retry, the 10-minute hold expiry, and cancellation refunds.
+Write down the exact response shapes the frontend will need.
+
+How the output was used:
+All cases passed (declined -> retry -> confirmed, expiry cancels the
+PaymentIntent, refunds REFUNDED). Used the recorded response shapes
+(money in cents, pending vs pending_payment, paymentId in 402/409
+answers) to design the frontend. Cancelled every test booking afterwards
+and told Members 3 and 6 about them.
+----------------------------------------------
+
+----------------------------------------------
+Date: 2026-12-08
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-03, GEN-01, GEN-05
+
+Prompt:
+Using Member 5's shared frontend setup (apiFetch, shadcn components),
+build a reusable refund status badge for the booking details pages and
+a notification bell for the navbar: unread count that refreshes, a
+paginated list (10 per page), mark one / mark all as read, and loading,
+error and empty states.
+
+How the output was used:
+Reviewed both components and kept them in my own folders
+(components/payments, components/notifications). ESLint flagged setState
+inside useEffect, so we changed the bell to update state only when the
+backend answers or on clicks. Tested both in the browser on a temporary
+page that was deleted before committing. Sent Members 3 and 6 the badge
+props and asked Member 1 to place the bell in the navbar.
+----------------------------------------------
+
+----------------------------------------------
+Date: 2026-12-09
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-04
+
+Prompt:
+Build the shared checkout page /checkout/[type]/[bookingId] for hotels
+and flights and a confirmation page. Show the booking summary in the
+platform currency, the provider policies with an acceptance checkbox
+that blocks payment, a 10-minute countdown, and a Stripe Elements card
+form so card details never reach our backend. Handle declined cards with
+retry, expiry, already-paid bookings and page reloads.
+
+How the output was used:
+Checked the Next.js 16 docs in node_modules first (params is a Promise
+and must be read inside Suspense with Cache Components). Reviewed every
+file, ran tsc and eslint (no errors) and replaced the deprecated
+FormEvent type. Tested in the browser with Stripe test cards: payment
+blocked before acceptance, incomplete card, declined card -> retry ->
+confirmation, and a flight payment. Cancelled all test bookings and
+checked the refunds, the room and the seats afterwards. Only added the
+two Stripe packages to the shared frontend package.json.
+----------------------------------------------
+ 
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirements: PAY-03
+
+Prompt:
+Assist with resolving the flight refund integration blocker
+and reviewing compatibility with develop.
+
+How the output was used:
+Assisted with updating refund integration, regression tests
+and documentation following PR #23. Changes were reviewed
+and validated locally before merging.
+------------------------------------------------
+
+MILESTONE 2 (FRONTEND) - MEMBER 1 ENTRIES
+
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-14 to GEN-17
+Prompt:
+How should the frontend for Member 1 (accounts, authentication, administration) be planned and implemented for Milestone 2 with Next.js?
+How the output was used:
+Used the plan to split the work into days and to decide the page list, folder structure, a same-origin /api rewrite to the backend, and which pages are dynamic SSR with client-side forms.
+
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a, ACC-08, ACC-09, ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, GEN-07
+Prompt:
+Create a PDF with the required steps for Day 2, with a detailed summary of each step.
+How the output was used:
+Used as a personal task checklist for the account pages and the admin pages (steps, edge cases and a done-when check for each).
+
+Date: 2026-12-07
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: General (API verification before building the pages)
+Prompt:
+Briefly re-explain step 0 (verifying the endpoints) in simpler terms.
+How the output was used:
+Used the explanation to understand why request and response shapes and error messages must be checked before writing the pages, and which open questions it answers (provider lists, currency list, session behaviour after a password change).
+
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: General (API verification, Swagger)
+Prompt:
+I cannot access Swagger. Is it required for the code's functionality?
+How the output was used:
+Learned that Swagger is documentation only and is not needed by the frontend, and used the suggested alternatives (reading the DTOs and controllers, calling the endpoints directly, checking why Swagger would not open) to verify request and response shapes.
+
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-15, GEN-17
+Prompt:
+Briefly explain what the components in the components/ui folder do and whether they will be used in my part.
+How the output was used:
+Understood that they are shadcn/ui building blocks, decided which ones the forms, dialogs and tables would use, and which extra ones to add.
+
+Date: 2026-12-08
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a, ACC-19
+Prompt:
+Implement Step 1: the forced password change for accounts that must change their password after an admin reset or creation.
+How the output was used:
+Used for the /change-password page, the shared password form, the server-side current-user helper and the proxy that redirects users who must change their password. Import paths were adjusted to the project's component folder.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-14
+Prompt:
+Explain the file path frontend/src/app/(auth)/change-password/page.tsx. How does () work internally?
+How the output was used:
+Understood how App Router folders map to URLs, what a route group in parentheses does, and what page.tsx is for, which also explained why the proxy checks /change-password.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-06, ACC-19
+Prompt:
+If I change the refresh cookie path in cookie.util.ts, do my team members need to update their code? If yes, write a short message for them.
+How the output was used:
+Confirmed that only the refresh cookie path changes and that teammates need no code changes, only to pull the change and log in again. The short message was sent to the team.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-07a
+Prompt:
+Importing the new form components fails with "Cannot find module '@/components/auth/...'" even though I added the files. Why?
+How the output was used:
+Used the explanation of how the "@/" path alias resolves to fix the import path (the components were placed under components/ui/auth).
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-08
+Prompt:
+Implement the next step: the change password page for a logged-in user.
+How the output was used:
+Used for /account/password, reusing the shared password form in its normal (non-forced) mode.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-09
+Prompt:
+Implement the next step: the profile page (name, phone, preferred currency).
+How the output was used:
+Used for /account/profile and the profile form, with validation mirroring the backend rules and only changed fields sent in the update.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-09, ACC-13
+Prompt:
+List the dependencies (such as the currencies list) that are missing or that I need from other members' modules.
+How the output was used:
+Used the list to know which routes, endpoints and components to request from the other members (hotel and airline lists, currencies endpoint, moderator dashboard routes, bookings pages, notification bell).
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-13
+Prompt:
+For routes and endpoints owned by other members, do not add placeholders; just reference their names so I can change them when they are available. If a piece of code depends on a missing endpoint, mark it with a comment at the very beginning.
+How the output was used:
+Kept the other members' routes in one file (teammate-routes.ts) so they can be updated in one place, and used the top-of-file comment convention to mark code that depends on something not yet available.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-12
+Prompt:
+Implement account deactivation for a traveler, handling the upcoming-bookings conflict and an unavailable booking check.
+How the output was used:
+Used for the "Danger zone" section on the profile page with a confirmation dialog and separate messages for the 409 and 503 responses.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, ACC-13
+Prompt:
+Can I write a message to each member asking for their routes? Create a message for each one with the list of endpoints I need.
+How the output was used:
+Used the messages to ask the other members for their page routes, the notification bell component and the endpoints needed to continue.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-11, ACC-14, GEN-05
+Prompt:
+Implement the admin layout with a role guard and the admin accounts list with search, role and status filters and pagination.
+How the output was used:
+Used for the admin layout and sidebar, and the /admin/accounts page, where the list reads its filters and page number from the URL.
+
+Date: 2026-12-09
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-15, ACC-16, ACC-13, ACC-07a, GEN-07
+Prompt:
+Briefly explain step 7 (suspend and reactivate), then implement steps 8 to 10: create moderator, the admin reset-password dialog and the audit logs page.
+How the output was used:
+Understood how suspend and reactivate behave (confirmation, session revocation, hidden actions for admins). Used the rest for the create-moderator form (provider entered by ID), the reset-password dialog with a generated temporary password, and /admin/audit-logs.
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-10
+Prompt:
+Implement the login and register pages, including returning the user to the page they requested. Explain the key differences between login and register.
+How the output was used:
+Used for /login and /register, with generic login errors, lockout and suspension messages shown from the backend and a validated ?next= redirect.
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: GEN-01, GEN-14, GEN-15
+Prompt:
+Add the navbar, with a slot for the NotificationBell component that a teammate is building, shown only when the user is logged in.
+How the output was used:
+Used for the shared navbar, the user menu (profile, change password, log out) and role-based links.
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-15, ACC-17, GEN-09, GEN-10
+Prompt:
+Continue with Day 3: implement the admin providers page, bookings list and reports page.
+How the output was used:
+Used for /admin/providers, /admin/bookings (filters for type, status and dates) and /admin/reports (open and resolved reports with dismiss, hide and delete, plus direct content moderation).
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-19
+Prompt:
+What is the difference between COOKIE_SECURE=false and COOKIE_SECURE=true, what does it do, and what are the consequences on a local run and on a live server?
+How the output was used:
+Understood that the Secure flag makes the browser send the authentication cookies only over HTTPS. Used the explanation to keep Secure cookies as the default, to use COOKIE_SECURE=false only for plain-http local runs (never disabled in a deployed environment, in line with ACC-19).
+
+Date: 2026-12-10
+Student: Mohamed Walid
+Tool: Claude
+Related Requirement: ACC-01 to ACC-19, GEN-14 to GEN-17
+Prompt:
+Write the README section for my frontend part and explain what a responsive pass is.
+How the output was used:
+Used the README section as the documentation of the Accounts, Auth and Admin frontend (requirements covered, routes, session handling, setup). Used the explanation to plan the responsive check at phone, tablet and desktop widths.
+
+Date: 2026-12-10
+Student: Team leader
+Tool: OpenCode (Claude)
+Related Requirement: HTL-02, HTL-11 to HTL-24, FLT-01 to FLT-29, ACC-04, ACC-17, GEN-02 to GEN-05
+Prompt:
+Complete Milestone 2: integrate the open frontend branches, then build the missing hotel traveler pages, airline and hotel moderator dashboards, admin bookings and provider creation.
+How the output was used:
+Used generated pages after reviewing them against the backend DTOs and the requirements workbook; checked with tsc, eslint and next build.
+
+MEMBER 5: Ahmed Alshafei (itineraries, budgets, backend integration, frontend and flight search)
+
+
+MILESTONE 1 (BACKEND)
+
+------------------------------------------------
+Date: November 2026
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-05, ITN-16, ITN-20, ITN-21
+
+Prompt:
+Review the itinerary data model, Mongoose schemas and DTOs with me. How
+should days, activities and transport costs be stored, and how should
+ownership and public/private access be handled?
+
+How the output was used:
+I worked through the structure of my itinerary module with ChatGPT,
+reviewing the proposed changes in the context of my existing NestJS and
+Mongoose code. I used made corrections to resolve schema and
+TypeScript issues and reviewed how the ownership checks separated private
+operations from public access. I ran the backend build locally to check
+the changes.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-10
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07 to ITN-10, GEN-05
+
+Prompt:
+Audit my itinerary module against the Milestone 1 requirements. Identify
+missing functionality and validation issues, particularly for day
+ordering, dates and city references.
+
+How the output was used:
+I used the requirements workbook as the basis for the review and worked
+through the findings by requirement area instead of treating the audit as
+a single implementation task. I compared the proposed changes with the
+expected behaviour for day numbering, the 60-day limit, derived dates,
+city references and pagination. The AI assisted with the corrections; I
+also compared the API contracts and Swagger documentation with the project
+requirements.
+------------------------------------------------
+
+------------------------------------------------
+Date: November 2026
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-10, ITN-12, GEN-08
+
+Prompt:
+Review the activity endpoints and
+compare the upload restrictions with the requirements.
+
+How the output was used:
+I raised the question of where activity image handling belonged in the
+existing module and used the AI review to compare the controller and
+validation logic with the required restrictions. I worked through the
+suggested corrections for the five-image limit, JPG/PNG formats and
+optional activity fields. The discussion helped me identify what needed to
+change in the existing endpoints rather than introduce a separate upload
+flow.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-12
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-14, ITN-16, ITN-18
+
+Prompt:
+Review how itinerary budgets and transport costs are calculated. Check
+the budget breakdown and currency conversion against the requirements,
+including what happens if exchange rates are unavailable.
+
+How the output was used:
+I worked through how the itinerary budget should be broken down by day and
+category and how transport costs fit into that calculation. I used the AI
+review to identify gaps in aggregation, exchange-rate caching and fallback
+behaviour, then used its implementation suggestions to address those
+areas. I checked the resulting behaviour using the backend tests.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-20, ITN-21, GEN-05
+
+Prompt:
+Review public itinerary search and cloning. Check visibility, search
+filters and what happens to the original when a copy is made.
+
+How the output was used:
+I reviewed the expected behaviour of public itineraries and cloning with
+ChatGPT, focusing on access restrictions, independent copies and original-
+author attribution. I used the audit findings to identify where the
+existing search needed country, city and duration filters and pagination
+corrections.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-25, ITN-26
+
+Prompt:
+Check whether my itinerary module reuses the other members' hotel and
+flight search services correctly. How should search dates and locations
+be derived from the itinerary?
+
+How the output was used:
+I worked through the integration boundaries between my itinerary module
+and the hotel and flight modules owned by other members. I reviewed the
+search contracts and discussed how dates, cities and city groups should
+come from the itinerary. I used the suggested implementation changes to
+connect those inputs to the existing search services, keeping provider
+booking logic outside my module.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-20
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Backend authentication, module integration and verification
+
+Prompt:
+Help me investigate the authentication, TypeScript and Jest failures
+that appeared while integrating the members' backend modules. Check
+whether the itinerary integrations and the real authentication are
+working together.
+
+How the output was used:
+I ran the integrated backend tests locally and shared the authentication,
+TypeScript and Jest failures for investigation. I worked through the
+proposed fixes for authentication helpers, role guard tests, itinerary
+persistence and integration tests in a separate local copy. I reran the
+relevant suites and used their actual results to assess the integrated
+backend before proceeding with the release.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-23
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: API documentation and backend verification
+
+Prompt:
+Help me review the Swagger validation errors and determine whether any API endpoints require corrections.
+
+How the output was used:
+I shared the Swagger audit results with ChatGPT and discussed the possible causes of the reported errors. Following the diagnostic suggestions, I checked that the latest backend version was running and repeated the audit. The new results showed no remaining path parameter issues. I also verified that the backend build and lint checks passed.
+
+MILESTONE 2 (FRONTEND)
+
+Date: 2026-11-30
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: GEN-14 to GEN-17, ITN frontend, flight search
+
+Prompt:
+Help me plan Milestone 2 based on the existing task distribution. How
+should we set up a common Next.js frontend so that each member can work
+on their own pages without conflicting with the others?
+
+How the output was used:
+I decided to align frontend responsibilities with the existing backend
+assignments and took on flight search in addition to my itinerary pages. I
+directed the discussion toward a simpler shared design and worked through
+the Next.js, TypeScript, Tailwind and UI setup. I used AI assistance for
+the foundation, layout and API utilities, and kept the shared setup
+changes separate from my feature work so the other members could build on
+the same foundation.
+
+Date: 2026-12-05 to 2026-12-01
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08
+
+Prompt:
+Work with me on the itinerary creation and editing pages, using the
+existing backend endpoints. How should the day editor be organized, and
+how can we verify that the main operations work correctly?
+
+How the output was used:
+I worked through the user flow from the personal itinerary list to
+creation and editing, using the existing backend endpoints as the basis
+for the frontend. AI assistance provided components and API integration
+suggestions. I ran the frontend locally and exercised the day editor
+against the real backend, using the results to check the implementation.
+Nine day-editor checks passed.
+
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-10, ITN-12, GEN-08
+
+Prompt:
+How should the activity editor connect to the existing endpoints,
+including optional fields and image uploads?
+
+How the output was used:
+I reviewed how the activity editor should use the existing activity and
+image-upload endpoints, including which fields were optional. I used
+generated components and API integration assistance to add the editor,
+then ran lint and TypeScript checks. I also used the browser checklist to
+guide functional verification of adding, editing, deleting, uploading and
+persistence. Not all browser checks were confirmed.
+
+Date: 2026-12-03
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT, Cursor
+Related Requirement: Frontend UI and usability
+
+Prompt:
+The current day and activity editor design is not satisfactory. Help me
+with suggestions for improving the layout while keeping the existing
+functionality.
+
+How the output was used:
+I reviewed the initial editor in the browser and decided that the layout
+needed improvement. I gave feedback on the design and asked that the
+existing functionality be preserved during the redesign. I used ChatGPT to
+feedback to make UI modifications.
+
+Date: 2026-12-05 to 2026-12-08
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-14, ITN-16, ITN-18, ITN-25, ITN-26
+
+Prompt:
+Review the itinerary editor's budget, transport and provider search
+sections. How can we connect them to the existing backend services and
+keep the interface simple?
+
+How the output was used:
+I worked through how the budget, transport and provider-search sections
+should fit into the itinerary editor without making the interface
+unnecessarily complex. I reviewed the API contracts and used AI-assisted
+implementation suggestions to connect the sections to the backend. I
+exercised the functionality locally as part of the editor and kept the
+provider searches tied to the existing services rather than duplicating
+backend logic.
+
+Date: 2026-12-06 to 2026-12-08
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: ITN-20, ITN-21, GEN-05, GEN-15
+
+Prompt:
+Review the public itinerary discovery page. How should we present search
+filters, itinerary details and the option to clone a public itinerary
+while keeping the UI consistent with the rest of the project?
+
+How the output was used:
+I reviewed the discovery flow and worked through how travelers should
+filter public itineraries, open their details and clone them. I used the
+design suggestions to develop those pages and ran the
+updates locally. I checked the search and details flow against the actual
+backend and reviewed how the interface behaved at different screen widths.
+
+Date: 2026-12-08 to 2026-12-09
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Flight search, flight booking integration, GEN-01
+
+Prompt:
+Should flight search exist as a standalone page as well as inside
+itineraries? Review the search results and how they connect to the
+flight booking page being developed by another member.
+
+How the output was used:
+I took responsibility for flight search and raised the question of whether
+it should be available both as a standalone page and within an itinerary.
+I worked through the difference between the two flows, used AI assistance
+for the search interface and checked search behaviour with the real
+backend. I also reviewed the booking-route contract supplied by my
+teammate, including flightId and the query parameters, to coordinate the
+handoff without taking over the booking implementation.
+
+
+Date: 2026-12-10 to 2026-12-11
+Student: Ahmed Alshafei (Member 5)
+Tool: ChatGPT
+Related Requirement: Milestone 2 integration and final verification
+
+Prompt:
+Review the integrated frontend and backend before the final release.
+Help me interpret the build and test results, identify any remaining
+integration issues and confirm whether my frontend is ready to merge.
+
+How the output was used:
+I ran the production frontend build locally and provided its output for
+review, including TypeScript and route generation. I used AI assistance to
+interpret the results and investigate compatibility with the other
+members' changes on develop. I also reviewed the backend build and
+regression test results. My release assessment was based on the observed
+checks, with runtime verification treated separately rather than assumed
+from a successful build.
+
+Member 6 (Yassin06733) (blog, comments, reports and moderation, hotel reviews, media, e-tickets, reference data)
+
+
+Milestone 1: Backend (Nov 2026)
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude (chat)
+Related Requirement: all Member 6 rows (BLG-01..BLG-13, GEN-07..GEN-10, HTL-23, HTL-24, FLT-23, reference data)
+
+Prompt:
+Help me plan my Milestone 1 work from the project PDF and the requirements
+workbook, and write the working prompt for the coding agent: explore the
+repository first, never edit other members' modules, work phase by phase
+and stop for my review after each phase, and ask me with 2-3 options and a
+recommendation whenever a rule is missing instead of guessing.
+
+How the output was used:
+I used the chat to split my scope into phases (media, blog, comments and
+likes, reports and moderation, reviews, e-tickets, reference data) and to
+check which parts depend on Members 1, 2, 3 and 4. I wrote the final
+working rules myself (branch per feature, merge instead of rebase, never
+touch other members' modules, local in-memory MongoDB only for tests, no
+secrets in commits) and gave them to Claude Code.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: BLG-01, BLG-02, BLG-03, BLG-04, BLG-08, BLG-09, BLG-12
+
+Prompt:
+Build blog posts: create, edit, delete, drafts and publishing, the public
+listing with search and visibility rules, tag pages, popular tags and
+author profiles, with split commits per feature.
+
+How the output was used:
+I chose the rules: title 3-150 characters, content up to 20,000
+characters, Markdown stored as plain text, text-index search, excerpts in
+lists, hard delete inside a transaction, and only the author can edit. I
+reviewed the ownership behaviour (404 for another user's draft so drafts
+are not revealed, 403 for editing someone else's public post) and can
+explain it. Claude Code generated the schemas, services, controllers, DTOs
+and the e2e tests (mongodb-memory-server); I reviewed them before each
+commit.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: BLG-05, BLG-06, BLG-07
+
+Prompt:
+Add comments (create, edit, delete) and likes on posts, with correct
+counters under concurrent requests.
+
+How the output was used:
+I chose flat comments (1-1000 characters), likes in their own collection
+with a unique {post, user} index, and counters updated with $inc in the
+same transaction. Claude Code generated the code and a test that sends
+5 likes at once to prove the counter stays correct. On 2026-11-15 I asked
+for a notification to the post author when someone comments, through
+Member 4's notification service.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: GEN-07, GEN-09, GEN-10
+
+Prompt:
+Build content reporting (report a post, comment or review; list my
+reports) and a ModerationService that Member 1's admin endpoints can call,
+with an audit log and notifications. Write a short integration guide for
+Member 1.
+
+How the output was used:
+I chose the report reasons, one pending report per user per item (409 on
+a duplicate), a snapshot of the content on each report, and that hiding or
+deleting content closes all its pending reports. I coordinated the
+contract with Member 1 and, on 2026-11-19, had an AdminModerationAdapter
+added that matches the stubs in their admin module. Claude Code generated
+the service, the adapter, the tests and
+docs/integration/moderation-for-member1.md. The tests found two methods
+that threw instead of returning a rejected promise; that was fixed.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: HTL-23, HTL-24
+
+Prompt:
+Add hotel reviews (rating 1-5 and a comment) that only guests with a stay
+can write, keep the hotel's rating totals up to date, and add review
+moderation. Read Member 3's branch first and list what I need from them.
+
+How the output was used:
+I forwarded the list of needs to Member 3 myself and agreed the eligibility
+contract with them. I decided to keep 403 when the stay is not completed,
+instead of a softer response, because the user is known but not allowed
+to review yet. Rating totals are kept in a separate collection updated in
+the same transaction. Claude Code generated the module and its tests; on
+2026-11-20 it switched to Member 3's reviewEligibility once their branch
+was on develop.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: GEN-08, BLG-10
+
+Prompt:
+Build a shared image upload service (size and type limits, magic-byte
+check) and post image uploads; later add media_assets records,
+POST /media/images and an ownership lookup other modules can use.
+
+How the output was used:
+I chose the limits and the check of the real file bytes instead of
+trusting the file name. On 2026-11-19 Claude Code added the media_assets
+records and MediaLookupService.resolveOwned. I reviewed Member 3's media
+PR against this service, requested changes, and approved it after their
+fix. Claude Code generated the upload code and the HTTP tests for the
+400/401/413/415 cases.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-14
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: FLT-23
+
+Prompt:
+Generate the flight e-ticket as PDF and JSON for the booking owner, with
+departure and arrival in each airport's local time; on 2026-11-15, connect
+it to Member 2's getETicket.
+
+How the output was used:
+I agreed the data contract with Member 2 and chose 409 for bookings that
+are not confirmed. I refused to embed an Arabic font in the PDF: names are
+printed in their passport (Latin) spelling, which keeps the file small and
+matches what airlines print, and I had this documented. I also asked to
+remove the passenger CSV export because FLT-29 belongs to Member 2.
+Claude Code generated the pdfkit layout, the time-zone handling and tests
+including daylight-saving cases.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-15
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: reference data (airports, countries, cities, attractions, currencies)
+
+Prompt:
+Create the Airport schema and a seed from Airports.csv
+(npm run seed:reference); on 2026-11-18 add Countries, Cities and
+Attractions with their seeds and the read endpoints GET /countries,
+/cities, /attractions and /currencies; on 2026-11-20 add a lookup service
+and ISO 4217 minor units for currencies.
+
+How the output was used:
+I chose the datasets and checked samples of the seeded data. When the
+seed could not resolve the Atlas SRV record on my network, I approved
+using public DNS for that lookup only. The connection string stays in
+.env and is never committed. Claude Code generated the schemas, the seed
+scripts, the endpoints, ReferenceLookupService and CurrencyService.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-11-16
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: integration with Members 1-4 (GEN-07, HTL-23, FLT-23)
+
+Prompt:
+Fix the integration points with the other members and address the team
+leader's review of my PR: production check for the temporary test-header
+guard, record the live checks and Member 4's notification check, and
+replace the test login in the blog e2e harness with real login.
+
+How the output was used:
+I went through the team leader's 7 review points and decided how each was
+handled. I chose to update branches with git merge from develop rather
+than rebase, so shared history is never rewritten, and to keep both sides
+in conflicts. I recorded the live check results (41/41) and Member 4's
+notification check in my PR. Claude Code generated the fixes, the
+production start check and (2026-11-20) the real-login e2e suite.
+------------------------------------------------
+
+
+Milestone 2: Frontend (Dec 2026)
+
+------------------------------------------------
+Date: 2026-12-08
+Student: Yassin Amr (Member 6)
+Tool: Claude (chat)
+Related Requirement: Member 6 Milestone 2 pages (BLG, GEN-08, GEN-09, FLT booking UI)
+
+Prompt:
+Help me plan my Milestone 2 frontend in phases (media rule, blog read
+pages and homepage, editor, comments/likes/reports, flight booking) and
+write the prompts for the coding agent, including the shared design rules
+(shadcn/ui, light mode, no animations, httpOnly cookies only, loading,
+empty and error states).
+
+How the output was used:
+I used the plan to order the phases around what Members 1 and 4 had not
+merged yet: a temporary session check in one file until Member 1's auth
+helpers land, and a refund placeholder with the same props as Member 4's
+RefundStatusList. I wrote the final phase prompts and checked each phase
+myself before it was pushed.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-12-08
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: GEN-08, BLG-02, BLG-08, BLG-12
+
+Prompt:
+Phase 1: limit image uploads to JPEG and PNG on the backend. Phase 2:
+build the public blog pages (list, post, tag and author pages), the image
+gallery and the homepage, with SEO metadata.
+
+How the output was used:
+I decided to drop WebP so the backend matches the PDF, and I answered the
+open design questions Claude Code asked before building (for example,
+showing post bodies as plain text). Claude Code generated the pages and the cached data
+loaders; I reviewed them, and a 20/20 browser check passed (local
+in-memory database only).
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-12-08
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: BLG-05, BLG-06, BLG-07, GEN-09
+
+Prompt:
+Phase 4: comments (add, edit, delete with confirmation), likes that update
+at once and roll back on failure, and one reusable report dialog for
+posts, comments and reviews, showing the 409 for a duplicate report.
+
+How the output was used:
+I asked for one shared ReportButton so other members can reuse it for
+reviews, and for the temporary session check to live in one file only.
+Claude Code generated the components and a 34/34 headless-Chrome test run
+on a local in-memory database; I read the results and checked the screens.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-12-08
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: FLT-19, FLT-22, FLT-23, FLT-26
+
+Prompt:
+Phases 5-6: the flight booking pages (book from a search result,
+my bookings, booking details, e-ticket download), sending the user to
+Member 4's checkout after booking, as a separate PR.
+
+How the output was used:
+I kept this as its own PR (#51) and agreed the redirect to
+/checkout/flight/[bookingId] with Member 4. Claude Code generated the
+pages and 37 HTTP checks on a local in-memory database; during testing it
+narrowed the 409 handling so only an expired or used seat hold asks the
+user to start again. On 2026-12-09 it aligned the refund placeholder with
+Member 4's RefundStatusList props.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-12-09
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: BLG-01, BLG-03, BLG-04, BLG-09, BLG-10
+
+Prompt:
+Phase 3: the post editor (new and edit pages, draft or published,
+tags), "My posts" with delete and confirmation, and an image uploader
+(JPEG/PNG, 5 MB, up to 5 images per post) with clear messages for 400,
+413 and 415. Only the author can edit.
+
+How the output was used:
+I set the limits to match the backend and asked for the error messages in
+plain language. Claude Code generated the editor, uploader and server
+actions and a 38/38 browser test run on a local in-memory database. While
+testing, a vague "Tags" label was renamed to "Selected tags", which also
+helps screen readers.
+------------------------------------------------
+
+------------------------------------------------
+Date: 2026-12-10
+Student: Yassin Amr (Member 6)
+Tool: Claude Code (coding agent)
+Related Requirement: all Member 6 Milestone 2 pages; Member 1 auth integration
+
+Prompt:
+Set up a local preview of all my pages so I can click through them in my
+own browser, then read Member 1's auth PR (read only) and plan how my
+pages switch to their helpers.
+
+How the output was used:
+I clicked through the blog, editor, comments, reports and flight booking
+flows myself on the local preview (local in-memory database, never
+Atlas). In the review of Member 1's PR I found that it did not build
+(a wrong import path, a missing module and an empty form component) and
+reported this to them; I also checked their admin reports pages against
+my moderation API. Claude Code set up the preview and wrote the review
+notes and the plan; it did not change Member 1's branch.
+------------------------------------------------

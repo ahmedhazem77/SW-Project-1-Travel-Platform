@@ -1,0 +1,100 @@
+/**
+ * Phase 2 checklist, steps 10-14: search, filters, tag pages, popular tags
+ * and author pages. BLG-02, BLG-08, BLG-09, BLG-12.
+ */
+import request from 'supertest';
+import { A, B, createPost, createTestApp, TestContext } from './helpers';
+
+describe('Blog search, tags and authors (e2e)', () => {
+  let ctx: TestContext;
+  let pyramidsId: string;
+
+  beforeAll(async () => {
+    ctx = await createTestApp();
+    pyramidsId = (
+      await createPost(ctx.http, A, {
+        title: 'Cairo on a Budget',
+        content: 'Day 1: the Pyramids of Giza.',
+        status: 'published',
+        tags: ['egypt', 'budget-travel'],
+      })
+    ).id;
+    // Noise: another published post, and a draft that must never appear publicly.
+    await createPost(ctx.http, B, {
+      title: 'Weekend in Paris',
+      content: 'Croissants and museums.',
+      status: 'published',
+      tags: ['france'],
+    });
+    await createPost(ctx.http, A, {
+      title: 'Secret pyramids draft',
+      content: 'Pyramids pyramids pyramids.',
+      status: 'draft',
+      tags: ['egypt'],
+    });
+  });
+  afterAll(() => ctx.close());
+
+  const ids = (res: request.Response) => res.body.data.map((p: { id: string }) => p.id);
+
+  // ---- Step 10
+  it('P2-10a q=pyramids finds the published post (relevance), not the draft', async () => {
+    const res = await request(ctx.http).get('/api/posts?q=pyramids').expect(200);
+    expect(ids(res)).toEqual([pyramidsId]);
+  });
+
+  it('P2-10b q=pyr (partial word) finds nothing (whole-word search)', async () => {
+    const res = await request(ctx.http).get('/api/posts?q=pyr').expect(200);
+    expect(res.body.data).toEqual([]);
+  });
+
+  // ---- Step 11
+  it('P2-11a sort=relevance without q -> 400', () =>
+    request(ctx.http).get('/api/posts?sort=relevance').expect(400));
+
+  it('P2-11b limit=11 -> 400', () => request(ctx.http).get('/api/posts?limit=11').expect(400));
+
+  it('P2-11c author=abc -> 400', () => request(ctx.http).get('/api/posts?author=abc').expect(400));
+
+  it('P2-11d author filter returns only that author\'s published posts', async () => {
+    const res = await request(ctx.http).get(`/api/posts?author=${A}`).expect(200);
+    expect(ids(res)).toEqual([pyramidsId]);
+  });
+
+  // ---- Step 12
+  it('P2-12a GET /posts?tag=EGYPT (normalized) finds the post', async () => {
+    const res = await request(ctx.http).get('/api/posts?tag=EGYPT').expect(200);
+    expect(ids(res)).toEqual([pyramidsId]);
+  });
+
+  it('P2-12b GET /tags/Egypt/posts finds the post', async () => {
+    const res = await request(ctx.http).get('/api/tags/Egypt/posts').expect(200);
+    expect(ids(res)).toEqual([pyramidsId]);
+  });
+
+  it('P2-12c GET /tags/bad!!/posts -> 400', () =>
+    request(ctx.http).get('/api/tags/bad!!/posts').expect(400));
+
+  // ---- Step 13
+  it('P2-13 GET /tags counts only visible published posts, most used first', async () => {
+    const res = await request(ctx.http).get('/api/tags').expect(200);
+    expect(res.body.data).toEqual(
+      expect.arrayContaining([
+        { tag: 'egypt', count: 1 }, // the draft's "egypt" is not counted
+        { tag: 'budget-travel', count: 1 },
+        { tag: 'france', count: 1 },
+      ]),
+    );
+    expect(res.body.total).toBe(3);
+  });
+
+  // ---- Step 14
+  it('P2-14 GET /authors/:A -> profile with 1 published post, displayName null (no users yet)', async () => {
+    const res = await request(ctx.http).get(`/api/authors/${A}`).expect(200);
+    expect(res.body.author).toEqual({ id: A, displayName: null, avatarUrl: null, memberSince: null });
+    expect(res.body.publishedPostCount).toBe(1);
+    expect(ids(res)).toEqual([pyramidsId]);
+  });
+
+  it('P2-14b GET /authors/abc -> 400', () => request(ctx.http).get('/api/authors/abc').expect(400));
+});
