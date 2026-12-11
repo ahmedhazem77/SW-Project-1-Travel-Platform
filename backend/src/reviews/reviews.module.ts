@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ModeratorAssignmentsModule } from '../admin/moderator-assignments.module';
 import { HotelBookingsModule } from '../hotel-bookings/hotel-bookings.module';
 import { ReportModelModule } from '../reports/report-model.module';
 import { HotelDirectory, HotelReviewEligibility, Member3BookingEligibility, RawHotelDirectory } from './member3.ports';
@@ -13,7 +14,7 @@ import { ReviewsService } from './reviews.service';
  * only ReviewsReadModule, never this module.
  */
 @Module({
-  imports: [ReviewsReadModule, ReportModelModule, HotelBookingsModule],
+  imports: [ModeratorAssignmentsModule, ReviewsReadModule, ReportModelModule, HotelBookingsModule],
   controllers: [ReviewsController],
   providers: [
     ReviewsService,

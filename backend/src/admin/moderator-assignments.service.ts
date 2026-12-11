@@ -22,6 +22,10 @@ export class ModeratorAssignmentsService {
     });
   }
 
+  async removeForUser(userId: string) {
+    await this.model.deleteMany({ userId: new Types.ObjectId(userId) }).exec();
+  }
+
   findActiveByUserId(userId: string) {
     return this.model
       .findOne({ userId: new Types.ObjectId(userId), active: true })

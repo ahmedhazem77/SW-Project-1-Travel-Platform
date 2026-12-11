@@ -158,6 +158,8 @@ export type FlightBooking = {
   legs: BookingLeg[];
   passengers: BookingPassenger[];
   baggage: BookingBaggage[];
+  seats: SeatAssignment[];
+  changes: BookingChange[];
   fareTotalMinor: number;
   baggageTotalMinor: number;
   totalPriceMinor: number;
@@ -188,7 +190,10 @@ export type BookingRefund = {
   currency: string;
 };
 
-export type FlightBookingDetail = FlightBooking & { refunds: BookingRefund[] };
+export type FlightBookingDetail = FlightBooking & {
+  refunds: BookingRefund[];
+  pendingChange?: FlightChange;
+};
 
 export type FlightBookingPage = {
   items: FlightBooking[];
@@ -211,3 +216,51 @@ export type ETicket = {
   currency: string;
   confirmedAt: string;
 };
+
+// ---- FLT-28 seats
+
+export type SeatAssignment = { passengerIndex: number; legIndex: number; seat: string };
+
+export type SeatMap = {
+  flightId: string;
+  cabinClass: CabinClass;
+  columns: string[];
+  seats: { seat: string; status: "free" | "taken" }[];
+};
+
+// ---- FLT-27 change flight
+
+export type BookingChange = {
+  changeId: string;
+  changedAt: string;
+  legIndex: number;
+  fromFlightNumber: string;
+  fromDepartureUtc: string;
+  differenceMinor: number;
+};
+
+export type ChangeQuote = {
+  flightId: string;
+  flightNumber: string;
+  airlineName: string;
+  departureUtc: string;
+  arrivalUtc: string;
+  cabinClass: CabinClass;
+  availableSeats?: number;
+  newLegPriceMinor: number;
+  currentLegPriceMinor: number;
+  differenceMinor: number;
+  currency: string;
+};
+
+export type FlightChange = {
+  id: string;
+  status: "pending_payment" | "applied" | "expired";
+  bookingId: string;
+  legIndex: number;
+  quote: ChangeQuote;
+  paymentDeadline: string;
+  paymentRequired?: { bookingType: "flight"; bookingId: string; amountMinor: number; currency: string };
+};
+
+export type ChangeResult = { applied: boolean; change: FlightChange; booking: FlightBooking };

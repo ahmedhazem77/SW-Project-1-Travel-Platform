@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { CalendarDays, Map, Search, User } from "lucide-react";
+import { CalendarDays, Map as MapIcon, MapPin, Search, User } from "lucide-react";
 
+import { FavouriteButton } from "@/components/favourites/favourite-button";
 import { serverApiFetch } from "@/lib/api.server";
+import { formatTripDate } from "@/features/itineraries/planner-ui";
+import { getReferenceList, type City, type Country } from "@/features/itineraries/reference";
 import { ReferenceFilters } from "@/features/itineraries/reference-filters";
 import type {
   PublicItinerarySearchResponse,
@@ -85,6 +88,21 @@ async function ItineraryResults({
       error = "Unable to load itineraries. Please try again.";
     }
   }
+
+  const countryNames = new Map<string, string>();
+  const cityNames = new Map<string, string>();
+  if (result?.data.length) {
+    try {
+      const [allCountries, allCities] = await Promise.all([
+        getReferenceList<Country>(serverApiFetch, "/countries"),
+        getReferenceList<City>(serverApiFetch, "/cities"),
+      ]);
+      allCountries.forEach(country => countryNames.set(country.id, country.name));
+      allCities.forEach(city => cityNames.set(city.id, city.name));
+    } catch {}
+  }
+  const names = (ids: string[] | undefined, lookup: Map<string, string>) =>
+    (ids ?? []).map(id => lookup.get(id)).filter(Boolean).join(", ");
 
   function pageUrl(nextPage: number) {
     const next = new URLSearchParams(query);
@@ -190,7 +208,7 @@ async function ItineraryResults({
 
           {result.data.length === 0 ? (
             <div className="rounded-xl border bg-card p-12 text-center">
-              <Map
+              <MapIcon
                 size={42}
                 className="mx-auto mb-4 text-muted-foreground"
               />
@@ -208,9 +226,12 @@ async function ItineraryResults({
                   key={itinerary._id}
                   className="space-y-4 rounded-xl border bg-card p-5 shadow-sm"
                 >
-                  <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    Public itinerary
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                      Public itinerary
+                    </span>
+                    <FavouriteButton type="itinerary" id={itinerary._id} label={itinerary.title} />
+                  </div>
 
                   <h2 className="text-xl font-semibold">
                     <Link
@@ -227,9 +248,19 @@ async function ItineraryResults({
                     {itinerary.author.name}
                   </div>
 
+                  <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <MapPin size={16} className="mt-0.5 shrink-0" />
+                    <span className="min-w-0 break-words">
+                      {names(itinerary.countryIds, countryNames) || "Countries unavailable"}
+                      <span className="block">
+                        {names(itinerary.cityIds, cityNames) || "Cities unavailable"}
+                      </span>
+                    </span>
+                  </div>
+
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <CalendarDays size={16} />
-                    {itinerary.dayCount} days
+                    {formatTripDate(itinerary.startDate)} · {itinerary.dayCount} {itinerary.dayCount === 1 ? "day" : "days"}
                   </div>
                 </article>
               ))}

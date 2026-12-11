@@ -24,6 +24,7 @@ export type CheckoutBooking = {
   expiresAt: string | null; // end of the 10-minute hold
   reference: string | null;
   policiesAccepted: boolean;
+  detailsId?: string; // booking to open afterwards, when id is a flight change
 };
 
 type HotelBookingResponse = {
@@ -37,7 +38,12 @@ type HotelBookingResponse = {
   holdExpiresAt?: string | null;
   reference?: string | null;
   acceptedAt?: string | null;
-  terms?: { hotelName?: string; rooms?: { roomNumber: string; type: string }[] };
+  terms?: {
+    hotelName?: string;
+    checkInTime?: string;
+    checkOutTime?: string;
+    rooms?: { roomNumber: string; type: string }[];
+  };
 };
 
 type FlightBookingResponse = {
@@ -52,17 +58,56 @@ type FlightBookingResponse = {
     origin: { iataCode: string };
     destination: { iataCode: string };
     departureLocal: string;
+    policy?: { freeBags: number; maxBagKg: number };
   }[];
-  passengers?: unknown[];
+  passengers?: { fullName: string; type?: string }[];
+  baggage?: { passengerIndex: number; legIndex: number; extraBags: number }[];
   totalPriceMinor: number;
   currency: string;
   paymentDeadline?: string | null;
   acceptedPolicy?: unknown;
 };
 
+type FlightChangeResponse = {
+  id: string;
+  status: string;
+  bookingId: string;
+  quote: {
+    flightNumber: string;
+    airlineName: string;
+    departureUtc: string;
+    cabinClass: string;
+    differenceMinor: number;
+    currency: string;
+  };
+  paymentDeadline: string;
+  policiesAccepted: boolean;
+};
+
+// A flight change that costs more is paid like a booking (FLT-27).
+function flightChangeToCheckout(c: FlightChangeResponse): CheckoutBooking {
+  return {
+    id: c.id,
+    type: "flight",
+    title: `Change to ${c.quote.airlineName} ${c.quote.flightNumber}`,
+    details: [
+      `Departs ${c.quote.departureUtc.slice(0, 16).replace("T", " ")} UTC (${c.quote.cabinClass.replace("_", " ")})`,
+      "Fare difference for changing your flight",
+    ],
+    amountMinor: c.quote.differenceMinor,
+    currency: c.quote.currency,
+    status: normaliseStatus(c.status),
+    expiresAt: c.paymentDeadline,
+    reference: null,
+    policiesAccepted: c.policiesAccepted,
+    detailsId: c.bookingId,
+  };
+}
+
 // "pending_payment" (flight) and "pending" (hotel) mean the same thing.
 function normaliseStatus(status: string): CheckoutBooking["status"] {
   if (status === "pending_payment") return "pending";
+  if (status === "applied") return "confirmed";
   if (
     status === "pending" ||
     status === "confirmed" ||
@@ -87,6 +132,9 @@ function hotelToCheckout(b: HotelBookingResponse): CheckoutBooking {
     title: b.terms?.hotelName ?? "Hotel reservation",
     details: [
       `${b.checkIn} → ${b.checkOut} (${nights} night${nights === 1 ? "" : "s"})`,
+      ...(b.terms?.checkInTime && b.terms?.checkOutTime
+        ? [`Check-in from ${b.terms.checkInTime}, check-out by ${b.terms.checkOutTime}`]
+        : []),
       `${rooms.length} room${rooms.length === 1 ? "" : "s"}: ${rooms
         .map((r) => `${r.roomNumber} (${r.type})`)
         .join(", ")}`,
@@ -103,7 +151,8 @@ function hotelToCheckout(b: HotelBookingResponse): CheckoutBooking {
 
 function flightToCheckout(b: FlightBookingResponse): CheckoutBooking {
   const legs = b.legs ?? [];
-  const passengers = b.passengers?.length ?? 0;
+  const passengers = b.passengers ?? [];
+  const extraBags = (b.baggage ?? []).reduce((n, x) => n + x.extraBags, 0);
   return {
     id: b.id,
     type: "flight",
@@ -114,7 +163,14 @@ function flightToCheckout(b: FlightBookingResponse): CheckoutBooking {
         (l) =>
           `${l.origin.iataCode} → ${l.destination.iataCode}, ${l.departureLocal.slice(0, 16).replace("T", " ")} (${l.cabinClass.replace("_", " ")})`,
       ),
-      `${passengers} passenger${passengers === 1 ? "" : "s"}`,
+      ...legs
+        .filter((l) => l.policy)
+        .map(
+          (l) =>
+            `${l.flightNumber} baggage: ${l.policy!.freeBags} free bag${l.policy!.freeBags === 1 ? "" : "s"} (${l.policy!.maxBagKg} kg each) per passenger`,
+        ),
+      ...(extraBags ? [`Extra bags: ${extraBags}`] : []),
+      `${passengers.length} passenger${passengers.length === 1 ? "" : "s"}: ${passengers.map((p) => p.fullName).join(", ")}`,
     ],
     amountMinor: b.totalPriceMinor,
     currency: b.currency,
@@ -134,9 +190,16 @@ export async function getCheckoutBooking(
       await apiFetch<HotelBookingResponse>(`/hotel-bookings/${id}`),
     );
   }
-  return flightToCheckout(
-    await apiFetch<FlightBookingResponse>(`/flight-bookings/${id}`),
-  );
+  try {
+    return flightToCheckout(
+      await apiFetch<FlightBookingResponse>(`/flight-bookings/${id}`),
+    );
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 404) throw e;
+    return flightChangeToCheckout(
+      await apiFetch<FlightChangeResponse>(`/flight-bookings/changes/${id}`),
+    );
+  }
 }
 
 // --------------------------------------------------------------- policies

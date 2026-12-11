@@ -14,8 +14,8 @@ describe('Mandatory blog compliance (ACC-12, BLG-09, BLG-12, GEN-10)', () => {
   beforeAll(async () => {
     ctx = await createTestApp();
     await ctx.db.collection('users').insertMany([
-      { _id: id(A), name: 'Nadia Author', status: 'active', createdAt: new Date() },
-      { _id: id(B), name: 'Omar Reader', status: 'active', createdAt: new Date() },
+      { _id: id(A), name: 'Nadia Author', email: 'nadia@example.test', status: 'active', createdAt: new Date() },
+      { _id: id(B), name: 'Omar Reader', email: 'omar@example.test', status: 'active', createdAt: new Date() },
     ]);
     first = (await createPost(ctx.http, A, { title: 'Travel Cairo', content: 'First', status: 'published', tags: ['cairo'] })).id;
     second = (await createPost(ctx.http, B, { title: 'Travel Luxor', content: 'Second', status: 'published', tags: ['luxor'] })).id;

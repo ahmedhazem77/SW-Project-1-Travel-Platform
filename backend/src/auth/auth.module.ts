@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { UsersModule } from '../users/users.module';
 import { SessionsModule } from './sessions.module';
+import { MailModule } from '../mail/mail.module';
 import { ModeratorAssignmentsModule } from '../admin/moderator-assignments.module';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
@@ -15,6 +16,7 @@ import { RolesGuard } from './guards/roles.guard';
   imports: [
     UsersModule,
     SessionsModule,
+    MailModule,
     ModeratorAssignmentsModule,
     JwtModule.registerAsync({
       inject: [ConfigService],

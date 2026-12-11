@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ProviderSelect } from "@/components/ui/admin/ProviderSelect";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api";
 
@@ -19,11 +19,11 @@ type Action = "deactivate" | "reactivate";
 
 const SELECT_CLASS =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
-const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i;
 
 export function ProviderStatusForm() {
   const [type, setType] = useState<ProviderType>("hotel");
   const [providerId, setProviderId] = useState("");
+  const [providerName, setProviderName] = useState("");
   const [idError, setIdError] = useState<string | null>(null);
 
   const [pending, setPending] = useState<Action | null>(null);
@@ -36,8 +36,8 @@ export function ProviderStatusForm() {
   function request(action: Action, e?: FormEvent) {
     e?.preventDefault();
     setSuccess(null);
-    if (!OBJECT_ID_REGEX.test(providerId.trim())) {
-      setIdError(`Enter the ${label.toLowerCase()} ID (24 characters)`);
+    if (!providerId) {
+      setIdError(`Select ${/^[aeiou]/i.test(label) ? "an" : "a"} ${label.toLowerCase()}`);
       return;
     }
     setIdError(null);
@@ -63,7 +63,7 @@ export function ProviderStatusForm() {
         { method: "PATCH" },
       );
       setSuccess(
-        `${label} ${providerId.trim().slice(-6)} ${
+        `${label} ${providerName || providerId.trim()} ${
           pending === "deactivate" ? "deactivated" : "reactivated"
         }.`,
       );
@@ -98,6 +98,8 @@ export function ProviderStatusForm() {
             value={type}
             onChange={(e) => {
               setType(e.target.value as ProviderType);
+              setProviderId("");
+              setProviderName("");
               setIdError(null);
               setSuccess(null);
             }}
@@ -108,19 +110,18 @@ export function ProviderStatusForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="provider-id">{label} ID</Label>
-          <Input
+          <Label htmlFor="provider-id">{label}</Label>
+          <ProviderSelect
             id="provider-id"
+            type={type}
             value={providerId}
-            onChange={(e) => {
-              setProviderId(e.target.value);
+            onChange={(id, name) => {
+              setProviderId(id);
+              setProviderName(name);
               setSuccess(null);
             }}
-            placeholder="24-character ID"
-            autoComplete="off"
-            className="font-mono"
-            aria-invalid={idError ? true : undefined}
-            aria-describedby={idError ? "provider-id-error" : undefined}
+            invalid={!!idError}
+            describedBy={idError ? "provider-id-error" : undefined}
           />
           {idError && (
             <p
@@ -167,8 +168,8 @@ export function ProviderStatusForm() {
             </DialogDescription>
           </DialogHeader>
 
-          <p className="break-all font-mono text-sm text-muted-foreground">
-            {providerId.trim()}
+          <p className="break-words text-sm font-medium">
+            {providerName || providerId.trim()}
           </p>
 
           {dialogError && (

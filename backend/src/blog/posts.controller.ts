@@ -35,6 +35,7 @@ import { IMAGES_PER_POST_MAX } from './blog.constants';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ListPostsQueryDto, MyPostsQueryDto } from './dto/list-posts-query.dto';
 import { PostDetailDto, PostSummaryDto } from './dto/post-response.dto';
+import { SetPostItineraryDto } from './dto/set-post-itinerary.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { PostsService } from './posts.service';
 
@@ -121,6 +122,26 @@ export class PostsController {
     @Body() dto: UpdatePostDto,
   ): Promise<PostDetailDto> {
     return this.posts.update(id, user, dto);
+  }
+
+  @Patch(':id/itinerary')
+  @Auth(Role.USER)
+  @ApiOperation({
+    summary: 'BLG-13: Attach or detach an itinerary on own post',
+    description:
+      'Send itineraryId of one of your own PUBLIC itineraries to attach it, or null to detach. Readers only see it while it stays public.',
+  })
+  @ApiParam(ID_PARAM)
+  @ApiOkResponse({ type: PostDetailDto })
+  @ApiBadRequestResponse({ description: 'Not an own public itinerary' })
+  @ApiForbiddenResponse(NOT_OWNER)
+  @ApiNotFoundResponse(NOT_FOUND)
+  setItinerary(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SetPostItineraryDto,
+  ): Promise<PostDetailDto> {
+    return this.posts.setItinerary(id, user, dto.itineraryId);
   }
 
   @Delete(':id')

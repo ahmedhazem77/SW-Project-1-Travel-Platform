@@ -424,7 +424,10 @@ describe('Itineraries and Auth integration', () => {
           continue;
         }
         const security = operation.security ?? [];
-        if (method === 'get' && path.includes('/public')) {
+        if (method === 'get' && path.endsWith('/itineraries/{id}/pdf')) {
+          expect(security).toContainEqual({});
+          expect(security).toContainEqual({ cookie: [] });
+        } else if (method === 'get' && path.includes('/public')) {
           publicOperations += 1;
           expect(security).not.toContainEqual({ cookie: [] });
         } else {

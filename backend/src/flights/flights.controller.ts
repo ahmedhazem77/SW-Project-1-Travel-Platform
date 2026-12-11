@@ -18,6 +18,7 @@ import {
 import { CurrentFlightActor, Protected } from './flight-access.guard';
 import type { FlightActor } from './flight-dependencies';
 import { ApiErrors, flightValidation, ParseObjectIdPipe } from './flight-http';
+import { PaginationQueryDto } from './dto/pagination.dto';
 import { FlightSearchQueryDto, FlightSearchResponseDto } from './dto/flight-search.dto';
 import {
   CancelFlightDto,
@@ -60,6 +61,18 @@ export class FlightsController {
   @ApiErrors(400, 404, 409)
   async create(@Body() dto: CreateFlightDto, @CurrentFlightActor() actor: FlightActor) {
     return this.flights.toResponse(await this.flights.create(dto, actor));
+  }
+
+  @Get('airline/:airlineId')
+  @Protected('airline_moderator')
+  @ApiOperation({ summary: 'FLT-03..06: The assigned moderator lists their airline flights (all statuses, newest first)' })
+  @ApiErrors(400, 404)
+  listForAirline(
+    @Param('airlineId', ParseObjectIdPipe) airlineId: string,
+    @Query() query: PaginationQueryDto,
+    @CurrentFlightActor() actor: FlightActor,
+  ) {
+    return this.flights.listForAirline(airlineId, actor, query.page, query.limit);
   }
 
   @Get(':id')

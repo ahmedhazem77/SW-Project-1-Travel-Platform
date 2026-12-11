@@ -30,7 +30,7 @@ export class FlightActionsService {
         try {
           await this.dependencies.deliver({
             id: a.id,
-            bookingId: String(b._id),
+            bookingId: String(a.refId ?? b._id),
             userId: String(b.userId),
             kind: a.kind,
             reference: b.bookingReference,

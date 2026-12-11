@@ -128,3 +128,10 @@
     @apply font-sans;
   }
 }
+
+@media print {
+  header, nav, footer { display: none !important; }
+  body { background: #fff; color: #000; }
+  main { max-width: none !important; padding: 0 !important; }
+  article { break-inside: avoid; }
+}

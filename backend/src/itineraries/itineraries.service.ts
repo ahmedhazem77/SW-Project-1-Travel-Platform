@@ -394,26 +394,41 @@ export class ItinerariesService {
       [dto.cityId],
       itinerary.countryIds,
     );
-    // Determine the position of the new day
-
-const nextOrder = itinerary.days.length + 1;
-
-if (nextOrder > 60) {
-  throw new BadRequestException(
-    'An itinerary cannot exceed 60 days',
-  );
-}
-
-itinerary.days.push({
-  order: nextOrder,
-  cityId: new Types.ObjectId(dto.cityId),
-  notes: dto.notes ?? '',
-  activities: [],
-  budgets: [],
-});
-
-    // Save the updated itinerary document
-    return itinerary.save();
+    // One atomic update: the 60-day cap and the next order number are
+    // evaluated in the database, so concurrent requests cannot exceed the cap
+    // or reuse an order number.
+    const updated = await this.itineraryModel
+      .findOneAndUpdate(
+        { _id: itinerary._id, $expr: { $lt: [{ $size: '$days' }, 60] } },
+        [
+          {
+            $set: {
+              days: {
+                $concatArrays: [
+                  '$days',
+                  [
+                    {
+                      _id: new Types.ObjectId(),
+                      order: { $add: [{ $size: '$days' }, 1] },
+                      cityId: new Types.ObjectId(dto.cityId),
+                      notes: dto.notes ?? '',
+                      activities: [],
+                      budgets: [],
+                    },
+                  ],
+                ],
+              },
+              updatedAt: '$$NOW',
+            },
+          },
+        ],
+        { new: true, updatePipeline: true },
+      )
+      .exec();
+    if (!updated) {
+      throw new BadRequestException('An itinerary cannot exceed 60 days');
+    }
+    return updated;
   }
 
   async updateDay(
@@ -480,6 +495,9 @@ if (dto.notes !== undefined) {
     const removedDay = itinerary.days[dayIndex];
     const filenames = removedDay.activities.flatMap((activity) =>
       activity.images.map((image) => image.filename),
+    );
+    itinerary.linkedBookings = (itinerary.linkedBookings ?? []).filter(
+      (booking) => booking.dayId.toString() !== dayId,
     );
     itinerary.days.splice(dayIndex, 1);
     itinerary.days.forEach((day, index) => {
@@ -1188,6 +1206,13 @@ if (dto.notes !== undefined) {
     userId: string,
   ): Promise<BudgetSummary> {
     const itinerary = await this.findOne(itineraryId, userId);
+    return this.summarizeBudget(itinerary, itineraryId);
+  }
+
+  private summarizeBudget(
+    itinerary: Awaited<ReturnType<ItinerariesService['findOne']>>,
+    itineraryId: string,
+  ): BudgetSummary {
     const totals = new Map<string, CurrencyBudgetSummary>();
     const getSummary = (
       map: Map<string, CurrencyBudgetSummary>,
@@ -1297,6 +1322,28 @@ if (dto.notes !== undefined) {
       }
     }
 
+    // ITN-27: linked bookings feed the budget. Hotels count as
+    // accommodation, flights as intercity transport. Booking prices are
+    // charged in their own currency and enter conversion like any other amount.
+    for (const booking of itinerary.linkedBookings ?? []) {
+      const dayId = booking.dayId.toString();
+      const dayTotals =
+        daySummaries.get(dayId) ??
+        new Map<string, CurrencyBudgetSummary>();
+      daySummaries.set(dayId, dayTotals);
+      for (const summary of [
+        getSummary(totals, booking.currency),
+        getSummary(dayTotals, booking.currency),
+      ]) {
+        if (booking.kind === 'hotel') {
+          summary.accommodationMinor += booking.amountMinor;
+        } else {
+          summary.intercityTransportationMinor += booking.amountMinor;
+        }
+        summary.totalMinor += booking.amountMinor;
+      }
+    }
+
     return {
       itineraryId,
       currencies: Array.from(totals.values()),
@@ -1328,6 +1375,37 @@ if (dto.notes !== undefined) {
       requestedCurrency = user.preferredCurrency;
     }
     const target = requestedCurrency.toUpperCase();
+    if (!/^[A-Z]{3}$/.test(target)) {
+      throw new BadRequestException('Invalid target currency');
+    }
+    validateSupportedCurrency(target);
+    const budget = await this.calculateBudget(
+      itineraryId,
+      userId,
+    );
+    return this.convertBudget(budget, target);
+  }
+
+  async calculatePublicConvertedBudget(
+    itineraryId: string,
+    targetCurrency?: string,
+  ) {
+    const itinerary = await this.findPublicItinerary(itineraryId);
+    const budget = this.summarizeBudget(
+      itinerary as unknown as Awaited<
+        ReturnType<ItinerariesService['findOne']>
+      >,
+      itineraryId,
+    );
+    return this.convertBudget(budget, targetCurrency ?? 'USD');
+  }
+
+  private async convertBudget(
+    budget: BudgetSummary,
+    requestedCurrency: string,
+  ) {
+    const itineraryId = budget.itineraryId;
+    const target = requestedCurrency.toUpperCase();
     // 1. Validate the requested currency
     if (!/^[A-Z]{3}$/.test(target)) {
       throw new BadRequestException(
@@ -1343,11 +1421,6 @@ if (dto.notes !== undefined) {
         'Unsupported target currency',
       );
     }
-    // 2. Reuse our existing budget calculation
-    const budget = await this.calculateBudget(
-      itineraryId,
-      userId,
-    );
     // 3. Fetch exchange rates only if needed
     const needsConversion = budget.currencies.some(
       (entry) => entry.currency !== target,
@@ -1634,6 +1707,11 @@ const filter: Record<string, unknown> & {
       countryIds: itinerary.countryIds,
       startDate: itinerary.startDate,
       visibility: itinerary.visibility,
+      cityIds: [
+        ...new Set(
+          (itinerary.days ?? []).map((day) => String(day.cityId)),
+        ),
+      ],
       dayCount: itinerary.days?.length ?? 0,
       createdAt: itinerary.createdAt,
     }));
@@ -1767,6 +1845,8 @@ const filter: Record<string, unknown> & {
       typeof itinerary.toObject === 'function'
         ? itinerary.toObject()
         : itinerary;
+    // Booking references and prices stay private to the owner.
+    delete (plain as { linkedBookings?: unknown }).linkedBookings;
     const startDate = new Date(plain.startDate);
     const days = plain.days.map((day) => ({
       ...day,

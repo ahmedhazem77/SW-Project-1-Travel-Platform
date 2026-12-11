@@ -29,6 +29,7 @@ import type {
   PassengerInput,
 } from "@/lib/flight-bookings/types";
 import { Notice } from "./states";
+import { SeatSelector } from "./seat-selector";
 
 /** What the form needs to know about each flight of the trip. */
 export type BookingLegInfo = {
@@ -90,6 +91,10 @@ export function BookingForm({
   // bags[passengerIndex][legIndex] = extra bags
   const [bags, setBags] = useState<number[][]>(() => slots.map(() => legs.map(() => 0)));
 
+  // seats[legIndex][passengerIndex] = seat label
+  const [seats, setSeats] = useState<Record<number, string | null>[]>(() => legs.map(() => ({})));
+  const [seatReload, setSeatReload] = useState(0);
+
   const expiresAt = hold ? Date.parse(hold.expiresAt) : 0;
   const secondsLeft = hold ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : 0;
   const expired = phase === "expired" || (hold !== null && secondsLeft === 0);
@@ -130,7 +135,7 @@ export function BookingForm({
         router.replace(checkoutRoute(result.bookingId));
         return;
       }
-      const current = Date.now();
+      const current = new Date().getTime();
       setNow(current);
       if (result.status !== "active" || Date.parse(result.expiresAt) <= current) {
         setHold(null);
@@ -148,6 +153,20 @@ export function BookingForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!hold || expired) return;
+    for (let i = 0; i < slots.length; i++) {
+      const dob = people[i].dateOfBirth;
+      if (!dob) {
+        setError(`Enter a date of birth for passenger ${i + 1}.`);
+        return;
+      }
+      const age = ageOn(dob, firstDeparture);
+      if (age === null || age < 0 || passengerTypeFor(age) !== slots[i]) {
+        setError(
+          `Passenger ${i + 1}: the date of birth does not match ${PASSENGER_LABELS[slots[i]].toLowerCase()} on the departure date. Change the date or the passenger counts.`,
+        );
+        return;
+      }
+    }
     setError(null);
     setPhase("submitting");
 
@@ -158,6 +177,14 @@ export function BookingForm({
           baggage.push({ passengerIndex, legIndex, extraBags });
         }
       }),
+    );
+
+    const chosenSeats = seats.flatMap((row, legIndex) =>
+      Object.entries(row).flatMap(([passengerIndex, seat]) =>
+        seat && slots[Number(passengerIndex)] !== "infant"
+          ? [{ passengerIndex: Number(passengerIndex), legIndex, seat }]
+          : [],
+      ),
     );
 
     try {
@@ -171,6 +198,7 @@ export function BookingForm({
             documentNumber: p.documentNumber.trim(),
           })),
           baggage,
+          ...(chosenSeats.length > 0 && { seats: chosenSeats }),
         }),
       });
       router.replace(checkoutRoute(booking.id));
@@ -182,6 +210,7 @@ export function BookingForm({
         return;
       }
       setPhase("held");
+      setSeatReload((n) => n + 1);
       fail(err);
     }
   }
@@ -355,6 +384,43 @@ export function BookingForm({
             </Card>
           );
         })}
+      </fieldset>
+
+      <fieldset className="grid gap-4" disabled={busy}>
+        <legend className="mb-2 text-lg font-semibold">Seats (optional)</legend>
+        <p className="-mt-2 text-sm text-muted-foreground">
+          Pick seats now, or leave them and choose later from the booking page.
+        </p>
+        {legs.map((leg, legIndex) => (
+          <Card key={leg.flightId} className="gap-3 p-4">
+            <p className="font-medium">
+              {leg.label} · {leg.flightNumber}
+            </p>
+            <SeatSelector
+              flightId={leg.flightId}
+              cabinClass={leg.cabinClass}
+              passengers={slots.flatMap((type, index) =>
+                type === "infant" ? [] : [{ index, name: people[index].fullName.trim() }],
+              )}
+              value={seats[legIndex]}
+              reloadKey={seatReload}
+              onChange={(passengerIndex, seat) =>
+                setSeats((rows) =>
+                  rows.map((row, i) =>
+                    i === legIndex
+                      ? {
+                          ...Object.fromEntries(
+                            Object.entries(row).map(([k, v]) => [k, seat && v === seat ? null : v]),
+                          ),
+                          [passengerIndex]: seat,
+                        }
+                      : row,
+                  ),
+                )
+              }
+            />
+          </Card>
+        ))}
       </fieldset>
 
       <Card className="gap-3 p-4">

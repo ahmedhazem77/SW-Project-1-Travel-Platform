@@ -7,6 +7,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
+import { MailModule } from './mail/mail.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './admin/audit.module';
 import { AirlinesModule } from './airlines/airlines.module';
@@ -29,6 +30,7 @@ import { MediaModule } from './media/media.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { TicketsModule } from './tickets/tickets.module';
 import { ReferenceModule } from './reference/reference.module';
+import { FavouritesModule } from './favourites/favourites.module';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Types } from 'mongoose';
 
@@ -68,6 +70,7 @@ import type {
       }),
     }),
 
+    MailModule,
     AuthModule,
     UsersModule,
     AuditModule,
@@ -113,6 +116,8 @@ import type {
     TicketsModule,
 
     ReferenceModule,
+
+    FavouritesModule,
   ],
   controllers: [AppController],
   

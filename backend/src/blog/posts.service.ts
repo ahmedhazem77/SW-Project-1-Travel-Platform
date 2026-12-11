@@ -34,6 +34,7 @@ import {
 import {
   AuthorProfileDto,
   PostDetailDto,
+  PostItineraryDto,
   PostImageDto,
   PostSummaryDto,
   TagCountDto,
@@ -371,6 +372,27 @@ export class PostsService {
 
   // ---------------------------------------------------------------- helpers
 
+  /** BLG-13: attach (or, with null, detach) one of the author's public itineraries. */
+  async setItinerary(id: Types.ObjectId, user: AuthUser, itineraryId: string | null): Promise<PostDetailDto> {
+    await this.loadForAuthor(id, user);
+    let target: Types.ObjectId | null = null;
+    if (itineraryId !== null) {
+      const found = await this.itineraries.exists({
+        _id: itineraryId,
+        ownerId: user.id,
+        visibility: ItineraryVisibility.PUBLIC,
+        isHidden: { $ne: true },
+      });
+      if (!found) throw new BadRequestException('Only your own public itineraries can be attached');
+      target = found._id as Types.ObjectId;
+    }
+    const updated = await this.posts
+      .findOneAndUpdate({ _id: id, author: user.id, isHidden: false }, { $set: { itineraryId: target } }, { returnDocument: 'after' })
+      .lean<LeanPost>();
+    if (!updated) throw new NotFoundException('Post not found');
+    return this.toDetail(updated, true, user);
+  }
+
   /**
    * Loads a post for a write by its author.
    *  - missing post                       -> 404
@@ -432,7 +454,31 @@ export class PostsService {
       this.authorsFor([post]),
       this.likedFor([post], viewer),
     ]);
-    return { ...this.baseFields(post, authors, isAuthor, liked), content: post.content };
+    return {
+      ...this.baseFields(post, authors, isAuthor, liked),
+      content: post.content,
+      itinerary: await this.attachedItinerary(post, isAuthor),
+    };
+  }
+
+  /** Readers see the itinerary only while it is public and visible; the author always sees theirs. */
+  private async attachedItinerary(post: LeanPost, isAuthor: boolean): Promise<PostItineraryDto | null> {
+    if (!post.itineraryId) return null;
+    const trip = await this.itineraries
+      .findOne({
+        _id: post.itineraryId,
+        ...(isAuthor ? {} : { visibility: ItineraryVisibility.PUBLIC, isHidden: { $ne: true } }),
+      })
+      .select('_id title startDate days visibility')
+      .lean();
+    if (!trip) return null;
+    return {
+      id: trip._id.toString(),
+      title: trip.title,
+      dayCount: trip.days?.length ?? 0,
+      startDate: trip.startDate,
+      visibility: trip.visibility,
+    };
   }
 
   /** Guests: undefined (likedByMe omitted). Logged in: ids of the given posts they liked. */

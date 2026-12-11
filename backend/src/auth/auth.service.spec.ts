@@ -17,12 +17,14 @@ import { plainToInstance } from 'class-transformer';
 import { Role } from '../enums/role.enum';
 import { UserStatus } from '../enums/user-status.enum';
 import { UsersService } from '../users/users.service';
+import { ModeratorAssignmentsService } from '../admin/moderator-assignments.service';
 import { User, UserSchema } from '../users/user.schema';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { RegisterDto } from './dto/register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { IdentityService } from './identity.service';
+import { MailService } from '../mail/mail.service';
 import { SessionsService } from './sessions.service';
 import { Session } from './schemas/session.schema';
 import { ACCESS_COOKIE, REFRESH_COOKIE } from './cookie.util';
@@ -65,7 +67,10 @@ describe('Authentication and session contracts', () => {
     isLocked: jest.fn<UsersService['isLocked']>(),
     registerFailedLogin: jest.fn<UsersService['registerFailedLogin']>(),
     resetLoginAttempts: jest.fn<UsersService['resetLoginAttempts']>(),
+    issueEmailVerification: jest.fn<UsersService['issueEmailVerification']>(),
+    issuePasswordReset: jest.fn<UsersService['issuePasswordReset']>(),
   };
+  const mail = { send: jest.fn<MailService['send']>(), appUrl: 'http://app' };
   const sessions = {
     create: jest.fn<(fields: Fields) => Promise<SessionData>>(),
     findById: jest.fn<(id: string) => ReturnType<typeof query<SessionData | null>>>(),
@@ -82,6 +87,8 @@ describe('Authentication and session contracts', () => {
     jest.resetAllMocks();
     jwt = new JwtService({ secret: 'auth-spec-test-secret' });
     users.isLocked.mockReturnValue(false);
+    users.issueEmailVerification.mockResolvedValue('tok');
+    mail.send.mockResolvedValue(true);
     users.registerFailedLogin.mockResolvedValue(undefined);
     users.resetLoginAttempts.mockResolvedValue(undefined);
     sessions.create.mockImplementation(async (fields) => makeSession(fields));
@@ -92,13 +99,15 @@ describe('Authentication and session contracts', () => {
     sessions.updateMany.mockReturnValue(query({ modifiedCount: 1 }));
     identity.buildAuthUser.mockImplementation(async (user, sid) => ({
       userId: user.id, email: user.email, role: user.role, status: user.status,
-      sessionId: sid, mustChangePassword: user.mustChangePassword,
+      sessionId: sid, mustChangePassword: user.mustChangePassword, emailVerified: true,
     }));
     moduleRef = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
         AuthService, SessionsService, JwtAuthGuard,
         { provide: UsersService, useValue: users },
+        { provide: MailService, useValue: mail },
+        { provide: ModeratorAssignmentsService, useValue: { findByUser: jest.fn() } },
         { provide: JwtService, useValue: jwt },
         { provide: IdentityService, useValue: identity },
         { provide: Reflector, useValue: { getAllAndOverride: () => false } },
@@ -137,10 +146,27 @@ describe('Authentication and session contracts', () => {
       const result = await service.register(dto);
       expect(users.create).toHaveBeenCalledWith({
         name: 'Ana', email: 'ana@example.com', password: PASSWORD,
-        termsAcceptedAt: expect.any(Date),
+        termsAcceptedAt: expect.any(Date), emailVerified: false,
       });
+      expect(mail.send).toHaveBeenCalledWith(
+        'ana@example.com', expect.any(String), expect.stringContaining('/verify-email?token=tok'),
+      );
       expect(result.toJSON()).not.toHaveProperty('passwordHash');
       expect(result.role).toBe(Role.TRAVELER);
+    });
+  });
+
+  describe('forgot password (ACC-07)', () => {
+    it('emails a link for a known account and stays silent for an unknown one', async () => {
+      users.issuePasswordReset.mockResolvedValueOnce({ user: makeUser(), token: 'rt' });
+      await service.forgotPassword('ana@example.com');
+      expect(mail.send).toHaveBeenCalledWith(
+        'ana@example.com', expect.any(String), expect.stringContaining('/reset-password?token=rt'),
+      );
+      mail.send.mockClear();
+      users.issuePasswordReset.mockResolvedValueOnce(undefined);
+      await expect(service.forgotPassword('nobody@example.com')).resolves.toBeUndefined();
+      expect(mail.send).not.toHaveBeenCalled();
     });
   });
 

@@ -86,3 +86,40 @@ export class ItineraryBudgetSummaryController {
     );
   }
 }
+
+@ApiTags('Itinerary Budget Summary')
+@Controller('itineraries/public/:id/budget-summary')
+export class PublicItineraryBudgetSummaryController {
+  constructor(
+    private readonly itinerariesService: ItinerariesService,
+  ) {}
+
+  @Get('converted')
+  @ApiItineraryOperation({
+    requirement: 'ITN-18, ITN-21',
+    summary: 'Get the converted budget of a public itinerary',
+    description:
+      'Converts a public itinerary budget to the requested currency (default USD) and includes the exchange-rate date. No authentication required.',
+    response: ConvertedBudgetResponseDto,
+    authenticated: false,
+    params: ['id'],
+    notFound: true,
+    serviceUnavailable: true,
+  })
+  @ApiQuery({
+    name: 'currency',
+    required: false,
+    type: String,
+    example: 'USD',
+    description: 'Target ISO currency code; defaults to USD',
+  })
+  getPublicConvertedBudget(
+    @Param('id') itineraryId: string,
+    @Query('currency') currency?: string,
+  ) {
+    return this.itinerariesService.calculatePublicConvertedBudget(
+      itineraryId,
+      currency,
+    );
+  }
+}

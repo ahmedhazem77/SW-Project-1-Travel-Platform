@@ -10,6 +10,8 @@ import {
   NotificationDocument,
   NotificationType,
 } from './schemas/notification.schema';
+import { MailService } from '../mail/mail.service';
+import { UsersService } from '../users/users.service';
 
 const PAGE_SIZE = 10; // GEN-05
 
@@ -29,7 +31,25 @@ export class NotificationsService {
   constructor(
     @InjectModel(Notification.name)
     private readonly notificationModel: Model<NotificationDocument>,
+    private readonly mail: MailService,
+    private readonly users: UsersService,
   ) {}
+
+  /** GEN-01-B: best-effort copy by email; failures never affect the in-app notification. */
+  private async emailCopy(
+    userIds: string[],
+    title: string,
+    message: string,
+  ): Promise<void> {
+    try {
+      const contacts = await this.users.findContacts(userIds);
+      await Promise.all(
+        [...contacts.values()].map((c) => this.mail.send(c.email, title, `Hi ${c.name},\n\n${message}`)),
+      );
+    } catch {
+      // swallowed on purpose: MailService already logs delivery errors
+    }
+  }
 
   /**
    * Creates one notification.
@@ -40,10 +60,12 @@ export class NotificationsService {
       throw new BadRequestException('Invalid user id');
     }
     try {
-      return await this.notificationModel.create({
+      const created = await this.notificationModel.create({
         ...input,
         userId: new Types.ObjectId(input.userId),
       });
+      void this.emailCopy([input.userId], input.title, input.message);
+      return created;
     } catch (err) {
       // 11000 = duplicate sourceKey -> this action was already handled
       if ((err as { code?: number }).code === 11000 && input.sourceKey) {
@@ -72,6 +94,7 @@ export class NotificationsService {
       userId: new Types.ObjectId(id),
     }));
     const created = await this.notificationModel.insertMany(docs);
+    void this.emailCopy(validIds, input.title, input.message);
     return created.length;
   }
 

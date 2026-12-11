@@ -6,7 +6,9 @@ import { Itinerary, ItinerarySchema } from '../itineraries/schemas/itinerary.sch
 import { MediaModule } from '../media/media.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminModerationAdapter } from './admin-moderation.adapter';
-import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema, MongoAuditLogger } from './audit/audit-logger';
+import { AdminAuditLogger } from '../admin/moderation-audit.logger';
+import { AuditModule } from '../admin/audit.module';
+import { AuditLogger, ModerationAuditLog, ModerationAuditLogSchema } from './audit/audit-logger';
 import { ModerationService } from './moderation.service';
 import { NotificationSenderModule } from './notifications/notification-sender.module';
 import { ReportsController } from './reports.controller';
@@ -19,6 +21,7 @@ import { ReportsService } from './reports.service';
  */
 @Module({
   imports: [
+    AuditModule,
     BlogModule,
     CommentsModule,
     ReviewsModule,
@@ -34,9 +37,9 @@ import { ReportsService } from './reports.service';
     ReportsService,
     ModerationService,
     AdminModerationAdapter,
-    // TODO: integrate with Member 1 (audit log): swap for an adapter around their service.
+    // Audit entries go to Member 1's admin audit log (AuditModule is global).
     // Notifications (Member 4) are bound in NotificationSenderModule.
-    { provide: AuditLogger, useClass: MongoAuditLogger },
+    { provide: AuditLogger, useClass: AdminAuditLogger },
   ],
   exports: [ModerationService, AdminModerationAdapter, ReportsService],
 })

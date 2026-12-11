@@ -15,6 +15,7 @@ export interface CurrentUser {
   phone?: string;
   preferredCurrency: string;
   mustChangePassword: boolean;
+  emailVerified?: boolean;
 }
 
 export interface AdminAccount {
@@ -48,6 +49,8 @@ export interface AdminBooking {
   id: string;
   type: "flight" | "hotel";
   userId: string;
+  userName?: string | null;
+  userEmail?: string | null;
   bookingReference: string | null;
   status: string;
   amountMinor: number;

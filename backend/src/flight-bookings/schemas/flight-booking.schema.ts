@@ -114,9 +114,40 @@ export class BookingAction {
   @Prop({ type: String }) paymentId?: string;
   @Prop({ type: Number }) amountMinor?: number;
   @Prop({ type: String }) currency?: string;
+  // the id the payment was made against, when it is not the booking (a flight change)
+  @Prop({ type: MongooseSchema.Types.ObjectId }) refId?: Types.ObjectId;
   @Prop({ type: Date }) deliveredAt?: Date;
 }
 export const BookingActionSchema = SchemaFactory.createForClass(BookingAction);
+
+// FLT-28: the seat of one passenger on one leg. The unique lock lives in flightSeats.
+@Schema({ _id: false })
+export class SeatAssignment {
+  @Prop({ type: Number, required: true }) passengerIndex!: number;
+  @Prop({ type: Number, required: true }) legIndex!: number;
+  @Prop({ type: String, required: true }) seat!: string;
+}
+export const SeatAssignmentSchema = SchemaFactory.createForClass(SeatAssignment);
+
+@Schema({ _id: false })
+export class PaymentPartRecord {
+  @Prop({ type: String, required: true }) paymentId!: string;
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true }) refId!: Types.ObjectId;
+  @Prop({ type: Number, required: true }) amountMinor!: number;
+  @Prop({ type: Number, default: 0 }) refundedMinor!: number;
+}
+export const PaymentPartRecordSchema = SchemaFactory.createForClass(PaymentPartRecord);
+
+// FLT-27: what a flight change replaced. The old leg stays here as it was bought.
+@Schema({ _id: false })
+export class BookingChangeRecord {
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true }) changeId!: Types.ObjectId;
+  @Prop({ type: Date, required: true }) changedAt!: Date;
+  @Prop({ type: Number, required: true }) legIndex!: number;
+  @Prop({ type: BookingLegSchema, required: true }) fromLeg!: BookingLeg;
+  @Prop({ type: Number, required: true }) differenceMinor!: number;
+}
+export const BookingChangeRecordSchema = SchemaFactory.createForClass(BookingChangeRecord);
 
 @Schema({ timestamps: true, collection: 'flightBookings' })
 export class FlightBooking {
@@ -169,6 +200,15 @@ export class FlightBooking {
 
   @Prop({ type: [BookingActionSchema], default: [] })
   actions!: BookingAction[];
+
+  @Prop({ type: [SeatAssignmentSchema], default: [] })
+  seats!: SeatAssignment[];
+
+  @Prop({ type: [PaymentPartRecordSchema], default: [] })
+  payments!: PaymentPartRecord[];
+
+  @Prop({ type: [BookingChangeRecordSchema], default: [] })
+  changes!: BookingChangeRecord[];
 
   createdAt?: Date;
   updatedAt?: Date;

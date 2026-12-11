@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FlightBookingsService } from '../../flight-bookings/flight-bookings.service';
+import { FlightChangesService } from '../../flight-bookings/flight-changes.service';
 import {
   BookingGateway,
   BookingGatewayRegistry,
@@ -18,6 +19,7 @@ import {
 export class FlightBookingGateway implements BookingGateway, OnModuleInit {
   constructor(
     private readonly flights: FlightBookingsService,
+    private readonly changes: FlightChangesService,
     private readonly registry: BookingGatewayRegistry,
   ) {}
 
@@ -27,12 +29,17 @@ export class FlightBookingGateway implements BookingGateway, OnModuleInit {
   }
 
   // PAY-02: airline cancellation + baggage policies saved on the booking
-  getPolicies(bookingId: string, userId: string) {
+  async getPolicies(bookingId: string, userId: string) {
+    if (await this.changes.isChange(bookingId)) return this.changes.getPolicies(bookingId, new Types.ObjectId(userId));
     return this.flights.getPolicies(bookingId, new Types.ObjectId(userId));
   }
 
   // PAY-02: Member 2 saves the acceptance with a timestamp
   async acceptPolicies(bookingId: string, userId: string) {
+    if (await this.changes.isChange(bookingId)) {
+      const change = await this.changes.acceptPolicies(bookingId, new Types.ObjectId(userId));
+      return { bookingId: String(change._id), acceptedAt: change.acceptedPolicy.acceptedAt ?? null };
+    }
     const booking = await this.flights.acceptPolicies(
       bookingId,
       new Types.ObjectId(userId),
@@ -45,10 +52,10 @@ export class FlightBookingGateway implements BookingGateway, OnModuleInit {
 
   // Throws if not pending, hold expired, or policies not accepted
   async getPayable(bookingId: string, userId: string): Promise<PayableBooking> {
-    const p = await this.flights.getPayable(
-      bookingId,
-      new Types.ObjectId(userId),
-    );
+    const owner = new Types.ObjectId(userId);
+    const p = (await this.changes.isChange(bookingId))
+      ? await this.changes.getPayable(bookingId, owner)
+      : await this.flights.getPayable(bookingId, owner);
     return {
       bookingId: p.bookingId,
       userId: p.userId,
@@ -67,6 +74,16 @@ export class FlightBookingGateway implements BookingGateway, OnModuleInit {
     amountMinor: number;
     currency: string;
   }): Promise<ConfirmDisposition> {
+    // a fare difference is paid against the flight change, not the booking
+    if (await this.changes.isChange(input.bookingId)) {
+      return this.changes.confirmPayment({
+        bookingId: input.bookingId,
+        ownerId: new Types.ObjectId(input.userId),
+        paymentId: input.paymentId,
+        amountMinor: input.amountMinor,
+        currency: input.currency,
+      });
+    }
     const { disposition } = await this.flights.confirmPayment({
       bookingId: input.bookingId,
       ownerId: new Types.ObjectId(input.userId),

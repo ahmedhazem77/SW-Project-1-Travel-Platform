@@ -137,10 +137,21 @@ function BookingCard({ booking, now }: { booking: FlightBooking; now: number }) 
         </div>
         <BookingStatusBadge status={booking.status} />
       </div>
+      <ul className="grid gap-1 text-sm">
+        {booking.legs.map((leg, i) => (
+          <li key={i}>
+            <span className="font-medium">{leg.origin.iataCode} → {leg.destination.iataCode}</span>
+            {" · "}
+            {leg.airlineName} {leg.flightNumber}
+            {" · "}
+            <span className="capitalize">{leg.cabinClass.replace("_", " ")}</span>
+            {" · departs "}
+            <time dateTime={leg.departureUtc}>{formatAirportTime(leg.departureUtc, leg.origin.timezone)}</time>
+          </li>
+        ))}
+      </ul>
       <p className="text-sm">
-        Departs <time dateTime={out.departureUtc}>{formatAirportTime(out.departureUtc, out.origin.timezone)}</time>
-        {" · "}
-        {plural(booking.passengers.length, "passenger")}
+        {plural(booking.passengers.length, "passenger")}: {booking.passengers.map((p) => p.fullName).join(", ")}
         {" · "}
         <span className="font-medium">{formatMoney(booking.totalPriceMinor, booking.currency)}</span>
       </p>

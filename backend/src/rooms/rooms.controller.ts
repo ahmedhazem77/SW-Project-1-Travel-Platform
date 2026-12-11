@@ -57,6 +57,16 @@ export class RoomsController {
   available(@Param('id') id: string, @Query() q: AvailableRoomsDto) {
     return this.rooms.availablePage(objectId(id), q);
   }
+  @Get('rooms')
+  @UseGuards(HotelAccessGuard)
+  @ApiOperation({
+    summary: 'HTL-03, HTL-05: Assigned moderator lists all rooms, including inactive',
+    description: hotelIdentityDescription,
+  })
+  @ApiOkResponse({ type: [RoomResponseDto] })
+  list(@CurrentHotelActor() actor: Actor, @Param('id') id: string) {
+    return this.rooms.listRooms(actor, objectId(id));
+  }
   @Post('rooms')
   @UseGuards(HotelAccessGuard)
   @ApiOperation({

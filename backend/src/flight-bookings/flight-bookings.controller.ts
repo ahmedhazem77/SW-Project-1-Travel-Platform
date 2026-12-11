@@ -3,7 +3,9 @@ import {
   Controller,
   Get,
   HttpCode,
+  Delete,
   Param,
+  Patch,
   Post,
   Query,
   UsePipes,
@@ -27,6 +29,16 @@ import {
   FlightBookingResponseDto,
 } from './dto/flight-booking.dto';
 import { CreateHoldDto, HoldResponseDto } from './dto/flight-hold.dto';
+import { ChooseSeatDto } from './dto/flight-seat.dto';
+import {
+  ChangeFlightDto,
+  ChangeOptionsQueryDto,
+  ChangeOptionsResponseDto,
+  FlightChangeResponseDto,
+} from './dto/flight-change.dto';
+import { ChangeResultDto } from './dto/flight-change-result.dto';
+import { FlightChangesService } from './flight-changes.service';
+import { FlightSeatsService } from './flight-seats.service';
 import { RefundReadService } from '../refunds/refund-read.service';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightHoldsService } from './flight-holds.service';
@@ -39,6 +51,8 @@ export class FlightBookingsController {
     private readonly bookings: FlightBookingsService,
     private readonly holds: FlightHoldsService,
     private readonly refunds: RefundReadService,
+    private readonly seats: FlightSeatsService,
+    private readonly changes: FlightChangesService,
   ) {}
 
   @Post('hold')
@@ -77,6 +91,15 @@ export class FlightBookingsController {
     return this.bookings.listOwn(actor, query);
   }
 
+  @Get('changes/:changeId')
+  @Protected('traveler')
+  @ApiOperation({ summary: 'FLT-27: One of my flight changes, e.g. to open its payment page' })
+  @ApiOkResponse({ type: FlightChangeResponseDto })
+  @ApiErrors(400, 404)
+  async findChange(@Param('changeId', ParseObjectIdPipe) changeId: string, @CurrentFlightActor() actor: FlightActor) {
+    return FlightChangesService.toResponse(await this.changes.findOne(changeId, actor.userId));
+  }
+
   @Get(':id')
   @Protected('traveler')
   @ApiOperation({ summary: 'FLT-25, PAY-03: One of my flight bookings with recorded refund statuses' })
@@ -84,9 +107,12 @@ export class FlightBookingsController {
   @ApiErrors(400, 404)
   async findOne(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
     const booking = await this.bookings.findOwned(id, actor.userId);
+    const pending = await this.changes.pendingFor(id, actor);
+    const changeIds = [id, ...booking.changes.map((c) => String(c.changeId)), ...(pending ? [String(pending._id)] : [])];
     return {
       ...FlightBookingsService.toResponse(booking),
-      refunds: await this.refunds.listForBooking('flight', id, String(actor.userId)),
+      refunds: await this.refunds.listForBooking('flight', changeIds, String(actor.userId)),
+      pendingChange: pending ? FlightChangesService.toResponse(pending) : undefined,
     };
   }
 
@@ -112,6 +138,61 @@ export class FlightBookingsController {
   @ApiErrors(404, 409)
   async cancel(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
     return FlightBookingsService.toResponse(await this.bookings.cancelByUser(id, actor));
+  }
+
+  @Patch(':id/seat')
+  @Protected('traveler')
+  @ApiOperation({
+    summary: 'FLT-28: Choose, move or give back a passenger seat',
+    description:
+      'For pending or confirmed bookings before departure. A seat belongs to one passenger on one flight; ' +
+      'taking a seat that is already taken answers 409. Send seat null to give the seat back.',
+  })
+  @ApiOkResponse({ type: FlightBookingResponseDto })
+  @ApiErrors(400, 404, 409)
+  async chooseSeat(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: ChooseSeatDto, @CurrentFlightActor() actor: FlightActor) {
+    const booking = await this.bookings.findOwned(id, actor.userId);
+    return FlightBookingsService.toResponse(await this.seats.setSeat(booking, dto));
+  }
+
+  @Get(':id/change-options')
+  @Protected('traveler')
+  @ApiOperation({
+    summary: 'FLT-27: Flights of the same route and cabin on a date, with the price difference of moving to each',
+  })
+  @ApiOkResponse({ type: ChangeOptionsResponseDto })
+  @ApiErrors(400, 404, 409)
+  changeOptions(@Param('id', ParseObjectIdPipe) id: string, @Query() query: ChangeOptionsQueryDto, @CurrentFlightActor() actor: FlightActor) {
+    return this.changes.options(id, actor, query);
+  }
+
+  @Patch(':id/change-flight')
+  @Protected('traveler')
+  @ApiOperation({
+    summary: 'FLT-27: Move a confirmed booking to another flight of the same route and cabin',
+    description:
+      'The new seats are held first. A cheaper or equal flight is applied at once and the difference is refunded. ' +
+      'A dearer flight comes back with applied=false and paymentRequired: accept the policies and pay the difference ' +
+      'with POST /payments using bookingType "flight" and the change id as bookingId within 10 minutes.',
+  })
+  @ApiOkResponse({ type: ChangeResultDto })
+  @ApiErrors(400, 404, 409)
+  async changeFlight(@Param('id', ParseObjectIdPipe) id: string, @Body() dto: ChangeFlightDto, @CurrentFlightActor() actor: FlightActor): Promise<ChangeResultDto> {
+    const { change, booking, quote } = await this.changes.change(id, actor, dto);
+    return {
+      applied: change.status === 'applied',
+      change: FlightChangesService.toResponse(change, quote),
+      booking: FlightBookingsService.toResponse(booking),
+    };
+  }
+
+  @Delete(':id/change-flight')
+  @Protected('traveler')
+  @ApiOperation({ summary: 'FLT-27: Give up a flight change that is waiting for payment; the held seats go back' })
+  @ApiOkResponse({ type: FlightBookingResponseDto })
+  @ApiErrors(404)
+  async abandonChange(@Param('id', ParseObjectIdPipe) id: string, @CurrentFlightActor() actor: FlightActor) {
+    return FlightBookingsService.toResponse(await this.changes.abandon(id, actor));
   }
 
   @Get(':id/e-ticket')

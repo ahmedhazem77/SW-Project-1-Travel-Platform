@@ -20,8 +20,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { ImageUploader } from "@/components/media/image-uploader";
+import { ImageUploader, uploadErrorMessage } from "@/components/media/image-uploader";
 import { ApiError, apiFetch } from "@/lib/api";
+import { PostItineraryPicker } from "./post-itinerary-picker";
 import { refreshPostCaches } from "@/lib/blog/actions";
 import { blogRoutes } from "@/lib/blog/routes";
 import {
@@ -135,6 +136,7 @@ function EditorForm({
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [tagError, setTagError] = useState<string | null>(null);
+  const [staged, setStaged] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(
@@ -198,8 +200,22 @@ function EditorForm({
         setSaved(updated.status === "published" ? "Saved and published." : "Saved as a draft.");
       } else {
         const created = await apiFetch<PostDetail>("/posts", { method: "POST", body });
-        await refreshQuietly(created.id, authorId);
-        router.replace(`${blogRoutes.edit(created.id)}?created=1`);
+        let withImages = created;
+        if (staged.length) {
+          const form = new FormData();
+          for (const file of staged) form.append("images", file);
+          try {
+            withImages = await apiFetch<PostDetail>(`/posts/${created.id}/images`, { method: "POST", body: form });
+          } catch (caught) {
+            setPost(created);
+            setStaged([]);
+            setError(`The post was saved, but the images were not uploaded: ${uploadErrorMessage(caught)} Add them below.`);
+            await refreshQuietly(created.id, authorId);
+            return;
+          }
+        }
+        await refreshQuietly(withImages.id, authorId);
+        router.replace(`${blogRoutes.edit(withImages.id)}?created=1`);
       }
     } catch (caught) {
       setError(friendlyError(caught));
@@ -374,6 +390,40 @@ function EditorForm({
           </Link>
         </div>
       </form>
+
+      {!post && (
+        <section aria-labelledby="images-heading" className="grid gap-3">
+          <h2 id="images-heading" className="text-lg font-semibold">
+            Images ({staged.length}/{IMAGES_PER_POST_MAX})
+          </h2>
+          {staged.length > 0 && (
+            <ul className="grid gap-2" aria-label="Images to upload">
+              {staged.map((file, index) => (
+                <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
+                  <span className="min-w-0 break-all">{file.name}</span>
+                  <button
+                    type="button"
+                    className="rounded-full p-1 hover:bg-muted"
+                    aria-label={`Remove ${file.name}`}
+                    disabled={saving}
+                    onClick={() => setStaged(staged.filter((_, i) => i !== index))}
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ImageUploader
+            remaining={IMAGES_PER_POST_MAX - staged.length}
+            disabled={saving}
+            onUpload={async (files) => setStaged((current) => [...current, ...files])}
+          />
+          <p className="text-xs text-muted-foreground">Images are uploaded when you create the post.</p>
+        </section>
+      )}
+
+      {post && !hidden && <PostItineraryPicker postId={post.id} current={post.itinerary ?? null} />}
 
       {post && !hidden && (
         <section aria-labelledby="images-heading" className="grid gap-3">

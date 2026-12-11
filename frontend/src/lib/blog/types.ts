@@ -58,8 +58,17 @@ export interface PostSummary extends PostBase {
   excerpt: string;
 }
 
+export interface PostItinerary {
+  id: string;
+  title: string;
+  dayCount: number;
+  startDate: string;
+  visibility: "public" | "private";
+}
+
 export interface PostDetail extends PostBase {
   content: string;
+  itinerary?: PostItinerary | null;
 }
 
 export interface TagCount {

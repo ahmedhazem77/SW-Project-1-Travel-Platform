@@ -108,6 +108,20 @@ async function PostArticle({ params }: Pick<PageProps<"/blog/posts/[id]">, "para
         {/* Plain text (Markdown is not rendered); React escapes it, so no HTML injection. */}
         <div className="text-base leading-7 break-words whitespace-pre-wrap">{post.content}</div>
 
+        {post.itinerary && (
+          <Link
+            href={`/itineraries/public/${post.itinerary.id}`}
+            data-testid="post-itinerary"
+            className="grid gap-1 rounded-xl border border-border bg-card p-4 hover:bg-muted"
+          >
+            <span className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">Itinerary</span>
+            <span className="font-semibold">{post.itinerary.title}</span>
+            <span className="text-sm text-muted-foreground">
+              {post.itinerary.dayCount} {post.itinerary.dayCount === 1 ? "day" : "days"} · starts {formatDate(post.itinerary.startDate)}
+            </span>
+          </Link>
+        )}
+
         {/* Likes and the report button are client components, so the cached page stays shared. */}
         <div className="flex flex-wrap items-center gap-4 border-y border-border py-3 text-sm text-muted-foreground">
           <LikeButton postId={post.id} initialCount={post.likeCount} />

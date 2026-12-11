@@ -3,6 +3,7 @@ import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { FlightsService } from '../flights/flights.service';
 import { FlightActionsService } from './flight-actions.service';
 import { FlightBookingsService } from './flight-bookings.service';
+import { FlightChangesService } from './flight-changes.service';
 import { FlightHoldsService } from './flight-holds.service';
 
 const EVERY_MS = 30_000;
@@ -19,6 +20,7 @@ export class FlightWorker implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly holds: FlightHoldsService,
     private readonly bookings: FlightBookingsService,
+    private readonly changes: FlightChangesService,
     private readonly flights: FlightsService,
     private readonly actions: FlightActionsService,
   ) {}
@@ -39,6 +41,7 @@ export class FlightWorker implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       const holds = await this.holds.expireDueHolds(now);
       const bookings = await this.bookings.expireDueBookings(now);
+      await this.changes.expireDue(now);
       await this.flights.markDeparted(now);
       await this.bookings.completeDueBookings(now);
       await this.actions.deliverPending();

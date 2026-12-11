@@ -1,46 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Popover } from "@base-ui/react/popover";
 import { Bell, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, apiFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { notificationHref, timeAgo, type Notification, type NotificationPage } from "./notification-utils";
 
 // GEN-01: in-app notifications (unread count, list, mark as read).
 // GEN-05: the list is paginated, 10 per page (the backend sends 10 per page).
 // Member 1 places <NotificationBell /> in the navbar.
 
-type Notification = {
-  _id: string;
-  type: string; // e.g. BOOKING_CONFIRMED, BOOKING_CANCELLED, REFUND_UPDATE
-  title: string;
-  message: string;
-  isRead: boolean;
-  createdAt: string;
-};
-
-type NotificationPage = {
-  items: Notification[];
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-};
-
 // How often the bell asks the backend for new notifications.
 const REFRESH_MS = 30_000;
-
-// "2026-12-08T14:50:22Z" -> "5 min ago"
-function timeAgo(iso: string): string {
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString();
-}
 
 export function NotificationBell() {
   const [unread, setUnread] = useState(0);
@@ -230,37 +205,64 @@ export function NotificationBell() {
                 </p>
               )}
 
-              {data?.items.map((item) => (
-                <button
-                  key={item._id}
-                  type="button"
-                  onClick={() => markAsRead(item)}
-                  className={cn(
-                    "flex w-full gap-3 border-b border-border px-4 py-3 text-left last:border-b-0 hover:bg-muted",
-                    !item.isRead && "bg-blue-50/60",
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "mt-1.5 size-2 shrink-0 rounded-full",
-                      item.isRead ? "bg-transparent" : "bg-primary",
-                    )}
-                  />
-                  <span className="flex flex-col gap-0.5">
-                    <span className={cn(!item.isRead && "font-semibold")}>
-                      {item.title}
+              {data?.items.map((item) => {
+                const href = notificationHref(item);
+                const itemClass = cn(
+                  "flex w-full gap-3 border-b border-border px-4 py-3 text-left last:border-b-0 hover:bg-muted",
+                  !item.isRead && "bg-blue-50/60",
+                );
+                const body = (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        item.isRead ? "bg-transparent" : "bg-primary",
+                      )}
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span className={cn(!item.isRead && "font-semibold")}>
+                        {item.title}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {item.message}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {timeAgo(item.createdAt)}
+                        {!item.isRead && <span className="sr-only"> (unread)</span>}
+                      </span>
                     </span>
-                    <span className="text-muted-foreground">
-                      {item.message}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {timeAgo(item.createdAt)}
-                      {!item.isRead && <span className="sr-only"> (unread)</span>}
-                    </span>
-                  </span>
-                </button>
-              ))}
+                  </>
+                );
+                return href ? (
+                  <Link
+                    key={item._id}
+                    href={href}
+                    onClick={() => {
+                      void markAsRead(item);
+                      setOpen(false);
+                    }}
+                    className={itemClass}
+                  >
+                    {body}
+                  </Link>
+                ) : (
+                  <button
+                    key={item._id}
+                    type="button"
+                    onClick={() => markAsRead(item)}
+                    className={itemClass}
+                  >
+                    {body}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-border px-4 py-2 text-center">
+              <Link href="/notifications" onClick={() => setOpen(false)} className="text-xs underline">
+                View all notifications
+              </Link>
             </div>
 
             {/* Footer: pagination (only when more than one page) */}

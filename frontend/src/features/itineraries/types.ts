@@ -47,6 +47,7 @@ export interface Itinerary {
   visibility: ItineraryVisibility;
   days: ItineraryDay[];
   transportCosts: Record<string, unknown>[];
+  linkedBookings?: LinkedBooking[];
   author?: ItineraryAuthor;
 }
 
@@ -55,6 +56,7 @@ export interface PublicItinerarySummary {
   author: ItineraryAuthor;
   title: string;
   countryIds: string[];
+  cityIds?: string[];
   startDate: string;
   visibility: ItineraryVisibility;
   dayCount: number;
@@ -76,3 +78,14 @@ export type ItineraryListResponse =
 
 export type PublicItinerarySearchResponse =
   PaginatedResponse<PublicItinerarySummary>;
+
+export interface LinkedBooking {
+  _id: string;
+  kind: "flight" | "hotel";
+  bookingId: string;
+  dayId: string;
+  label: string;
+  reference?: string;
+  amountMinor: number;
+  currency: string;
+}

@@ -9,6 +9,7 @@ import {
   CopyButton,
   TempPasswordField,
 } from "@/components/ui/admin/TempPasswordField";
+import { ProviderSelect } from "@/components/ui/admin/ProviderSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/format";
 import { passwordError } from "@/lib/validation";
@@ -33,7 +34,6 @@ type Created = {
 const SELECT_CLASS =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const OBJECT_ID_REGEX = /^[a-f0-9]{24}$/i;
 
 function mapError(err: ApiError): Errors {
   const msg = err.message.toLowerCase();
@@ -81,9 +81,7 @@ export function CreateModeratorForm() {
       next.name = "Name must be between 2 and 100 characters";
     }
     if (!EMAIL_REGEX.test(trimmedEmail)) next.email = "Email is invalid";
-    if (!OBJECT_ID_REGEX.test(trimmedProvider)) {
-      next.provider = `Enter the ${providerLabel.toLowerCase()} ID (24 characters)`;
-    }
+    if (!trimmedProvider) next.provider = `Select ${/^[aeiou]/i.test(providerLabel) ? "an" : "a"} ${providerLabel.toLowerCase()}`;
     const rule = passwordError(password);
     if (rule) next.password = rule;
 
@@ -203,6 +201,7 @@ export function CreateModeratorForm() {
           value={role}
           onChange={(e) => {
             setRole(e.target.value as ModeratorRole);
+            setProviderId("");
             setErrors((prev) => ({ ...prev, provider: undefined }));
           }}
         >
@@ -214,20 +213,14 @@ export function CreateModeratorForm() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="mod-provider">{providerLabel} ID</Label>
-        <Input
+        <Label htmlFor="mod-provider">{providerLabel}</Label>
+        <ProviderSelect
           id="mod-provider"
+          type={role === "hotel_moderator" ? "hotel" : "airline"}
           value={providerId}
-          onChange={(e) => setProviderId(e.target.value)}
-          placeholder="24-character ID"
-          autoComplete="off"
-          className="font-mono"
-          aria-invalid={errors.provider ? true : undefined}
-          aria-describedby="mod-provider-help"
+          onChange={setProviderId}
+          invalid={!!errors.provider}
         />
-        <p id="mod-provider-help" className="text-xs text-muted-foreground">
-          The ID returned when the {providerLabel.toLowerCase()} was created.
-        </p>
         {errors.provider && (
           <p role="alert" className="text-sm text-destructive">
             {errors.provider}
