@@ -372,6 +372,140 @@ unrated rating instead of 503. Member 6 still owns the review, eligibility
 and media work.
 ------------------------------------------------
 
+MEMBER 4: Yassin Fady Mahmoud (payments, refunds, notifications)
+ 
+----------------------------------------------
+Date: 2026-11-15
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+ 
+Prompt:
+Study the project description and the reviewed requirements, and explain
+what Member 4 has to build: the payment flow with Stripe, policy
+acceptance, refunds, single platform currency and in-app notifications,
+including the endpoints from section 8.7.
+ 
+How the output was used:
+Used it to plan my module: the endpoint list, the payment flow
+(hold -> policies -> accept -> pay -> verify with Stripe -> confirm),
+and the status names (Payment: PENDING/SUCCEEDED/FAILED/CANCELLED,
+Refund: PENDING/REFUNDED/FAILED). Checked it against Description.pdf myself.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-15
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-02, PAY-03, PAY-04, GEN-01
+ 
+Prompt:
+Build the payments, refunds and notifications modules in NestJS with
+MongoDB: create a Stripe PaymentIntent for a pending booking, confirm the
+booking only after the backend verifies the payment with Stripe (webhook
+with signature check), allow retry until the hold expires, block payment
+until policies are accepted, refund cancellations through the Stripe
+Refunds API, and add notification endpoints (list, unread count, mark as
+read). Card details must never reach our backend.
+ 
+How the output was used:
+Reviewed each file and kept the code inside backend/src/payments,
+backend/src/refunds and backend/src/notifications only. Tested the full
+flow myself in Swagger with Stripe test cards (pay, verify, confirm,
+cancel with 50% refund, notifications).
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-16
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: GEN-01
+ 
+Prompt:
+Member 6 needs to send community notifications (comments, likes,
+moderation). Add a sender they can call without importing my whole module.
+ 
+How the output was used:
+Added CommunityNotificationsSender in my notifications module and sent
+Member 6 a short message explaining how to use it.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-19
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03, GEN-01
+ 
+Prompt:
+Connect my module to the other members' real code: use Member 1's
+JwtAuthGuard and cookie login instead of my temporary user header, call
+Member 2's flight bookings and Member 3's hotel bookings to read and
+confirm bookings, and give them receivers (BookingPaymentsReceiver,
+BookingNotificationsReceiver) they can bind to with useExisting. Remove
+my temporary test endpoints. Do not change any other member's files.
+ 
+How the output was used:
+Wrote the flight and hotel gateways and the two receivers, switched to
+Member 1's guard and deleted the test bookings endpoints. Bugs found in
+other modules were reported to their owners instead of fixed by me.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-19
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03
+ 
+Prompt:
+Fix the team leader's review points on my PR: no double charge if retry
+is clicked twice, the webhook must re-check the payment with Stripe,
+payments stuck in PENDING must be checked again in the background, and a
+refund must not refund more than was paid. Also fix the reviewer's test
+typing errors.
+ 
+How the output was used:
+Added an atomic retry claim, re-fetching the PaymentIntent in the webhook,
+a background reconciler (every 60 seconds) and an atomic refund amount
+reservation. Ran build, lint and tests myself before pushing.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-11-20
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-03
+ 
+Prompt:
+A refund request must only refund the payment of the same booking, the
+same user and the same currency. Add that check before any money is
+reserved or Stripe is called, add tests for it, and move the fix to a
+new branch from develop because my first PR was based on the wrong branch.
+ 
+How the output was used:
+Added RefundExpectation and the check in RefundsService.requestRefund,
+the receiver now always sends the booking details, and added rejection
+tests. Cherry-picked the commit onto a branch from develop and ran the
+verification gate. Merged as PR #23 after review.
+----------------------------------------------
+ 
+----------------------------------------------
+Date: 2026-12-01
+Student: Yassin (Member 4)
+Tool: Claude (claude.ai)
+Related Requirement: PAY-01, PAY-03, GEN-01
+ 
+Prompt:
+Help me review the integration PRs that connect to my module (#25
+flights-payments and #28 .env.example) and check my payments code on the
+latest develop.
+ 
+How the output was used:
+Approved both PRs after reading the changed files myself. Told Member 2
+that the refund blocker in #25 was already fixed by PR #23. Found that
+main.ts is missing rawBody: true (needed for the Stripe webhook signature)
+and reported it to the file's owner.
+----------------------------------------------
+ 
 Date: 2026-12-03
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -389,7 +523,6 @@ and validated locally before merging.
 
 MILESTONE 2 (FRONTEND) - MEMBER 1 ENTRIES
 
-================================================
 Date: 2026-12-07
 Student: Mohamed Walid
 Tool: Claude
@@ -398,9 +531,7 @@ Prompt:
 How should the frontend for Member 1 (accounts, authentication, administration) be planned and implemented for Milestone 2 with Next.js?
 How the output was used:
 Used the plan to split the work into days and to decide the page list, folder structure, a same-origin /api rewrite to the backend, and which pages are dynamic SSR with client-side forms.
-================================================
 
-================================================
 Date: 2026-12-07
 Student: Mohamed Walid
 Tool: Claude
@@ -409,9 +540,7 @@ Prompt:
 Create a PDF with the required steps for Day 2, with a detailed summary of each step.
 How the output was used:
 Used as a personal task checklist for the account pages and the admin pages (steps, edge cases and a done-when check for each).
-================================================
 
-================================================
 Date: 2026-12-07
 Student: Mohamed Walid
 Tool: Claude
@@ -420,9 +549,7 @@ Prompt:
 Briefly re-explain step 0 (verifying the endpoints) in simpler terms.
 How the output was used:
 Used the explanation to understand why request and response shapes and error messages must be checked before writing the pages, and which open questions it answers (provider lists, currency list, session behaviour after a password change).
-================================================
 
-================================================
 Date: 2026-12-08
 Student: Mohamed Walid
 Tool: Claude
@@ -431,9 +558,7 @@ Prompt:
 I cannot access Swagger. Is it required for the code's functionality?
 How the output was used:
 Learned that Swagger is documentation only and is not needed by the frontend, and used the suggested alternatives (reading the DTOs and controllers, calling the endpoints directly, checking why Swagger would not open) to verify request and response shapes.
-================================================
 
-================================================
 Date: 2026-12-08
 Student: Mohamed Walid
 Tool: Claude
@@ -442,9 +567,7 @@ Prompt:
 Briefly explain what the components in the components/ui folder do and whether they will be used in my part.
 How the output was used:
 Understood that they are shadcn/ui building blocks, decided which ones the forms, dialogs and tables would use, and which extra ones to add.
-================================================
 
-================================================
 Date: 2026-12-08
 Student: Mohamed Walid
 Tool: Claude
@@ -453,9 +576,7 @@ Prompt:
 Implement Step 1: the forced password change for accounts that must change their password after an admin reset or creation.
 How the output was used:
 Used for the /change-password page, the shared password form, the server-side current-user helper and the proxy that redirects users who must change their password. Import paths were adjusted to the project's component folder.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -464,9 +585,7 @@ Prompt:
 Explain the file path frontend/src/app/(auth)/change-password/page.tsx. How does () work internally?
 How the output was used:
 Understood how App Router folders map to URLs, what a route group in parentheses does, and what page.tsx is for, which also explained why the proxy checks /change-password.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -475,9 +594,7 @@ Prompt:
 If I change the refresh cookie path in cookie.util.ts, do my team members need to update their code? If yes, write a short message for them.
 How the output was used:
 Confirmed that only the refresh cookie path changes and that teammates need no code changes, only to pull the change and log in again. The short message was sent to the team.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -486,9 +603,7 @@ Prompt:
 Importing the new form components fails with "Cannot find module '@/components/auth/...'" even though I added the files. Why?
 How the output was used:
 Used the explanation of how the "@/" path alias resolves to fix the import path (the components were placed under components/ui/auth).
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -497,9 +612,7 @@ Prompt:
 Implement the next step: the change password page for a logged-in user.
 How the output was used:
 Used for /account/password, reusing the shared password form in its normal (non-forced) mode.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -508,9 +621,7 @@ Prompt:
 Implement the next step: the profile page (name, phone, preferred currency).
 How the output was used:
 Used for /account/profile and the profile form, with validation mirroring the backend rules and only changed fields sent in the update.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -519,9 +630,7 @@ Prompt:
 List the dependencies (such as the currencies list) that are missing or that I need from other members' modules.
 How the output was used:
 Used the list to know which routes, endpoints and components to request from the other members (hotel and airline lists, currencies endpoint, moderator dashboard routes, bookings pages, notification bell).
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -530,9 +639,7 @@ Prompt:
 For routes and endpoints owned by other members, do not add placeholders; just reference their names so I can change them when they are available. If a piece of code depends on a missing endpoint, mark it with a comment at the very beginning.
 How the output was used:
 Kept the other members' routes in one file (teammate-routes.ts) so they can be updated in one place, and used the top-of-file comment convention to mark code that depends on something not yet available.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -541,9 +648,7 @@ Prompt:
 Implement account deactivation for a traveler, handling the upcoming-bookings conflict and an unavailable booking check.
 How the output was used:
 Used for the "Danger zone" section on the profile page with a confirmation dialog and separate messages for the 409 and 503 responses.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -552,9 +657,7 @@ Prompt:
 Can I write a message to each member asking for their routes? Create a message for each one with the list of endpoints I need.
 How the output was used:
 Used the messages to ask the other members for their page routes, the notification bell component and the endpoints needed to continue.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -563,9 +666,7 @@ Prompt:
 Implement the admin layout with a role guard and the admin accounts list with search, role and status filters and pagination.
 How the output was used:
 Used for the admin layout and sidebar, and the /admin/accounts page, where the list reads its filters and page number from the URL.
-================================================
 
-================================================
 Date: 2026-12-09
 Student: Mohamed Walid
 Tool: Claude
@@ -574,9 +675,7 @@ Prompt:
 Briefly explain step 7 (suspend and reactivate), then implement steps 8 to 10: create moderator, the admin reset-password dialog and the audit logs page.
 How the output was used:
 Understood how suspend and reactivate behave (confirmation, session revocation, hidden actions for admins). Used the rest for the create-moderator form (provider entered by ID), the reset-password dialog with a generated temporary password, and /admin/audit-logs.
-================================================
 
-================================================
 Date: 2026-12-10
 Student: Mohamed Walid
 Tool: Claude
@@ -585,9 +684,7 @@ Prompt:
 Implement the login and register pages, including returning the user to the page they requested. Explain the key differences between login and register.
 How the output was used:
 Used for /login and /register, with generic login errors, lockout and suspension messages shown from the backend and a validated ?next= redirect.
-================================================
 
-================================================
 Date: 2026-12-10
 Student: Mohamed Walid
 Tool: Claude
@@ -596,9 +693,7 @@ Prompt:
 Add the navbar, with a slot for the NotificationBell component that a teammate is building, shown only when the user is logged in.
 How the output was used:
 Used for the shared navbar, the user menu (profile, change password, log out) and role-based links.
-================================================
 
-================================================
 Date: 2026-12-10
 Student: Mohamed Walid
 Tool: Claude
@@ -607,9 +702,7 @@ Prompt:
 Continue with Day 3: implement the admin providers page, bookings list and reports page.
 How the output was used:
 Used for /admin/providers, /admin/bookings (filters for type, status and dates) and /admin/reports (open and resolved reports with dismiss, hide and delete, plus direct content moderation).
-================================================
 
-================================================
 Date: 2026-12-10
 Student: Mohamed Walid
 Tool: Claude
@@ -618,9 +711,7 @@ Prompt:
 What is the difference between COOKIE_SECURE=false and COOKIE_SECURE=true, what does it do, and what are the consequences on a local run and on a live server?
 How the output was used:
 Understood that the Secure flag makes the browser send the authentication cookies only over HTTPS. Used the explanation to keep Secure cookies as the default, to use COOKIE_SECURE=false only for plain-http local runs (never disabled in a deployed environment, in line with ACC-19).
-================================================
 
-================================================
 Date: 2026-12-10
 Student: Mohamed Walid
 Tool: Claude
@@ -629,9 +720,7 @@ Prompt:
 Write the README section for my frontend part and explain what a responsive pass is.
 How the output was used:
 Used the README section as the documentation of the Accounts, Auth and Admin frontend (requirements covered, routes, session handling, setup). Used the explanation to plan the responsive check at phone, tablet and desktop widths.
-================================================
 
-================================================
 Date: 2026-12-10
 Student: Team leader
 Tool: OpenCode (Claude)
@@ -640,7 +729,6 @@ Prompt:
 Complete Milestone 2: integrate the open frontend branches, then build the missing hotel traveler pages, airline and hotel moderator dashboards, admin bookings and provider creation.
 How the output was used:
 Used generated pages after reviewing them against the backend DTOs and the requirements workbook; checked with tsc, eslint and next build.
-================================================
 
 MEMBER 5: Ahmed Alshafei (itineraries, budgets, backend integration, frontend and flight search)
 
@@ -800,7 +888,6 @@ I shared the Swagger audit results with ChatGPT and discussed the possible cause
 
 MILESTONE 2 (FRONTEND)
 
-================================================
 Date: 2026-11-30
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -819,9 +906,7 @@ the Next.js, TypeScript, Tailwind and UI setup. I used AI assistance for
 the foundation, layout and API utilities, and kept the shared setup
 changes separate from my feature work so the other members could build on
 the same foundation.
-================================================
 
-================================================
 Date: 2026-12-05 to 2026-12-01
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -839,9 +924,7 @@ for the frontend. AI assistance provided components and API integration
 suggestions. I ran the frontend locally and exercised the day editor
 against the real backend, using the results to check the implementation.
 Nine day-editor checks passed.
-================================================
 
-================================================
 Date: 2026-12-03
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -858,9 +941,7 @@ generated components and API integration assistance to add the editor,
 then ran lint and TypeScript checks. I also used the browser checklist to
 guide functional verification of adding, editing, deleting, uploading and
 persistence. Not all browser checks were confirmed.
-================================================
 
-================================================
 Date: 2026-12-03
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT, Cursor
@@ -876,9 +957,7 @@ I reviewed the initial editor in the browser and decided that the layout
 needed improvement. I gave feedback on the design and asked that the
 existing functionality be preserved during the redesign. I used ChatGPT to
 feedback to make UI modifications.
-================================================
 
-================================================
 Date: 2026-12-05 to 2026-12-08
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -897,9 +976,7 @@ implementation suggestions to connect the sections to the backend. I
 exercised the functionality locally as part of the editor and kept the
 provider searches tied to the existing services rather than duplicating
 backend logic.
-================================================
 
-================================================
 Date: 2026-12-06 to 2026-12-08
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -916,9 +993,7 @@ filter public itineraries, open their details and clone them. I used the
 design suggestions to develop those pages and ran the
 updates locally. I checked the search and details flow against the actual
 backend and reviewed how the interface behaved at different screen widths.
-================================================
 
-================================================
 Date: 2026-12-08 to 2026-12-09
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -937,10 +1012,8 @@ for the search interface and checked search behaviour with the real
 backend. I also reviewed the booking-route contract supplied by my
 teammate, including flightId and the query parameters, to coordinate the
 handoff without taking over the booking implementation.
-================================================
 
 
-================================================
 Date: 2026-12-10 to 2026-12-11
 Student: Ahmed Alshafei (Member 5)
 Tool: ChatGPT
@@ -959,4 +1032,3 @@ members' changes on develop. I also reviewed the backend build and
 regression test results. My release assessment was based on the observed
 checks, with runtime verification treated separately rather than assumed
 from a successful build.
-================================================
