@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { ApiError } from "./api";
 
 const backendUrl = (
-  process.env.BACKEND_URL || "http://localhost:3000"
+  process.env.BACKEND_URL || "http://localhost:4000"
 ).replace(/\/+$/, "");
 
 export async function serverApiFetch<T>(
