@@ -1,6 +1,6 @@
 // API-level proof: hotel moderator, search, booking lifecycle, reviews. Run after api-accounts.
 // TEST HOOKS (Stripe key is fake): confirmation via confirm-hook.cjs; stay dates backdated through mongosh for reviews.
-import { Client, check, j, summary, waitFor } from './lib.mjs';
+import { Client, check, j, summary, waitFor, verifyEmail } from './lib.mjs';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const ctx = JSON.parse(fs.readFileSync('/tmp/opencode/e2e/ctx.json'));
@@ -100,6 +100,7 @@ const b1 = r.data;
 console.log('  booking', JSON.stringify(b1).slice(0, 400));
 const u2 = new Client(); const e2 = `e2e.t2.${Date.now()}@example.com`;
 await u2.post('/auth/register', { name: 'Second Traveler', email: e2, password: 'Final12345x', acceptTerms: true });
+await verifyEmail(e2);
 await u2.post('/auth/login', { email: e2, password: 'Final12345x' });
 r = await book(u2, { hotelId: H, checkIn: day(26), checkOut: day(27), rooms: [room(r1)] });
 check('HTL-18', 'overlapping stay for held room rejected', r.status === 409, j(r));

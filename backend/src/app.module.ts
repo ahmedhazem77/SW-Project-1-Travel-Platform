@@ -7,6 +7,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
+import { MailModule } from './mail/mail.module';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './admin/audit.module';
 import { AirlinesModule } from './airlines/airlines.module';
@@ -68,6 +69,7 @@ import type {
       }),
     }),
 
+    MailModule,
     AuthModule,
     UsersModule,
     AuditModule,

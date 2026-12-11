@@ -14,6 +14,7 @@ import { UserStatus } from '../../enums/user-status.enum';
 import { IdentityService } from '../identity.service';
 import { JwtPayload } from '../auth.types';
 import { SKIP_PASSWORD_CHANGE_KEY } from '../decorators/skip-password-change.decorator';
+import { BOOKING_CREATE_PATH } from '../auth.constants';
 import { ACCESS_COOKIE } from '../cookie.util';
 
 @Injectable()
@@ -62,6 +63,14 @@ export class JwtAuthGuard implements CanActivate {
       throw new ForbiddenException(
         'You must change your password before continuing',
       );
+    }
+
+    if (
+      req.method === 'POST' &&
+      user.emailVerified === false &&
+      BOOKING_CREATE_PATH.test(String(req.originalUrl ?? req.url).split('?')[0])
+    ) {
+      throw new ForbiddenException('Verify your email address before booking');
     }
 
     req.user = await this.identityService.buildAuthUser(user, session.id);

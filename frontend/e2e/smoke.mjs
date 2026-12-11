@@ -1,7 +1,8 @@
 // UI smoke across roles. Needs backend :3000, frontend :3100, a seeded admin, and ctx from api-*.mjs (/tmp/opencode/e2e/ctx.json).
 import fs from 'node:fs';
 import { launch, newCtx } from './ui-lib.mjs';
-import { WEB, backendEnv } from './lib.mjs';
+import { execFileSync } from 'node:child_process';
+import { WEB, backendEnv, Client, verifyEmail } from './lib.mjs';
 
 const ctx = JSON.parse(fs.readFileSync('/tmp/opencode/e2e/ctx.json'));
 const SHOTS = process.env.SHOTS ?? '/tmp/opencode/shots';
@@ -72,7 +73,7 @@ await step('FLT-10..14', 'guest flight search one-way: results, sort, filter', a
   await visit(g, '/flights');
   const opt = async (label, re) => { const v = await g.getByLabel(label).locator('option').evaluateAll((os, s) => os.find((o) => new RegExp(s).test(o.textContent))?.value, re); await g.getByLabel(label).selectOption(v); };
   await opt('Departure airport', 'CAI'); await opt('Arrival airport', 'LHR');
-  await g.getByLabel('Departure date').fill('2027-01-09');
+  await g.getByLabel('Departure date').fill(tomorrow(30));
   await g.click('button:has-text("Search flights")'); await g.waitForLoadState('networkidle'); await g.waitForTimeout(1500);
   const t = await g.locator('body').innerText();
   if (!/E2E Air|EE[A-Z]/.test(t)) throw new Error('no flight results: ' + t.slice(0, 200));
@@ -112,6 +113,7 @@ await step('ACC-01', 'register via UI', async () => {
   await t.fill('#reg-name', 'Ui Traveler'); await t.fill('#reg-email', email); await t.fill('#reg-password', PW);
   await t.getByLabel('I accept the terms and privacy').check();
   await Promise.all([t.waitForURL(/login\?registered=1/, { timeout: 8000 }), t.click('button:has-text("Create account")')]);
+  await verifyEmail(email);
   await login(t, email, PW);
 });
 await step('ACC-02', 'profile view/edit persists', async () => {
@@ -144,7 +146,7 @@ await step('TRAV-NAV', 'navbar has blog + hotel bookings for traveler', async ()
 await step('FLT-15', 'search -> select fare -> reserve seats -> passenger form -> checkout page (PAY-02 policies)', async () => {
   await visit(t, '/flights');
   const opt = async (label, re) => { const v = await t.getByLabel(label).locator('option').evaluateAll((os, s) => os.find((o) => new RegExp(s).test(o.textContent))?.value, re); await t.getByLabel(label).selectOption(v); };
-  await opt('Departure airport', 'CAI'); await opt('Arrival airport', 'LHR'); await t.getByLabel('Departure date').fill('2027-01-09');
+  await opt('Departure airport', 'CAI'); await opt('Arrival airport', 'LHR'); await t.getByLabel('Departure date').fill(tomorrow(30));
   await t.click('button:has-text("Search flights")'); await t.waitForSelector('button:has-text("Select fare")');
   await t.locator('button:has-text("Select fare")').first().click(); await t.click('text=Continue to booking');
   await t.waitForURL(/flights\/book/); await shot(t, 'traveler-book-form-1280');
@@ -212,6 +214,102 @@ await step('RESP', 'traveler key pages 390/1280', async () => {
     }
   }
 });
+// ---------- TRAVELER: hotel booking journey (HTL-11..24, PAY-02) ----------
+// TEST HOOKS: Stripe key is fake, so payment is confirmed through confirm-hook.cjs; stays are backdated through mongosh.
+const mongoSh = (js) => execFileSync('docker', ['exec', 'sw-mongo', 'mongosh', '--quiet', '--port', '27017', 'sw_verify', '--eval', js]).toString();
+const hookConfirm = (id, owner, amt, cur) => execFileSync('node', [new URL('./confirm-hook.cjs', import.meta.url).pathname, 'hotel', id, owner, String(amt), cur], { env: { ...process.env, MONGODB_URI: backendEnv().MONGODB_URI }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim().split('\n').pop();
+const hmApi = new Client(); await hmApi.post('/auth/login', { email: ctx.hotelMod.email, password: ctx.hotelMod.pw });
+const trApi = new Client(); const trLogin = await trApi.post('/auth/login', { email, password: PW2 });
+const roomIds = [];
+await step('HTL-SEED', 'seed 2 rooms + availability + policy via API', async () => {
+  for (const [n, type, beds, occ, price] of [['T1' + rnd.slice(-4), 'double', 2, 2, 15000], ['T2' + rnd.slice(-4), 'single', 1, 1, 9000]]) {
+    const r = await hmApi.post(`/hotels/${ctx.hotelId}/rooms`, { roomNumber: n, type, beds, occupancy: occ, nightlyPrice: price });
+    if (r.status !== 201) throw new Error(JSON.stringify(r.data));
+    const id = r.data.id ?? r.data._id; roomIds.push(id);
+    await hmApi.post(`/hotels/${ctx.hotelId}/rooms/${id}/availability`, { kind: 'bookable', start: tomorrow(-30), end: tomorrow(200) });
+  }
+  const p = await hmApi.put(`/hotels/${ctx.hotelId}/policies`, { checkInTime: '14:00', checkOutTime: '11:00', tiers: [{ daysBefore: 7, refundPercent: 100 }, { daysBefore: 2, refundPercent: 50 }, { daysBefore: 0, refundPercent: 0 }] });
+  if (p.status !== 200) throw new Error(JSON.stringify(p.data));
+});
+const stay = [tomorrow(80), tomorrow(83)];
+await step('HTL-11', 'search by city + dates + guests -> result card -> detail with rooms', async () => {
+  await visit(t, '/hotels'); await t.fill('#hotel-place', 'cai'); await t.waitForSelector('[role=option]'); await t.getByRole('option').first().click();
+  await t.getByLabel('Check-in').fill(stay[0]); await t.getByLabel('Check-out').fill(stay[1]);
+  await t.click('button:has-text("Search hotels")'); await t.waitForLoadState('networkidle'); await t.waitForTimeout(1500);
+  await shot(t, 'hotel-search-results-1280');
+  const a = t.locator(`a[href^="/hotels/${ctx.hotelId}"]`).first();
+  if (!(await a.count())) throw new Error('hotel not in results: ' + (await t.locator('main').last().innerText()).slice(0, 200));
+  await a.click(); await t.waitForLoadState('networkidle');
+  if (!/Select room/.test(await t.locator('main').last().innerText())) throw new Error('no rooms on detail');
+});
+await step('HTL-16', 'select 2 rooms, bad occupancy rejected inline, total shown', async () => {
+  await t.getByRole('button', { name: 'Select room' }).nth(0).click(); await t.getByRole('button', { name: /^Select room/ }).first().click().catch(() => {});
+  const sel = t.getByRole('button', { name: /Selected \(remove\)/ });
+  if ((await sel.count()) < 2) throw new Error('could not select 2 rooms: ' + (await sel.count()));
+  const adults = t.getByLabel('Adults'); await adults.nth(0).fill('5');
+  await t.click('button:has-text("Book and continue to payment")'); await t.waitForTimeout(500);
+  if (!/sleeps at most/i.test(await t.locator('main').last().innerText())) throw new Error('no occupancy error');
+  await adults.nth(0).fill('2'); await adults.nth(1).fill('1');
+  const main = await t.locator('main').last().innerText();
+  if (!/2 rooms/.test(main) || !/3 nights/.test(main)) throw new Error('summary missing: ' + main.slice(-300));
+  await shot(t, 'hotel-detail-rooms-1280');
+});
+let hotelBookingUrl;
+await step('HTL-18', 'book -> hold -> checkout with policies + accept (PAY-02)', async () => {
+  await t.click('button:has-text("Book and continue to payment")'); await t.waitForURL(/checkout\/hotel\//, { timeout: 15000 });
+  await t.waitForSelector('input[type=checkbox]', { timeout: 20000 });
+  const body = await t.locator('body').innerText();
+  if (!/cancellation/i.test(body) || !/check-in/i.test(body)) throw new Error('hotel policies missing: ' + body.slice(0, 300));
+  const pay = t.getByRole('button', { name: /pay/i }).last();
+  if (await pay.isEnabled()) throw new Error('pay enabled before accept');
+  await t.locator('input[type=checkbox]').first().click(); await t.waitForTimeout(1000);
+  if (!(await pay.isEnabled())) throw new Error('pay disabled after accept');
+  await shot(t, 'hotel-checkout-1280'); hotelBookingUrl = t.url();
+});
+let hbId;
+await step('HTL-17', 'confirm payment (hook) -> confirmation page + detail + list', async () => {
+  hbId = hotelBookingUrl.split('/').pop().split('?')[0];
+  const det = await trApi.get(`/hotel-bookings/${hbId}`);
+  const out = hookConfirm(hbId, trLogin.data._id, det.data.total ?? det.data.totalMinor, det.data.currency ?? 'USD');
+  if (!/confirmed|ok/i.test(out)) throw new Error('hook: ' + out);
+  await visit(t, `/checkout/hotel/${hbId}/confirmation`); await shot(t, 'hotel-confirmation-1280');
+  await visit(t, `/hotels/bookings/${hbId}`, 'Confirmed'); await shot(t, 'hotel-booking-detail-1280');
+  await visit(t, '/hotels/bookings?group=upcoming'); if (!t.locator(`a[href="/hotels/bookings/${hbId}"]`).count()) throw new Error('not in upcoming');
+});
+await step('HTL-21', 'cancel via dialog shows refund, confirm -> Cancelled + refund status', async () => {
+  await visit(t, `/hotels/bookings/${hbId}`);
+  await t.getByRole('button', { name: /cancel/i }).first().click(); await t.waitForSelector('[role=dialog]');
+  await t.waitForFunction(() => /refund/i.test(document.querySelector('[role=dialog]').innerText), null, { timeout: 8000 });
+  await shot(t, 'hotel-cancel-dialog-1280');
+  await t.locator('[role=dialog]').getByRole('button', { name: /confirm|yes|cancel (this )?(booking|reservation)/i }).last().click(); await t.waitForTimeout(2500);
+  const body = await t.locator('body').innerText();
+  if (!/Cancelled/i.test(body)) throw new Error('not cancelled: ' + body.slice(0, 300));
+  await visit(t, '/hotels/bookings?group=cancelled'); await shot(t, 'hotel-cancelled-list-1280');
+});
+await step('HTL-23', 'review after backdated stay: submit, edit, delete via UI', async () => {
+  const mk = await trApi.post('/hotel-bookings', { hotelId: ctx.hotelId, checkIn: tomorrow(90), checkOut: tomorrow(91), rooms: [{ roomId: roomIds[0], adults: 1, childrenAges: [] }] }, { headers: { 'Idempotency-Key': 'k' + rnd + Math.random() } });
+  if (mk.status !== 201) throw new Error(JSON.stringify(mk.data));
+  const id = mk.data.id; await trApi.post(`/bookings/hotel/${id}/accept-policies`, {});
+  hookConfirm(id, trLogin.data._id, mk.data.total, mk.data.currency ?? 'USD');
+  mongoSh(`db.hotelBookings.updateOne({_id: ObjectId("${id}")}, {$set:{checkIn:"${tomorrow(-5)}", checkOut:"${tomorrow(-3)}"}})`);
+  await visit(t, `/hotels/bookings/${id}`, 'Completed');
+  await t.getByRole('button', { name: /^(4|5) stars?$|^5/ }).first().click().catch(async () => { await t.locator('label:has-text("5 stars")').first().click(); });
+  await t.fill('#review-comment', 'Great UI stay'); await t.click('button:has-text("Submit review")'); await t.waitForTimeout(2000);
+  if (!/Great UI stay/.test(await t.locator('body').innerText())) throw new Error('review not shown');
+  await shot(t, 'hotel-review-1280');
+  await t.click('button:has-text("Edit review")'); await t.fill('#review-comment', 'Edited UI stay'); await t.click('button:has-text("Save changes")'); await t.waitForTimeout(1800);
+  if (!/Edited UI stay/.test(await t.locator('body').innerText())) throw new Error('edit not shown');
+  await t.click('button:has-text("Delete review")'); await t.click('button:has-text("Yes, delete")'); await t.waitForTimeout(1800);
+  if (/Edited UI stay/.test(await t.locator('body').innerText())) throw new Error('review not deleted');
+});
+await step('RESP', 'hotel traveler pages 390 (detail, bookings, checkout)', async () => {
+  await t.setViewportSize({ width: 390, height: 844 });
+  for (const u of [`/hotels/${ctx.hotelId}?checkIn=${stay[0]}&checkOut=${stay[1]}`, '/hotels/bookings', `/hotels/bookings/${hbId}`]) {
+    await visit(t, u); const over = await t.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (over > 2) throw new Error(`overflow ${over}px ${u}`);
+  }
+  await shot(t, 'hotel-detail-390'); await t.setViewportSize({ width: 1280, height: 900 });
+});
+
 await step('ACC-07', 'deactivate own account via UI then cannot log in', async () => {
   await visit(t, '/account/profile');
   t.on('dialog', (d) => d.accept());
@@ -224,6 +322,7 @@ await step('ACC-07', 'deactivate own account via UI then cannot log in', async (
   await t.fill('#login-email', email); await t.fill('#login-password', PW2); await t.click('button:has-text("Log in")'); await t.waitForTimeout(1500);
   if (!/login/.test(t.url())) throw new Error('deactivated user could log in');
 });
+
 await t.context().close();
 
 // ---------- existing traveler: bookings / hotel flows ----------

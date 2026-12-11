@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import { MailService } from '../mail/mail.service';
 import { UsersService } from '../users/users.service';
 import { Role } from '../enums/role.enum';
 import { QueryUsersDto } from '../users/dto/query-users.dto';
@@ -23,6 +24,7 @@ export class AdminService {
     private readonly assignmentsService: ModeratorAssignmentsService,
     private readonly auditService: AuditService,
     private readonly integrations: AdminIntegrationsService,
+    private readonly mail: MailService,
   ) {}
 
   async createModerator(dto: CreateModeratorDto, adminId: string) {
@@ -57,6 +59,12 @@ export class AdminService {
       await this.usersService.remove(user.id);
       throw err;
     }
+    // GEN-01-B moderator invitation; the temporary password is shared by the admin
+    void this.mail.send(
+      user.email,
+      'You have been invited as a moderator',
+      `Hi ${user.name},\n\nAn administrator created a ${dto.role === Role.HOTEL_MODERATOR ? 'hotel' : 'airline'} moderator account for you.\nSign in at ${this.mail.appUrl}/login with this email and the temporary password the administrator gave you. You will be asked to choose a new password.`,
+    );
     return user;
   }
 

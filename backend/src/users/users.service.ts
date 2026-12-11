@@ -7,6 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'crypto';
 import { User, UserDocument } from './user.schema';
 import { Role } from '../enums/role.enum';
 import { UserStatus } from '../enums/user-status.enum';
@@ -19,6 +20,11 @@ const SALT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 const PAGE_SIZE = 10;
+const VERIFY_HOURS = 24;
+const RESET_MINUTES = 30;
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const newToken = () => randomBytes(32).toString('hex');
 
 export interface CreateUserInput {
   name: string;
@@ -27,6 +33,7 @@ export interface CreateUserInput {
   role?: Role;
   mustChangePassword?: boolean;
   termsAcceptedAt?: Date;
+  emailVerified?: boolean;
 }
 
 @Injectable()
@@ -53,6 +60,7 @@ export class UsersService {
       role: input.role ?? Role.TRAVELER,
       mustChangePassword: input.mustChangePassword ?? false,
       termsAcceptedAt: input.termsAcceptedAt,
+      emailVerified: input.emailVerified ?? true,
     });
   }
 
@@ -180,6 +188,67 @@ export class UsersService {
     await user.save();
 
     await this.sessionsService.revokeAllForUser(userId);
+  }
+
+  /** ACC-02: a new link replaces any earlier one. Returns the raw token to email. */
+  async issueEmailVerification(userId: string): Promise<string> {
+    const token = newToken();
+    await this.userModel.updateOne(
+      { _id: userId },
+      {
+        emailVerificationTokenHash: sha256(token),
+        emailVerificationExpires: new Date(Date.now() + VERIFY_HOURS * 3600_000),
+      },
+    );
+    return token;
+  }
+
+  async verifyEmail(token: string): Promise<void> {
+    const user = await this.userModel.findOneAndUpdate(
+      {
+        emailVerificationTokenHash: sha256(token),
+        emailVerificationExpires: { $gt: new Date() },
+      },
+      {
+        emailVerified: true,
+        $unset: { emailVerificationTokenHash: '', emailVerificationExpires: '' },
+      },
+    );
+    if (!user) throw new BadRequestException('Verification link is invalid or has expired');
+  }
+
+  /** ACC-07: undefined when no active account has that email. A new token replaces the old one. */
+  async issuePasswordReset(
+    email: string,
+  ): Promise<{ user: UserDocument; token: string } | undefined> {
+    const user = await this.findByEmail(email);
+    if (!user || user.status !== UserStatus.ACTIVE) return undefined;
+    const token = newToken();
+    user.passwordResetTokenHash = sha256(token);
+    user.passwordResetExpires = new Date(Date.now() + RESET_MINUTES * 60_000);
+    await user.save();
+    return { user, token };
+  }
+
+  /** Single use: the atomic match-and-clear lets only one request redeem a token. */
+  async resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
+    const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    const user = await this.userModel.findOneAndUpdate(
+      {
+        passwordResetTokenHash: sha256(token),
+        passwordResetExpires: { $gt: new Date() },
+        status: UserStatus.ACTIVE,
+      },
+      {
+        passwordHash,
+        mustChangePassword: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        $unset: { passwordResetTokenHash: '', passwordResetExpires: '' },
+      },
+    );
+    if (!user) throw new BadRequestException('Reset link is invalid or has expired');
+    await this.sessionsService.revokeAllForUser(user.id);
   }
 
   isLocked(user: UserDocument): boolean {

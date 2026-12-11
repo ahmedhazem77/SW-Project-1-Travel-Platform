@@ -1,5 +1,5 @@
 // API-level proof: accounts, admin, security. Run: node e2e/api-accounts.mjs
-import { Client, backendEnv, check, j, summary } from './lib.mjs';
+import { Client, backendEnv, check, j, summary, verifyEmail } from './lib.mjs';
 import fs from 'node:fs';
 const env = backendEnv();
 const S = Date.now();
@@ -31,6 +31,7 @@ r = await t.post('/auth/register', { name: 'Tara', email, password: PW, acceptTe
 check('ACC-01', 'no consent rejected', r.status === 400);
 r = await t.post('/auth/register', { name: 'Tara Traveler', email, password: PW, acceptTerms: true });
 check('ACC-01', 'valid registration', r.status === 201, j(r));
+await verifyEmail(email);
 r = await t.post('/auth/register', { name: 'Tara Traveler', email: email.toUpperCase(), password: PW, acceptTerms: true });
 check('ACC-01', 'duplicate email rejected', r.status === 409 || r.status === 400, j(r));
 r = await t.post('/auth/register', { name: 'x', email: `a${S}@ex.com`, password: PW, acceptTerms: true, role: 'admin' });

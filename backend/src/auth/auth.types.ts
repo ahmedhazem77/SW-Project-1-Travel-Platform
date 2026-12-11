@@ -9,6 +9,7 @@ export interface AuthUser {
   status: UserStatus;
   sessionId: string;
   mustChangePassword: boolean;
+  emailVerified: boolean;
   providerType?: ProviderType;
   providerId?: string;
 }

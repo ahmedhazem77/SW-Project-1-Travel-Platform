@@ -4,6 +4,7 @@ import {
   Notification,
   NotificationSchema,
 } from './schemas/notification.schema';
+import { UsersModule } from '../users/users.module';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 import { BookingNotificationsReceiver } from './receivers/booking-notifications.receiver';
@@ -11,6 +12,7 @@ import { CommunityNotificationsSender } from './receivers/community-notification
 
 @Module({
   imports: [
+    UsersModule,
     // Creates the "notifications" collection in MongoDB
     MongooseModule.forFeature([
       { name: Notification.name, schema: NotificationSchema },

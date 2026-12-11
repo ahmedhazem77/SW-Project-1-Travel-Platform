@@ -65,6 +65,24 @@ export class User {
   @Prop({ type: Date })
   termsAcceptedAt?: Date;
 
+  // ACC-02. Registration creates false; seeded admins and moderators are true.
+  // Documents from before this field existed have none and count as verified.
+  @Prop({ type: Boolean })
+  emailVerified?: boolean;
+
+  // Only SHA-256 hashes of the emailed tokens are stored (ACC-02, ACC-07).
+  @Prop({ type: String, select: false })
+  emailVerificationTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  emailVerificationExpires?: Date;
+
+  @Prop({ type: String, select: false })
+  passwordResetTokenHash?: string;
+
+  @Prop({ type: Date, select: false })
+  passwordResetExpires?: Date;
+
   // Set when the user deactivates their own account (ACC-12)
   @Prop({ type: Date })
   deactivatedAt?: Date;

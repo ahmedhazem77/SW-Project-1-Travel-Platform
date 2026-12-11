@@ -8,7 +8,7 @@ describe('AdminService.createModerator rollback', () => {
   const assignments = { create: fn(), removeForUser: fn() };
   const audit = { log: fn() };
   const integrations = { providerExists: fn() };
-  const service = new AdminService(users as never, assignments as never, audit as never, integrations as never);
+  const service = new AdminService(users as never, assignments as never, audit as never, integrations as never, { send: jest.fn() } as never);
   const dto = {
     name: 'M', email: 'm@x.com', temporaryPassword: 'Temp123!', role: Role.HOTEL_MODERATOR,
     providerId: '507f1f77bcf86cd799439011',

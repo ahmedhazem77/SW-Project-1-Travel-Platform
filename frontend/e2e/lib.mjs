@@ -64,3 +64,26 @@ export async function waitFor(fn, ms = 40000, step = 2000) {
   while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(step); }
   return v;
 }
+
+// ---- Test inbox (Mailpit). Run the backend with SMTP_HOST/SMTP_PORT pointing at it.
+export const MAIL_API = process.env.MAIL_API ?? 'http://localhost:8025';
+
+/** Waits for the newest mail to `to` whose subject matches, returns its text. */
+export async function mailTo(to, subject, ms = 15000) {
+  const hit = await waitFor(async () => {
+    const list = await (await fetch(`${MAIL_API}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
+    const m = list.messages?.find((x) => subject.test(x.Subject));
+    return m ? (await (await fetch(`${MAIL_API}/api/v1/message/${m.ID}`)).json()).Text : null;
+  }, ms, 500);
+  return hit ?? null;
+}
+
+export const linkToken = (text) => text?.match(/token=([a-f0-9]+)/)?.[1];
+
+/** ACC-02: confirms a freshly registered account so it may book. */
+export async function verifyEmail(email, base = BASE) {
+  const token = linkToken(await mailTo(email, /verify/i));
+  if (!token) throw new Error(`no verification mail for ${email}`);
+  const res = await fetch(`${base}/auth/verify-email?token=${token}`);
+  if (!res.ok) throw new Error(`verify-email failed ${res.status}`);
+}
