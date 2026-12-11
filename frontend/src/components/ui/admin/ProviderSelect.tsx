@@ -21,7 +21,7 @@ export function ProviderSelect({
   id: string;
   type: "hotel" | "airline";
   value: string;
-  onChange: (id: string) => void;
+  onChange: (id: string, name: string) => void;
   invalid?: boolean;
   describedBy?: string;
 }) {
@@ -59,7 +59,7 @@ export function ProviderSelect({
         id={id}
         className={SELECT_CLASS}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value, options.find((o) => o.id === e.target.value)?.name ?? "")}
         aria-invalid={invalid ? true : undefined}
         aria-describedby={describedBy}
       >

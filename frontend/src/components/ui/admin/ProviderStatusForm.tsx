@@ -23,6 +23,7 @@ const SELECT_CLASS =
 export function ProviderStatusForm() {
   const [type, setType] = useState<ProviderType>("hotel");
   const [providerId, setProviderId] = useState("");
+  const [providerName, setProviderName] = useState("");
   const [idError, setIdError] = useState<string | null>(null);
 
   const [pending, setPending] = useState<Action | null>(null);
@@ -62,7 +63,7 @@ export function ProviderStatusForm() {
         { method: "PATCH" },
       );
       setSuccess(
-        `${label} ${providerId.trim().slice(-6)} ${
+        `${label} ${providerName || providerId.trim()} ${
           pending === "deactivate" ? "deactivated" : "reactivated"
         }.`,
       );
@@ -98,6 +99,7 @@ export function ProviderStatusForm() {
             onChange={(e) => {
               setType(e.target.value as ProviderType);
               setProviderId("");
+              setProviderName("");
               setIdError(null);
               setSuccess(null);
             }}
@@ -113,8 +115,9 @@ export function ProviderStatusForm() {
             id="provider-id"
             type={type}
             value={providerId}
-            onChange={(id) => {
+            onChange={(id, name) => {
               setProviderId(id);
+              setProviderName(name);
               setSuccess(null);
             }}
             invalid={!!idError}
@@ -165,8 +168,8 @@ export function ProviderStatusForm() {
             </DialogDescription>
           </DialogHeader>
 
-          <p className="break-all font-mono text-sm text-muted-foreground">
-            {providerId.trim()}
+          <p className="break-words text-sm font-medium">
+            {providerName || providerId.trim()}
           </p>
 
           {dialogError && (
