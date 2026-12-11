@@ -18,13 +18,10 @@ export const flightBookingRoutes = {
 /** Member 4's checkout page: policies, payment, retry, expiry, confirmation. */
 export const checkoutRoute = (bookingId: string) => `/checkout/flight/${bookingId}`;
 
-/** Member 2's flight search page. TODO: confirm the path with Member 2. */
+/** Member 2's flight search page. */
 export const flightSearchRoute = "/flights";
 
-/**
- * Member 1's login page. TODO: confirm the path and the name of the
- * "return to" parameter with Member 1, or use their helper once it exists.
- */
+/** Member 1's login page; it reads the return path from ?next=. */
 export const LOGIN_ROUTE = "/login";
 
 export function loginHref(returnTo: string): string {
