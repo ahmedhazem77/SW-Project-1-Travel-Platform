@@ -16,18 +16,36 @@ const field = "w-full rounded-lg border border-input bg-background px-3 py-2.5 t
 
 const bookingsPath = (id: string) => `/itineraries/${encodeURIComponent(id)}/bookings`;
 
+const MAX_PAGES = 5;
+
+async function pages<T>(fetchPage: (page: number) => Promise<{ rows: T[]; totalPages: number }>): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const res = await fetchPage(page).catch(() => ({ rows: [] as T[], totalPages: 0 }));
+    all.push(...res.rows);
+    if (page >= res.totalPages) break;
+  }
+  return all;
+}
+
 async function loadOptions(): Promise<Option[]> {
   const [flights, hotels] = await Promise.all([
-    apiFetch<{ items: FlightRow[] }>("/flight-bookings?limit=50").catch(() => ({ items: [] })),
-    apiFetch<{ groups: Record<string, HotelRow[]> }>("/hotel-bookings?status=confirmed&limit=50").catch(() => ({ groups: {} })),
+    pages<FlightRow>(async page => {
+      const res = await apiFetch<{ items: FlightRow[]; meta: { totalPages: number } }>(`/flight-bookings?limit=10&page=${page}`);
+      return { rows: res.items, totalPages: res.meta.totalPages };
+    }),
+    pages<HotelRow>(async page => {
+      const res = await apiFetch<{ groups: Record<string, HotelRow[]>; total: number; limit: number }>(`/hotel-bookings?status=confirmed&limit=10&page=${page}`);
+      return { rows: Object.values(res.groups).flat(), totalPages: Math.ceil(res.total / res.limit) };
+    }),
   ]);
   const out: Option[] = [];
-  for (const f of flights.items) {
+  for (const f of flights) {
     if (f.status !== "confirmed") continue;
     const route = f.legs.map(l => `${l.origin.iataCode}→${l.destination.iataCode}`).join(", ");
     out.push({ kind: "flight", bookingId: f.id, label: `Flight ${f.bookingReference} (${route})` });
   }
-  for (const h of Object.values(hotels.groups).flat()) {
+  for (const h of hotels) {
     if (h.status !== "confirmed") continue;
     out.push({ kind: "hotel", bookingId: h.id, label: `Hotel ${h.terms.hotelName}${h.reference ? ` ${h.reference}` : ""} (${h.checkIn.slice(0, 10)} to ${h.checkOut.slice(0, 10)})` });
   }
