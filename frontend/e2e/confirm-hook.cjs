@@ -1,9 +1,10 @@
 // Test hook: boots Nest context (compiled dist) and confirms a pending booking as if Stripe verified the payment.
-process.chdir('/home/sico/Code/SW-M2/backend');
-require('/home/sico/Code/SW-M2/backend/node_modules/dotenv').config({ path: '/home/sico/Code/SW-M2/backend/.env' });
-const R = '/home/sico/Code/SW-M2/backend/dist/';
-const { NestFactory } = require('/home/sico/Code/SW-M2/backend/node_modules/@nestjs/core');
-const { Types } = require('/home/sico/Code/SW-M2/backend/node_modules/mongoose');
+const ROOT = process.env.BE_ROOT ?? '/home/sico/Code/SW-M2/backend';
+process.chdir(ROOT);
+require(ROOT + '/node_modules/dotenv').config({ path: ROOT + '/.env' });
+const R = ROOT + '/dist/';
+const { NestFactory } = require(ROOT + '/node_modules/@nestjs/core');
+const { Types } = require(ROOT + '/node_modules/mongoose');
 const { AppModule } = require(R + 'app.module');
 const { FlightBookingsService } = require(R + 'flight-bookings/flight-bookings.service');
 const { BookingLifecycleService } = require(R + 'hotel-bookings/booking-lifecycle.service');
@@ -11,7 +12,7 @@ const { BookingLifecycleService } = require(R + 'hotel-bookings/booking-lifecycl
   const [type, id, owner, amount, cur] = process.argv.slice(2);
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
   // Stand-in for what Stripe+Payments would have stored for a verified payment.
-  const { getConnectionToken } = require('/home/sico/Code/SW-M2/backend/node_modules/@nestjs/mongoose');
+  const { getConnectionToken } = require(ROOT + '/node_modules/@nestjs/mongoose');
   const conn = app.get(getConnectionToken());
   const pid = new Types.ObjectId();
   const filter = { bookingType: type, bookingId: new Types.ObjectId(id) };

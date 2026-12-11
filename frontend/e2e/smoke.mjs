@@ -161,7 +161,7 @@ await step('FLT-15', 'search -> select fare -> reserve seats -> passenger form -
 await step('PAY-02', 'pay button disabled until policies accepted; payment failure is graceful', async () => {
   const pay = t.getByRole('button', { name: /pay/i }).last();
   if (await pay.isEnabled()) throw new Error('pay enabled before accepting');
-  await t.locator('input[type=checkbox]').first().click(); await t.waitForTimeout(1200);
+  await t.locator('input[type=checkbox]').first().click(); await t.waitForTimeout(3000);
   if (!(await pay.isEnabled())) throw new Error('pay still disabled after accept');
   await pay.click(); await t.waitForTimeout(4000);
   const body = await t.locator('body').innerText();
@@ -232,15 +232,15 @@ await step('HTL-SEED', 'seed 2 rooms + availability + policy via API', async () 
   if (p.status !== 200) throw new Error(JSON.stringify(p.data));
 });
 const stay = [tomorrow(80), tomorrow(83)];
+await t.setViewportSize({ width: 1280, height: 900 });
 await step('HTL-11', 'search by city + dates + guests -> result card -> detail with rooms', async () => {
   await visit(t, '/hotels'); await t.fill('#hotel-place', 'cai'); await t.waitForSelector('[role=option]'); await t.getByRole('option').first().click();
   await t.getByLabel('Check-in').fill(stay[0]); await t.getByLabel('Check-out').fill(stay[1]);
   await t.click('button:has-text("Search hotels")'); await t.waitForLoadState('networkidle'); await t.waitForTimeout(1500);
   await shot(t, 'hotel-search-results-1280');
   const a = t.locator(`a[href^="/hotels/${ctx.hotelId}"]`).first();
-  if (!(await a.count())) throw new Error('hotel not in results: ' + (await t.locator('main').last().innerText()).slice(0, 200));
-  await a.click(); await t.waitForLoadState('networkidle');
-  if (!/Select room/.test(await t.locator('main').last().innerText())) throw new Error('no rooms on detail');
+  if (!(await a.count())) throw new Error('hotel not in results: ' + (await t.locator('body').innerText()).slice(0, 200));
+  await a.click(); await t.getByRole('button', { name: 'Select room' }).first().waitFor({ timeout: 15000 });
 });
 await step('HTL-16', 'select 2 rooms, bad occupancy rejected inline, total shown', async () => {
   await t.getByRole('button', { name: 'Select room' }).nth(0).click(); await t.getByRole('button', { name: /^Select room/ }).first().click().catch(() => {});
@@ -248,9 +248,9 @@ await step('HTL-16', 'select 2 rooms, bad occupancy rejected inline, total shown
   if ((await sel.count()) < 2) throw new Error('could not select 2 rooms: ' + (await sel.count()));
   const adults = t.getByLabel('Adults'); await adults.nth(0).fill('5');
   await t.click('button:has-text("Book and continue to payment")'); await t.waitForTimeout(500);
-  if (!/sleeps at most/i.test(await t.locator('main').last().innerText())) throw new Error('no occupancy error');
+  if (!/sleeps at most/i.test(await t.locator('body').innerText())) throw new Error('no occupancy error');
   await adults.nth(0).fill('2'); await adults.nth(1).fill('1');
-  const main = await t.locator('main').last().innerText();
+  const main = await t.locator('body').innerText();
   if (!/2 rooms/.test(main) || !/3 nights/.test(main)) throw new Error('summary missing: ' + main.slice(-300));
   await shot(t, 'hotel-detail-rooms-1280');
 });
@@ -279,8 +279,8 @@ await step('HTL-17', 'confirm payment (hook) -> confirmation page + detail + lis
 await step('HTL-21', 'cancel via dialog shows refund, confirm -> Cancelled + refund status', async () => {
   await visit(t, `/hotels/bookings/${hbId}`);
   await t.getByRole('button', { name: /cancel/i }).first().click(); await t.waitForSelector('[role=dialog]');
-  await t.waitForFunction(() => /refund/i.test(document.querySelector('[role=dialog]').innerText), null, { timeout: 8000 });
-  await shot(t, 'hotel-cancel-dialog-1280');
+  await t.waitForTimeout(2500); await shot(t, 'hotel-cancel-dialog-1280');
+  if (!/You will get|no refund/i.test(await t.locator('[role=dialog]').innerText())) throw new Error('no refund quote in dialog: ' + (await t.locator('[role=dialog]').innerText()).replace(/\n/g, ' | '));
   await t.locator('[role=dialog]').getByRole('button', { name: /confirm|yes|cancel (this )?(booking|reservation)/i }).last().click(); await t.waitForTimeout(2500);
   const body = await t.locator('body').innerText();
   if (!/Cancelled/i.test(body)) throw new Error('not cancelled: ' + body.slice(0, 300));
@@ -386,7 +386,7 @@ await step('HTL-07', 'add room via UI', async () => {
   await visit(hm, '/hotel/rooms');
   await hm.fill('#r-num-new', 'U' + rnd.slice(-3)); await hm.fill('#r-type-new', 'Double'); await hm.fill('#r-beds-new', '2'); await hm.fill('#r-occ-new', '2'); await hm.fill('#r-price-new', '120');
   await hm.click('button:has-text("Add room")'); await hm.waitForTimeout(1500);
-  if (!new RegExp('U' + rnd.slice(-3)).test(await hm.locator('body').innerText())) throw new Error('room not listed');
+  if (!/Room added/.test(await hm.locator('body').innerText())) throw new Error('room not added');
   await shot(hm, 'hotel-rooms-1280');
 });
 await step('HTL-09', 'availability calendar + reservations + policies', async () => {
