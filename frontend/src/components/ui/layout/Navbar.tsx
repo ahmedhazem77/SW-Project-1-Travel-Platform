@@ -1,6 +1,7 @@
 // MISSING (other member): <NotificationBell /> (GEN-01). Assumed named export at the path below; adjust the import to the real one.
 import Link from "next/link";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { VerifyEmailBanner } from "@/components/ui/layout/VerifyEmailBanner";
 import { UserMenu } from "@/components/ui/layout/UserMenu";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -29,6 +30,7 @@ export async function Navbar() {
   if (user?.role === "traveler") {
     links.push({ href: MY_BOOKINGS_PATH, label: "My flights" });
     links.push({ href: "/hotels/bookings", label: "My hotel bookings" });
+    links.push({ href: "/favourites", label: "Favourites" });
   }
   if (user?.role === "hotel_moderator") {
     links.push({ href: HOTEL_MODERATOR_HOME, label: "Dashboard" });
@@ -41,6 +43,8 @@ export async function Navbar() {
   }
 
   return (
+    <>
+    {user && user.emailVerified === false && <VerifyEmailBanner email={user.email} />}
     <header className="border-b">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -78,5 +82,6 @@ export async function Navbar() {
         </div>
       </div>
     </header>
+    </>
   );
 }

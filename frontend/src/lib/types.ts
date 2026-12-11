@@ -15,6 +15,7 @@ export interface CurrentUser {
   phone?: string;
   preferredCurrency: string;
   mustChangePassword: boolean;
+  emailVerified?: boolean;
 }
 
 export interface AdminAccount {

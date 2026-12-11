@@ -53,7 +53,7 @@ async function LoginContent({ searchParams }: { searchParams: SearchParams }) {
         )}
         {registered && (
           <p role="status" className="rounded-md border p-3 text-sm text-green-700">
-            Account created. You can log in now.
+            Account created. We emailed you a verification link; verify it before booking. You can log in now.
           </p>
         )}
         <LoginForm next={next} />

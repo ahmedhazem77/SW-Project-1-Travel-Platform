@@ -121,6 +121,12 @@ export function LoginForm({ next }: { next?: string }) {
         {submitting ? "Logging in..." : "Log in"}
       </Button>
 
+      <p className="text-center text-sm">
+        <Link href="/forgot-password" className="underline">
+          Forgot password?
+        </Link>
+      </p>
+
       <p className="text-center text-sm text-muted-foreground">
         No account yet?{" "}
         <Link

@@ -21,6 +21,7 @@ export const getCurrentUser = cache(
         phone: raw.phone,
         preferredCurrency: raw.preferredCurrency,
         mustChangePassword: Boolean(raw.mustChangePassword),
+        emailVerified: raw.emailVerified !== false,
       };
     } catch (error) {
       if (
