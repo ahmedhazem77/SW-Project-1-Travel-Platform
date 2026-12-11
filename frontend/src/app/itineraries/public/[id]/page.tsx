@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cacheLife } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarDays, Clock, MapPin, Wallet } from "lucide-react";
@@ -48,15 +49,6 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
       <p className="mt-2 text-muted-foreground">{unavailable ? "This itinerary may be private, removed or hidden." : "Please try again."}</p>
     </section>;
   }
-  let countries: Country[] = [];
-  let cities: City[] = [];
-  let referenceError = false;
-  try {
-    const allCountries = await getReferenceList<Country>(serverApiFetch, "/countries");
-    countries = allCountries.filter(country => itinerary.countryIds.includes(country.id));
-    cities = await getReferenceList<City>(serverApiFetch, "/cities");
-  } catch { referenceError = true; }
-  const cityName = (cityId: string) => cities.find(city => city.id === cityId)?.name ?? "City name unavailable";
   const days = [...itinerary.days].sort((a, b) => a.order - b.order);
   const transport = itinerary.transportCosts as TransportEntry[];
   const totals = new Map<string, number>();
@@ -87,10 +79,50 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
         : "Exchange rates are unavailable right now. Original amounts are shown; try again later.";
     }
   }
+  return <div className="space-y-8">
+    <CachedPlan itinerary={itinerary} days={days} transport={transport} daily={daily}/>
+    <section className="space-y-5 rounded-2xl border bg-card p-6 sm:p-8"><h2 className="flex items-center gap-2 text-xl font-semibold"><Wallet className="size-5" aria-hidden="true"/> Trip budget</h2><p className="text-sm text-muted-foreground">Planned expenses converted for comparison, with original currencies shown below. Not live booking prices.</p>
+      {!!totals.size && <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl bg-primary p-5 text-primary-foreground">
+        <div className="min-w-0 flex-1"><p className="text-xs font-medium opacity-80">Total in {converted?.targetCurrency ?? selectedCurrency ?? "USD"}</p><p className="mt-2 break-words text-3xl font-semibold tabular-nums">{converted ? money(converted.totalMinor, converted.targetCurrency) : "Unavailable"}</p><p className="mt-2 text-xs opacity-85">{converted ? converted.rateDate ? `Exchange rate date: ${formatTripDate(converted.rateDate)}` : "No currency conversion needed." : conversionError}</p></div>
+        <BudgetCurrencySelector selectedCurrency={selectedCurrency} defaultLabel="USD (default)"/>
+      </div>}
+      {converted && <div className="divide-y rounded-xl border">{categoryRows.map(([key, label]) => <div key={key} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>{label}</span><span className="font-medium tabular-nums">{money(converted.categoryTotals[key], converted.targetCurrency)}</span></div>)}</div>}
+      {converted?.rateDate && <p className="text-xs text-muted-foreground">Converted breakdowns may differ from the grand total by small rounding amounts.</p>}
+      <div className="grid gap-3 sm:grid-cols-3">{rows(totals).map(row => <div key={row.currency} className="rounded-xl bg-primary/10 p-4"><p className="text-xs text-muted-foreground">{row.currency}</p><p className="mt-1 text-xl font-semibold">{money(row.totalMinor, row.currency)}</p></div>)}</div>
+      {!totals.size && <p className="text-sm text-muted-foreground">No expenses yet.</p>}
+      <div className="grid gap-5 md:grid-cols-2"><div><h3 className="mb-2 font-medium">By category</h3><div className="divide-y rounded-xl border">{[...breakdown].map(([category, amounts]) => <div key={category} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>{category}</span><span className="font-medium">{formatSubtotal(rows(amounts))}</span></div>)}</div></div><div><h3 className="mb-2 font-medium">By day</h3><div className="divide-y rounded-xl border">{days.map(day => { const convertedDay = converted?.days.find(row => row.dayId === day._id); return <div key={day._id} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>Day {day.order}</span><span className="text-right font-medium">{convertedDay && converted ? <>{money(convertedDay.totalMinor, converted.targetCurrency)}<span className="block text-xs font-normal text-muted-foreground">{formatSubtotal(rows(daily.get(day._id) ?? new Map()))}</span></> : formatSubtotal(rows(daily.get(day._id) ?? new Map()))}</span></div>; })}</div></div></div>
+    </section>
+  </div>;
+}
+
+
+async function CachedPlan({
+  itinerary,
+  days,
+  transport,
+  daily,
+}: {
+  itinerary: PublicTrip;
+  days: PublicTrip["days"];
+  transport: TransportEntry[];
+  daily: Map<string, Map<string, number>>;
+}) {
+  "use cache";
+  cacheLife({ stale: 0, revalidate: 60, expire: 3600 });
+
+  let countries: Country[] = [];
+  let cities: City[] = [];
+  let referenceError = false;
+  try {
+    const allCountries = await getReferenceList<Country>(serverApiFetch, "/countries");
+    countries = allCountries.filter(country => itinerary.countryIds.includes(country.id));
+    cities = await getReferenceList<City>(serverApiFetch, "/cities");
+  } catch { referenceError = true; }
+  const cityName = (cityId: string) => cities.find(city => city.id === cityId)?.name ?? "City name unavailable";
   const originalAuthor = itinerary.originalOwnerId && itinerary.originalOwnerId === itinerary.author?.id
     ? itinerary.author?.name ?? null
     : await getOriginalAuthorName(itinerary.originalOwnerId);
-  return <div className="space-y-8">
+  return <>
     <header className="space-y-5 rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
       <span className="inline-flex rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">Public itinerary · Read-only</span>
       <div className="flex items-start gap-3">
@@ -136,18 +168,7 @@ async function Details({ params, searchParams }: { params: Params; searchParams:
       })}
     </section>
     {!!transport.length && <section className="space-y-3 rounded-2xl border bg-card p-6"><h2 className="text-xl font-semibold">Intercity transportation</h2><div className="divide-y">{transport.map(entry => <div key={entry._id} className="flex flex-wrap items-start justify-between gap-3 py-3"><div><p className="font-medium">{cityName(entry.fromCityId)} → {cityName(entry.toCityId)}</p><p className="text-sm text-muted-foreground">{entry.mode || "Transport"}{days.find(day => day._id === entry.dayId) ? ` · Day ${days.find(day => day._id === entry.dayId)?.order}` : ""}</p>{entry.description && <p className="mt-1 text-sm">{entry.description}</p>}</div><p className="font-medium">{money(entry.amountMinor, entry.currency)}</p></div>)}</div></section>}
-    <section className="space-y-5 rounded-2xl border bg-card p-6 sm:p-8"><h2 className="flex items-center gap-2 text-xl font-semibold"><Wallet className="size-5" aria-hidden="true"/> Trip budget</h2><p className="text-sm text-muted-foreground">Planned expenses converted for comparison, with original currencies shown below. Not live booking prices.</p>
-      {!!totals.size && <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl bg-primary p-5 text-primary-foreground">
-        <div className="min-w-0 flex-1"><p className="text-xs font-medium opacity-80">Total in {converted?.targetCurrency ?? selectedCurrency ?? "USD"}</p><p className="mt-2 break-words text-3xl font-semibold tabular-nums">{converted ? money(converted.totalMinor, converted.targetCurrency) : "Unavailable"}</p><p className="mt-2 text-xs opacity-85">{converted ? converted.rateDate ? `Exchange rate date: ${formatTripDate(converted.rateDate)}` : "No currency conversion needed." : conversionError}</p></div>
-        <BudgetCurrencySelector selectedCurrency={selectedCurrency} defaultLabel="USD (default)"/>
-      </div>}
-      {converted && <div className="divide-y rounded-xl border">{categoryRows.map(([key, label]) => <div key={key} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>{label}</span><span className="font-medium tabular-nums">{money(converted.categoryTotals[key], converted.targetCurrency)}</span></div>)}</div>}
-      {converted?.rateDate && <p className="text-xs text-muted-foreground">Converted breakdowns may differ from the grand total by small rounding amounts.</p>}
-      <div className="grid gap-3 sm:grid-cols-3">{rows(totals).map(row => <div key={row.currency} className="rounded-xl bg-primary/10 p-4"><p className="text-xs text-muted-foreground">{row.currency}</p><p className="mt-1 text-xl font-semibold">{money(row.totalMinor, row.currency)}</p></div>)}</div>
-      {!totals.size && <p className="text-sm text-muted-foreground">No expenses yet.</p>}
-      <div className="grid gap-5 md:grid-cols-2"><div><h3 className="mb-2 font-medium">By category</h3><div className="divide-y rounded-xl border">{[...breakdown].map(([category, amounts]) => <div key={category} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>{category}</span><span className="font-medium">{formatSubtotal(rows(amounts))}</span></div>)}</div></div><div><h3 className="mb-2 font-medium">By day</h3><div className="divide-y rounded-xl border">{days.map(day => { const convertedDay = converted?.days.find(row => row.dayId === day._id); return <div key={day._id} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>Day {day.order}</span><span className="text-right font-medium">{convertedDay && converted ? <>{money(convertedDay.totalMinor, converted.targetCurrency)}<span className="block text-xs font-normal text-muted-foreground">{formatSubtotal(rows(daily.get(day._id) ?? new Map()))}</span></> : formatSubtotal(rows(daily.get(day._id) ?? new Map()))}</span></div>; })}</div></div></div>
-    </section>
-  </div>;
+  </>;
 }
 
 export default function PublicItineraryDetailsPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
